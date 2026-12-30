@@ -23,7 +23,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import film, inbox, mcp, media, store, tunnel
+from . import film, inbox, mcp, media, script, store, tunnel
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -32,7 +32,7 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 DEFAULT_PORT = 8780
 MAX_BODY = 12 * 1024 * 1024
 TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
-STATIC = {'grafite.css', 'timing.js', 'review.js', 'review.css', 'icon.svg'}
+STATIC = {'grafite.css', 'timing.js', 'script.js', 'review.js', 'review.css', 'icon.svg'}
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
 
@@ -373,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             for v in vids:
                 vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
                         {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x), 'strip': media.strip_info(p, v['id'], x),
-                         'film': film.load(p, x) is not None} for x in v['versions']]
+                         'film': film.load(p, x) is not None, 'script': script.load(p, x) is not None} for x in v['versions']]
                 for x in v['versions']:
                     media.thumb(p, v['id'], x)
                 out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
@@ -389,6 +389,12 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             video = store.get_video(p, m.group(1))
             return self.serve_file(media.strip_path(p, video['id'], int(m.group(2))), p['folder'], cache='max-age=60')
+        m = re.fullmatch(r'/api/script/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(m.group(2))))
+            if not d:
+                return self.not_found()
+            return self.send_json({'script': d, 'verdicts': script.verdicts(p, m.group(1), d)})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -436,11 +442,19 @@ class Handler(BaseHTTPRequestHandler):
         if not p:
             return self.not_found()
         owner = self.is_owner()
-        if not owner:
+        if not owner and not re.fullmatch(r'/api/verdict/[a-z0-9-]{1,120}', rest):     # tapping through changes is quick and bounded
             for kind, key in (('visitor', (token, self.visitor())), ('link', token)):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
+        m = re.fullmatch(r'/api/verdict/([a-z0-9-]{1,120})', rest)
+        if m:
+            d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(data.get('version') or 0) or None))
+            if not d:
+                raise store.RetakeError('This has no script.')
+            got = script.record(p, m.group(1), d, line_id=data.get('line'), verdict=data.get('verdict'), all_rest=bool(data.get('all')),
+                                by=str(data.get('author') or ''), skip={str(x) for x in (data.get('skip') or [])[:2000]})
+            return self.send_json({'verdicts': got})
         m = re.fullmatch(r'/api/answer/([a-z0-9-]{1,120})', rest)
         if m:
             a = inbox.answer(p, m.group(1), str(data.get('choice') or ''), str(data.get('author') or ''))
@@ -450,7 +464,7 @@ class Handler(BaseHTTPRequestHandler):
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
-                               browser=data.get('browser'), lang=data.get('lang'))
+                               browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'))
             return self.send_json({'note': n | {'mine': True, 'browser': None}, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:

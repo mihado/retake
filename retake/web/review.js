@@ -236,7 +236,7 @@
 
   // ---------------------------------------------------------------- list of videos
   function showList() {
-    video = null; ver = null; tour = null; v.pause(); v.removeAttribute('src'); v.load();
+    video = null; ver = null; tour = null; v.pause(); v.removeAttribute('src'); v.load(); window.SCRIPT.close();
     document.body.classList.remove('reviewing'); $('foldBtn').hidden = true; $('tip').hidden = true;
     $('listView').hidden = false; $('reviewView').hidden = true; $('back').hidden = true; $('vers').hidden = true;
     $('h1').textContent = W.waiting; if (project) $('eyebrow').textContent = project.title;
@@ -354,7 +354,19 @@
     const changed = !video || video.id !== x.id;
     video = x;
     const target = x.versions.find((y) => y.v === n) || x.versions[x.versions.length - 1];
-    $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = false;
+    const read = target.script;
+    $('listView').hidden = true; $('reviewView').hidden = read; $('back').hidden = false; $('vers').hidden = read;
+    if (read) {
+      v.pause(); v.removeAttribute('src'); v.load(); ver = null; cmpVer = null; tour = null;
+      const title = rowOf(x.id)?.title || x.title;
+      $('h1').textContent = title; $('eyebrow').textContent = project.title; document.title = `${title} · Retake`;
+      document.body.classList.add('reviewing'); $('foldBtn').hidden = true; showHome(); window.scrollTo(0, 0);
+      const r = rowOf(x.id); let card = null;
+      if (r && (r.text || r.choices.length)) { card = document.createElement('div'); card.className = 'card'; const w = document.createElement('div'); w.textContent = r.text; card.append(w); if (r.choices.length) card.append(choiceButtons(r)); }
+      window.SCRIPT.intro(card); window.SCRIPT.open(x, target).catch((e) => toast(e.message || W.loadFailed, { warn: true }));
+      return;
+    }
+    window.SCRIPT.close();
     const title = rowOf(x.id)?.title || x.title;
     $('h1').textContent = title; $('eyebrow').textContent = project.title;
     document.title = `${title} · Retake`;
@@ -1208,6 +1220,8 @@
   // ---------------------------------------------------------------- start
   showWho();
   $('h1').textContent = CFG.title;
+  window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base };
+  setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 8000);
   const start = () => loadProject().then(route).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
