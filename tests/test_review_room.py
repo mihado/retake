@@ -144,6 +144,8 @@ class Waiting(unittest.TestCase):
         self.env = dict(os.environ)
         self.old = store.HOME, store.REGISTRY, store.PROBE_FILE, inbox.SETTLE
         inbox.SETTLE = 0
+        ask, media.request = media.request, lambda *a: None      # fake files: no thumbnails to make
+        self.addCleanup(setattr, media, 'request', ask)
         store.HOME, store.REGISTRY, store.PROBE_FILE = self.tmp, os.path.join(self.tmp, 'p.json'), os.path.join(self.tmp, 'probe.json')
         self.src, folder = os.path.join(self.tmp, 'in'), os.path.join(self.tmp, 'films')
         os.makedirs(self.src)
