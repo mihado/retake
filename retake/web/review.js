@@ -844,6 +844,8 @@
       const mk = (label, fn, cls = 'btn small') => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
       if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
       else if (n.status === 'approved' || n.status === 'still_there') mk(W.reopen, () => act(n, { action: 'status', status: 'open' }), 'btn small ghost');
+      // the reviewer's word is final: they may close a note that is still open (Reopen undoes it)
+      if (!CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
       // the owner (a human editor) closes the loop here; agents use the CLI / MCP
       if (CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => act(n, { action: 'fixed', version: video.latest }), 'btn small primary');
       if (own && (n.status === 'open' || n.status === 'still_there')) mk(W.edit, () => startEdit(n), 'btn small ghost');

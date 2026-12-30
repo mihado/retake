@@ -6,9 +6,12 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
 
-from retake import cli, film, inbox, media, store
+from retake import cli, film, inbox, media, server, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLD = {'shots': [[0, 'Door'], [10, 'Pipe'], [20, 'Ducks']], 'lines': [[1, 3], [12, 14], [17, 19]],
@@ -93,6 +96,26 @@ class Notes(unittest.TestCase):
         note = {'imported': 'c_1', 'author': 'Ana'}
         self.assertTrue(store.mine(note, 'b' * 22, 'Ana'))
         self.assertFalse(store.mine(note, 'b' * 22, 'Bea'))
+
+    def test_a_guest_closes_an_open_note_and_reopens_it(self):
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port, n = srv.server_address[1], self.add()
+
+        def post(status):
+            req = urllib.request.Request(
+                f'http://127.0.0.1:{port}/p/{self.p["token"]}/api/notes/f/{n["id"]}',
+                json.dumps({'action': 'status', 'status': status, 'author': 'Ana'}).encode(),
+                {'Content-Type': 'application/json', 'X-Forwarded-For': '10.0.0.9'})        # a guest, not the owner
+            with urllib.request.urlopen(req) as r:
+                return json.load(r)['note']
+        for first in ('open', 'still_there'):
+            post(first)
+            got = post('approved')
+            self.assertEqual((got['status'], got['fixed_in']), ('approved', 1))
+            self.assertEqual((post('open')['status'], store.read_notes(self.p, 'f')['notes'][0]['fixed_in']), ('open', None))
 
     def test_publish_with_json_then_fixed_with_a_place_to_look(self):
         n = self.add()
