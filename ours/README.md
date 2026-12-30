@@ -22,3 +22,9 @@ on the new version by the second, not by the moment.
 
 **Director:** `ours/rt` (see its first lines). **Tests:** `python3 -m unittest discover -s tests`, and
 `PLAYWRIGHT=.../playwright-core/index.mjs node tests/browser_test.mjs`.
+
+**Scripts read aloud:** `NAME.script.json` in `_scratch/review` with no sound beside it is read live by `ours/voice.py`
+(our reference voice and names). The voice services listen on the host's localhost; `ours/relay.py` runs as container
+`retake-voice` on the host network and passes only the speaking calls, over a socket in `_scratch/retake/voice/`.
+What was read is kept in `project/review/_voice/`. Edits of a line: `project/wording.json`; taps: `project/verdicts.json`.
+`retake answers` shows both.
