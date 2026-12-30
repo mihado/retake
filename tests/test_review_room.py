@@ -205,6 +205,16 @@ class Waiting(unittest.TestCase):
         with self.assertRaises(store.RetakeError):
             inbox.answer(self.p, 'logo', 'B3', 'Ana')
 
+    def test_a_new_version_opens_the_question_again(self):
+        row = lambda: next(x for x in inbox.listing(self.p)['items'] if x['id'] == 'logo')
+        row()
+        inbox.answer(self.p, 'logo', 'B3', 'Ana')
+        inbox.take(self.p, 'logo')
+        self.assertEqual(row()['answer']['choice'], 'B3')
+        self.write('logo.png', b'two!')
+        self.assertEqual((row()['version'], row()['answer']), (2, None))
+        self.assertEqual(inbox.answer(self.p, 'logo', 'B4', 'Ana')['history'][0]['choice'], 'B3')
+        self.assertTrue(inbox.outdated({'at': '2026-01-01T00:00:00+0000'}, 2, 1893456000))      # from before answers knew their version
 
 
 class AnswerOnTheRowThatIsThere(unittest.TestCase):
