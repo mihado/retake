@@ -143,6 +143,41 @@ Tools:
 
 Agents can mark notes fixed; only people approve.
 
+## Films, pictures and sounds in one list
+
+A project page can also list everything that is waiting for one reviewer. Point the server at a folder and at a markdown file:
+
+```bash
+RETAKE_INBOX=~/renders RETAKE_LOG=~/project/notes.md retake serve
+```
+
+```markdown
+## Waiting for review
+
+1. **The trailer** (`trailer`): is the ending too long? [good | still long]
+1. **Logo, two versions** (`logo`): which one? [A | B]
+1. **The new voice** (`voice-take-3`): listen to the second sentence.
+```
+
+- The name in backticks is the file's name without its ending: mp4 and other videos, png, jpg, webp, mp3, wav.
+- When a file is overwritten, it becomes the next version of that item. Notes stay on the version they were made on.
+- Words in square brackets become buttons. `retake answers <project>` shows what was tapped, `--take <item>` closes it.
+- `RETAKE_LOG_HEADING` changes the heading that is looked for. `RETAKE_ALIAS="final-render=trailer"` adds a file as the next version of a video with another name.
+
+**The same moment in a re-edited film.** A video can bring a json with its shots and lines:
+
+```json
+{"shots": [[0, "Door"], [4.5, "Street"]], "lines": [[1.6, 5.7]], "texts": ["Good evening."]}
+```
+
+```bash
+retake publish cut3.mp4 --project acme --video trailer --json cut3.json
+retake fixed acme trailer 7 "Shorter silence" --at 1:09.5
+retake take acme trailer 8 Ana        # who is fixing it
+```
+
+The shots then stand on the timeline by name, the spoken line is shown under the picture, and a note made in version 2 is compared with the same moment of the same shot in version 3, even when shots became shorter. Without the json, notes are matched by the second.
+
 ## Hosting
 
 Retake runs on your computer and the outside link is a free [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) (no account). Two things to know:

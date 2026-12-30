@@ -21,15 +21,18 @@ import threading
 import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from . import mcp, media, store, tunnel
+from . import film, inbox, mcp, media, store, tunnel
+
+for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
+    mimetypes.add_type(_t, _e)
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 DEFAULT_PORT = 8780
 MAX_BODY = 12 * 1024 * 1024
 TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
-STATIC = {'grafite.css', 'review.js', 'review.css', 'icon.svg'}
+STATIC = {'grafite.css', 'timing.js', 'review.js', 'review.css', 'icon.svg'}
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
 
@@ -342,6 +345,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.not_found()
 
     # ------------------------------------------------------------ one project (guest link)
+    def who(self):
+        """The visitor's browser id and name. Sent by the page: over plain HTTP it can't hash its own id."""
+        if self.is_owner():
+            return store.OWNER, ''
+        return self.headers.get('X-Retake-Browser'), unquote(self.headers.get('X-Retake-Name') or '')
+
     def project_get(self, token, rest):
         p = store.project_by_token(token)
         if not p:
@@ -362,23 +371,60 @@ class Handler(BaseHTTPRequestHandler):
             vids = store.scan(p)
             out = []
             for v in vids:
-                vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio')} |
-                        {'ready': media.playable(p, v['id'], x) is not None} for x in v['versions']]
+                vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
+                        {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x), 'strip': media.strip_info(p, v['id'], x),
+                         'film': film.load(p, x) is not None} for x in v['versions']]
                 for x in v['versions']:
                     media.thumb(p, v['id'], x)
-                out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers,
+                out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
                             'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
             return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner()})
+        if rest == '/api/list':
+            return self.send_json(inbox.listing(p))
+        m = re.fullmatch(r'/api/open/([a-z0-9-]{1,120})', rest)
+        if m:
+            inbox.open_item(p, m.group(1))
+            return self.send_json({'ok': True})
+        m = re.fullmatch(r'/strip/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            return self.serve_file(media.strip_path(p, video['id'], int(m.group(2))), p['folder'], cache='max-age=60')
+        m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            ver = store.version_of(video, int(m.group(2)))
+            a = (parse_qs(urlparse(self.path).query).get('a') or ['0'])[0]
+            a = int(a) if re.fullmatch(r'\d', a) and int(a) < len(ver.get('langs') or [1]) else 0
+            return self.send_json(media.wave(p, video['id'], ver, a))
+        m = re.fullmatch(r'/poster/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            return self.serve_file(media.poster_path(p, video['id'], int(m.group(2))), p['folder'], cache='max-age=60')
+        m = re.fullmatch(r'/api/film/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            ver = store.version_of(store.get_video(p, m.group(1)), int(m.group(2)))
+            return self.send_json({'vi': film.load(p, ver), 'en': film.load(p, ver, 'en')})
+        m = re.fullmatch(r'/api/map/([a-z0-9-]{1,120})/(\d{1,4})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            a, b = (film.load(p, store.version_of(video, int(m.group(i)))) for i in (2, 3))
+            return self.send_json({'segments': film.segments(a, b) if a and b else None})
         m = re.fullmatch(r'/(media|thumb)/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(2))
             ver = store.version_of(video, int(m.group(3)))
             f = media.playable(p, video['id'], ver) if m.group(1) == 'media' else media.thumb(p, video['id'], ver)
+            a = (parse_qs(urlparse(self.path).query).get('a') or [''])[0]
+            if f and m.group(1) == 'media' and re.fullmatch(r'\d', a):
+                f = media.with_sound(p, video['id'], ver, f, int(a))
             return self.serve_file(f, p['folder'], cache='no-cache' if m.group(1) == 'media' else 'max-age=60')
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})', rest)
         if m:
             data = store.read_notes(p, m.group(1))
-            return self.send_json({'notes': data['notes'], 'mtime': store.notes_mtime(p, m.group(1))})
+            who, name = self.who()
+            notes = [{k: x for k, x in n.items() if k not in ('browser', 'history')} | {'mine': store.mine(n, who, name)}
+                     for n in data['notes']]
+            return self.send_json({'notes': notes, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/img/([a-z0-9-]{1,120})/(\d{1,6})\.jpg', rest)
         if m:
             return self.serve_file(os.path.join(p['folder'], store.image_rel(m.group(1), int(m.group(2)))),
@@ -395,13 +441,17 @@ class Handler(BaseHTTPRequestHandler):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
+        m = re.fullmatch(r'/api/answer/([a-z0-9-]{1,120})', rest)
+        if m:
+            a = inbox.answer(p, m.group(1), str(data.get('choice') or ''), str(data.get('author') or ''))
+            return self.send_json({'answer': a})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})', rest)
         if m:
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
-                               browser=data.get('browser'))
-            return self.send_json({'note': n, 'mtime': store.notes_mtime(p, m.group(1))})
+                               browser=data.get('browser'), lang=data.get('lang'))
+            return self.send_json({'note': n | {'mine': True, 'browser': None}, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:
             vid, nid = m.group(1), int(m.group(2))
@@ -424,10 +474,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise store.RetakeError('Missing author name.')
                 n = store.reply_note(p, vid, nid, text=str(data.get('text') or ''), author=author, kind='person')
             elif action == 'delete':
-                store.delete_note(p, vid, nid, browser=store.OWNER if owner else data.get('browser'))
+                store.delete_note(p, vid, nid, browser=store.OWNER if owner else data.get('browser'), name=author)
                 n = None
+            elif action == 'edit':
+                n = store.edit_note(p, vid, nid, browser=store.OWNER if owner else data.get('browser'), name=author,
+                                    text=str(data.get('text') or ''), drawing=data.get('drawing'), pin=data.get('pin'),
+                                    image_data_url=data.get('image'))
             else:
                 raise store.RetakeError('Unknown action.')
+            if n:
+                n = {k: x for k, x in n.items() if k not in ('browser', 'history')}
             return self.send_json({'note': n, 'mtime': store.notes_mtime(p, vid)})
         return self.not_found()
 
