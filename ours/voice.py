@@ -8,7 +8,8 @@ import base64, http.client, json, os, re, socket, sys
 SOCK = os.environ.get('VOICE_SOCK', '/voice/relay.sock')
 MASTER = os.environ.get('VOICE_MASTER', '/repo/voice/master')
 NAMES = {'Anya': 'A-nha'}
-LIVE = {'xtan': 'tan', 'grát': 'rát', 'xtốc': 'tốc'}     # the service can't take our exact sounds for foreign names
+LIVE = {'xtan': 'tan', 'grát': 'gư-rát', 'xtốc': 'tốc'}     # the service can't take our exact sounds for foreign names
+ALWAYS = {'Lê-nin-rát': 'Lê-nin-gư-rát', 'Lê-nin-grát': 'Lê-nin-gư-rát'}     # chosen by ear; wins over a script's say_as
 
 
 class Unix(http.client.HTTPConnection):
@@ -20,13 +21,16 @@ class Unix(http.client.HTTPConnection):
 
 def said(text, lang, exact):
     t = ' '.join(re.sub(r'\[[^\]]*\]', '', re.sub(r'\*\*[^*]+:\*\*', '', text).replace('*', '')).split())
+    if lang == 'vi':
+        for x, y in ALWAYS.items():
+            t = t.replace(x, y)
     if exact:          # the script already wrote it the way it is said
         return t
     if lang == 'vi':
         for x, y in NAMES.items():
             t = t.replace(x, y)
         for x, y in LIVE.items():
-            t = re.sub(x, y, t, flags=re.I)
+            t = re.sub(rf'(?<!gư-){x}', y, t, flags=re.I)
         return t
     return t.replace('Hòa Bình', 'Hwah Bing')
 
