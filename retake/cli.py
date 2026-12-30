@@ -106,6 +106,10 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
             print(f'     {n["text"]}')
             if n.get('line_id') is not None:
                 print(f'     on line {n["line_id"]}: {n.get("line", "")}')
+            if n.get('wording'):
+                print(f'       proposed: {n["wording"]}')
+            if n.get('pause_before') is not None:
+                print(f'       proposed pause before: {n["pause_before"]} s')
             if extra:
                 print(f'     ({"; ".join(extra)})')
             if n.get('image'):
@@ -187,6 +191,11 @@ def main(argv=None):
     s.add_argument('text'); s.add_argument('--fixed', action='store_true'); s.add_argument('--version', type=int)
     s.add_argument('--as', dest='author', default='Agent')
     s.add_argument('--wording', default='', help='new words proposed for the line of a script; the reviewer can hear and use them')
+    s = sub.add_parser('propose', help='suggest other words or a pause on a line of a script')
+    s.add_argument('project'); s.add_argument('item', nargs='?'); s.add_argument('line', nargs='?')
+    s.add_argument('--wording', default=''); s.add_argument('--pause-before', type=float); s.add_argument('--why', default='')
+    s.add_argument('--as', dest='author', default='Agent')
+    s.add_argument('--file', help='many at once: a JSON list of {item, line, wording, pause_before, why, was}; `was` must still be the line')
     s = sub.add_parser('status'); s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int)
     s.add_argument('status', choices=store.STATUSES)
     s = sub.add_parser('publish'); s.add_argument('file'); s.add_argument('--project', required=True)
@@ -275,6 +284,29 @@ def main(argv=None):
             p = store.get_project(a.project)
             n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording)
             print(f'Note #{n["id"]}: {n["status"]}' + (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else ''))
+        elif a.cmd == 'propose':
+            from . import inbox, script
+            p = store.get_project(a.project)
+            todo = store.jload(a.file, None) if a.file else [{'item': a.item, 'line': a.line, 'wording': a.wording, 'pause_before': a.pause_before, 'why': a.why}]
+            if not isinstance(todo, list):
+                raise store.RetakeError('The file is not a JSON list.')
+            found, left = inbox.files(), 0
+            for x in todo:
+                stem = next((s for s in found if inbox.vid_of(s) == x['item']), None)
+                if stem:      # a part nobody has opened yet
+                    inbox.sync(p, stem, found[stem])
+                video = store.get_video(p, x['item'])
+                d = script.load(p, store.version_of(video, None))
+                line = d and script.line_of(d, x['line'])
+                if x.get('was') and (not line or ' '.join(x['was'].split()) != ' '.join(str(line.get('text') or '').split())):
+                    print(f'NOT put: {x["item"]} {x["line"]} no longer says what the proposal was written for')
+                    left += 1
+                    continue
+                n = script.propose(p, x['item'], x['line'], why=x.get('why') or '', wording_=x.get('wording') or '',
+                                   pause_before=x.get('pause_before'), author=a.author)
+                print(f'{x["item"]} {x["line"]}: note #{n["id"]}' + (' wording' if n.get('wording') else '') + (f' pause {n["pause_before"]} s' if 'pause_before' in n else ''))
+            if left:
+                sys.exit(1)
         elif a.cmd == 'status':
             n = store.set_status(store.get_project(a.project), a.video, a.note, a.status)
             print(f'Note #{n["id"]}: {n["status"]}')

@@ -36,18 +36,23 @@
   // the hidden side is the clean page to read: only the words as they are heard
   const clean = () => document.body.classList.contains('folded');
   const changed = (x) => x.kind === 'cut' || !!(x.parts && x.parts.length);
-  const changes = () => data.lines.filter(changed);
+  const changes = () => data.lines.filter(asks);
   const spokenLine = (x) => x.kind === 'say' || x.kind === 'cut';
   const lineOf = (i) => data.lines.find((x) => String(x.id) === String(i));
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
   const talk = (x) => notes.filter((n) => String(n.line_id) === String(x.id)).sort((a, b) => a.id - b.id);
-  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created }, ...(n.replies || []).filter((r) => r.text || r.wording).map((r) => ({ ...r, note: n }))]);
+  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).filter((r) => r.text || r.wording).map((r) => ({ ...r, note: n }))]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0);
   const open = (x) => talk(x).some((n) => n.status !== 'approved');
-  const looked = (x) => !!verdicts[x.id]?.verdict || !!mineNow(x);      // talking about a line doesn't decide it
-  const state = (x) => (unread(x) ? 'answered' : looked(x) || (talk(x).length && !open(x)) ? 'decided' : changed(x) || talk(x).length ? 'toDecide' : '');
+  // a proposal asks for a decision, on a changed line or not; talking about a line doesn't make one
+  const proposals = (x) => talk(x).filter((n) => n.proposal);
+  const proposed = (x) => proposals(x).some((n) => n.status !== 'approved');
+  const asks = (x) => changed(x) || proposals(x).length > 0;
+  const looked = (x) => !proposed(x) && (!!verdicts[x.id]?.verdict || !!mineNow(x) || proposals(x).length > 0);
+  const pauseAsked = (x) => proposals(x).filter((n) => n.pause_before != null).at(-1)?.pause_before;
+  const state = (x) => (unread(x) ? 'answered' : looked(x) || (talk(x).length && !open(x)) ? 'decided' : asks(x) || talk(x).length ? 'toDecide' : '');
   function read(x) {
     if (seen[x.id] === answers(x)) return;
     seen[x.id] = answers(x);
@@ -119,7 +124,7 @@
     if (JSON.stringify(nowSaid(x)) !== was) { live.stale(x); pump(); }
     if (!after) return redraw(x);
     shut(); server().toast(W.took(v.name), { action: [W.undo, () => openLine(x, { scroll: true })], ms: 6000 });
-    const next = data.lines.slice(data.lines.indexOf(x) + 1).find((y) => changed(y) && !looked(y));
+    const next = data.lines.slice(data.lines.indexOf(x) + 1).find((y) => asks(y) && !looked(y));
     if (next) openLine(next, { scroll: true, hear: true });
   }
   async function settle(x) {
@@ -155,8 +160,8 @@
   let pauseAt = null, stopAt = null;
   const pauseSet = (x) => own[x.id]?.[x.kind === 'pause' ? 'secs' : 'pause_before'];
   const pauseNow = (x) => { if (pauseSet(x) != null) return pauseSet(x); if (x.kind === 'pause') return +x.secs || 1.5; const k = live.segs.findIndex((s) => s.line === x); return live.segs[k - 1]?.usual ?? 0.35; };
-  function retime() {      // the times of everything after the change move with it
-    live.retime(own);
+  function retime(set = own) {      // the times of everything after the change move with it
+    live.retime(set);
     data.lines.forEach((x, k) => { if (x.kind === 'cut') x.t0 = data.lines.slice(k + 1).find((y) => y.kind !== 'cut')?.t0 ?? x.t0; });
     place_again(); draw();
   }
@@ -164,6 +169,15 @@
     if (!server().author()) return server().askName(() => setPause(x, secs));
     own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100) })).wording;
     retime(); redraw(x);
+  }
+  let trying = false;
+  function tryPause(x, secs) { if (audio !== live) return; trying = true; retime({ ...own, [x.id]: { ...own[x.id], pause_before: secs } }); joinPlay(x); }
+  function tried() { if (!trying) return; trying = false; retime(); }
+  async function usePause(x, secs) {
+    if (!server().author()) return server().askName(() => usePause(x, secs));
+    tried(); await setPause(x, secs);
+    if (said(x).at(-1)?.kind === 'agent') await settle(x);
+    redraw(x);
   }
   function showPause(x) { const before = pauseAt != null && lineOf(pauseAt); pauseAt = before === x ? null : x.id; if (before && before !== x) redraw(before); redraw(x); }
   function joinPlay(x) {      // from the line before, over the pause, into this one
@@ -271,7 +285,10 @@
         segs.forEach((s, k) => {
           const next = segs[k + 1]?.line, before = next && set[next.id]?.pause_before;
           s.gap = before ?? s.usual;
-          if (!s.say && s.line.kind === 'pause') s.dur = set[s.line.id]?.secs ?? (+s.line.secs || 1.5);
+          if (!s.say && s.line.kind === 'pause') {      // a pause asked for before the next line takes this one's place
+            s.dur = before ?? set[s.line.id]?.secs ?? (+s.line.secs || 1.5);
+            s.gap = before != null ? 0 : s.usual;
+          }
         });
         layout(); off = Math.min(off, (seg()?.dur || 0) + (seg()?.gap || 0)); emit('durationchange');
       },
@@ -370,7 +387,10 @@
     redraw(x); loadBox(x);
     const r = rows.find((r) => r.line === x), box = $('sScroll');
     if (r) { const top = r.el.offsetTop - box.scrollTop; if (narrow.matches) requestAnimationFrame(() => (box.scrollTop = r.el.offsetTop - box.clientHeight / 4)); else if (scroll || top < 0 || top > box.clientHeight * 0.75) place(r.el, true); }
-    if (hear && voice) { const vs = versions(x), v = vs.find((v) => chosen(x, v)) || vs.find((v) => v.key === 'new') || vs[0]; hearVersion(x, v); }
+    if (hear && voice) {
+      const vs = versions(x), offer = proposed(x) && proposals(x).at(-1), v = (offer?.wording && vs.find((v) => same(v.words) === same(offer.wording))) || vs.find((v) => chosen(x, v)) || vs.find((v) => v.key === 'new') || vs[0];
+      if (offer && !offer.wording && offer.pause_before != null) tryPause(x, offer.pause_before); else hearVersion(x, v);
+    }
   }
   function shut() { if (openId == null) return; const x = lineOf(openId); openId = null; heardLast = null; hush(); if (x) redraw(x); loadBox(boxLine()); }
   // no line open: the box is about the line being spoken
@@ -404,10 +424,11 @@
     // the chosen one, New and the newest proposal; the rest wait behind "older"
     const main = [pick, vs.find((v) => v.key === 'new'), [...vs].reverse().find((v) => v.key === 'own')];
     const some = allOf.has(x.id) || vs.length <= 3 ? vs : vs.filter((v) => main.includes(v));
+    for (const n of proposals(x)) { const w = el('p', 'why'); w.append(el('b', null, n.author), ` ${n.text}`); card.append(w); }
     if (x.why) { const w = el('p', 'why'); w.append(el('b', null, W.why), ` ${x.why}`); card.append(w); }
     if (vs.length > 3) card.append(button('fold', allOf.has(x.id) ? W.fewer : W.older(vs.length - some.length), () => { allOf.has(x.id) ? allOf.delete(x.id) : allOf.add(x.id); versionsCard(true); }));
     some.forEach((v, n) => {
-      const on = v === pick && (looked(x) || !changed(x)), one = el('div', `ver${on ? ' on' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
+      const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
       const key = `${x.id}|${v.name}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
         if (!altered()) return hearVersion(x, v);
@@ -436,6 +457,13 @@
       if (v === pick && voice && audio === live && x.kind === 'say') { const a = button('redo', '↻', () => saveTake(x, 1)); a.title = W.again; a.setAttribute('aria-label', W.again); tail.append(a); }
       one.append(h, t, tail); card.append(one);
     });
+    const secs = pauseAsked(x);
+    if (secs != null) {
+      const on = pauseSet(x) === secs, one = el('div', `ver${on ? ' on' : ''}`), h = button('pl', '▶', () => tryPause(x, secs)), t = el('div', 'txt'), tail = el('span', 'mark2');
+      h.title = W.join; h.setAttribute('aria-label', W.join);
+      t.append(el('small', null, proposals(x).at(-1).author), el('div', 'say', `${W.pause} ${secs} s`));
+      tail.append(button(on ? 'is' : 'isnt', on ? '✓' : W.choose, () => usePause(x, secs))); one.append(h, t, tail); card.append(one);
+    }
   }
 
   // one card per discussed line, made by the same code as a film's notes
@@ -506,7 +534,7 @@
   function tick() {
     if (!data) return;
     const t = audio.currentTime, at = lineNow(t);
-    if (stopAt != null && t >= stopAt) { stopAt = null; audio.pause(); }
+    if (stopAt != null && t >= stopAt) { stopAt = null; audio.pause(); tried(); }
     $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur() || 0)}`));
     $('sPlay').classList.toggle('playing', !audio.paused); $('sPlay').setAttribute('aria-pressed', !audio.paused);
     let scene = ''; for (const s of data.scenes || []) if (s.t <= t + 0.02) scene = s.name;
@@ -526,7 +554,7 @@
   recorded.addEventListener('play', hush); live.addEventListener('play', hush);
   function unfollow() { if (!follow) return; follow = false; $('sFollow').hidden = false; }
   function jump(dir) {
-    const t = audio.currentTime, list = data.lines.map((x, i) => ({ x, i })).filter(({ x }) => changed(x) && !(clean() && x.kind === 'cut'));
+    const t = audio.currentTime, list = data.lines.map((x, i) => ({ x, i })).filter(({ x }) => asks(x) && !(clean() && x.kind === 'cut'));
     const from = openId != null ? data.lines.indexOf(lineOf(openId)) : cursor;
     const next = from >= 0 ? (dir > 0 ? list.find((c) => c.i > from) : [...list].reverse().find((c) => c.i < from))
       : dir > 0 ? list.find((c) => (c.x.t0 ?? 0) >= t - 0.02) : [...list].reverse().find((c) => (c.x.t0 ?? 0) < t - 0.5);
@@ -586,7 +614,7 @@
   // ---------------------------------------------------------------- wiring
   function accept() {      // Enter: the one heard last, else the marked one, else the new one
     let x = openId != null ? lineOf(openId) : null;
-    if (!x) { const spoken = boxLine(); if (!spoken || !changed(spoken) || looked(spoken)) return false; x = spoken; }
+    if (!x) { const spoken = boxLine(); if (!spoken || !asks(spoken) || looked(spoken)) return false; x = spoken; }
     const vs = versions(x), v = vs.find((v) => same(v.words) === same(heardLast) && heardLast) || vs.find((v) => chosen(x, v)) || vs.find((v) => v.key === 'new') || vs[0];
     choose(x, v); return true;
   }
@@ -596,7 +624,7 @@
     c.addEventListener('pointerdown', (e) => { down = true; c.setPointerCapture(e.pointerId); shut(); follow = true; $('sFollow').hidden = true; cursor = -1; current = -1; seek(at(e)); });
     c.addEventListener('pointermove', (e) => { if (down) { current = -1; seek(at(e)); } });
     c.addEventListener('pointerup', () => (down = false)); c.addEventListener('pointercancel', () => (down = false));
-    const toggleAll = () => { stopAt = null; shut(); toggle(); };
+    const toggleAll = () => { stopAt = null; tried(); shut(); toggle(); };
     $('sPlay').onclick = toggleAll; $('sPlay').title = W.play; $('sPlay').setAttribute('aria-label', W.play);
     $('sPrev').textContent = W.earlier; $('sNext').textContent = W.later; $('sPrev').title = W.prev; $('sNext').title = W.next;
     $('sPrev').onclick = () => jump(-1); $('sNext').onclick = () => jump(1);

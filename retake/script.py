@@ -216,3 +216,29 @@ def take(project: dict, iid: str) -> bool:
                 r['taken'] = r['taken'] or store.now_iso()
             save(project, items)
     return found
+
+
+def propose(project: dict, vid: str, line_id, *, why: str, wording_: str = '', pause_before=None, author: str = 'Agent') -> dict:
+    """Put a suggestion on a line, as a talk the reviewer finds there: other words, or a pause, and why. Nothing is
+    chosen, and nothing the reviewer saved is touched. Proposing again for the line replaces the earlier proposal."""
+    video = store.get_video(project, vid)
+    d = load(project, store.version_of(video, None))
+    x = d and line_of(d, line_id)
+    if not x:
+        raise store.RetakeError(f'{vid} has no line {line_id}.')
+    wording_ = ' '.join(str(wording_ or '').split())[:600]
+    if not (wording_ or pause_before is not None) or not str(why or '').strip():
+        raise store.RetakeError('A proposal needs a wording or a pause, and why.')
+    old = next((n for n in store.read_notes(project, video['id'])['notes']
+                if n.get('proposal') and n.get('author') == author and str(n.get('line_id')) == str(x['id'])), None)
+    nid = old['id'] if old else store.add_note(project, video['id'], text=why, author=author, line_id=x['id'])['id']
+    with store.editing_notes(project, video['id'], video) as data:
+        n = store._find(data, nid)
+        n.update(text=str(why).strip()[:4000], kind='agent', proposal=True, status='open')
+        n.pop('wording', None)
+        n.pop('pause_before', None)
+        if wording_:
+            n['wording'] = wording_
+        if pause_before is not None:
+            n['pause_before'] = round(max(0.0, min(10.0, store._num(pause_before, 'pause'))), 2)
+    return n
