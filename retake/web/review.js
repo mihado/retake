@@ -245,7 +245,9 @@
   }
   let inbox = null, listKey = '';
   const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older].find((x) => x.id === id);
-  async function loadInbox() { inbox = await api('/api/list'); return inbox; }
+  let listTurn = 0;
+  // an answer given while the list is on its way wins over it
+  async function loadInbox() { const n = ++listTurn, x = await api('/api/list'); if (n === listTurn) inbox = x; return inbox; }
   function choiceButtons(r) {
     const box = document.createElement('div'); box.className = 'choices';
     const taken = r.answer && r.answer.taken;
@@ -260,8 +262,12 @@
   }
   async function choose(r, c) {
     if (!author) { askName(() => choose(r, c)); return; }
-    try { const x = await post(`/api/answer/${r.id}`, { choice: c, author }); r.answer = x.answer; toast(W.saved1); } catch { await loadInbox().catch(() => {}); }
-    listKey = ''; changing.delete(r.id); if (video) renderAsk(); else renderList();
+    // the list may have been loaded again since this button was drawn: write on the row that's there now, and at once
+    const was = r.answer, set = (x) => { listTurn++; r.answer = x; const now = rowOf(r.id); if (now) now.answer = x; };
+    const draw = () => { listKey = ''; if (video) renderAsk(); else renderList(); };
+    changing.delete(r.id); set({ ...was, choice: c }); draw();
+    try { set((await post(`/api/answer/${r.id}`, { choice: c, author })).answer); toast(W.saved1); } catch { set(was); await loadInbox().catch(() => {}); }
+    draw();
   }
   // the main film: always on top, whatever is newer
   function hero(r) {

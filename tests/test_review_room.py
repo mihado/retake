@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -202,6 +203,14 @@ class Waiting(unittest.TestCase):
         with self.assertRaises(store.RetakeError):
             inbox.answer(self.p, 'logo', 'B3', 'Ana')
 
+
+
+class AnswerOnTheRowThatIsThere(unittest.TestCase):
+    def test_a_tap_survives_the_list_being_loaded_again(self):
+        """The page loads the list again every 15 s. A tap wrote on the row its button was drawn from, and lit up only the second time."""
+        js = (Path(__file__).resolve().parent.parent / 'retake/web/review.js').read_text()
+        choose = js[js.index('async function choose('):js.index('// the main film')]
+        self.assertIn('rowOf(r.id)', choose); self.assertLess(choose.index('draw();'), choose.index('await post('))
 
 if __name__ == '__main__':
     unittest.main()
