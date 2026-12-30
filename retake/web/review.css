@@ -360,3 +360,39 @@ body.reviewing .heading { flex: 0 1 auto; }
 .side .note { padding: 4px 8px; }
 @media (max-width: 900px) { body.reviewing .heading { flex: 1 1 0; } body.reviewing .top .spacer { display: none; } }
 .side .notes:empty { flex: 0 0 0 !important; }
+
+/* ---------- one scale of gaps: 4, 8, 12, 16 ---------- */
+body.reviewing .side { padding: 12px; gap: 8px; }
+.side .card { padding: 8px 12px; }
+.now { height: 24px; min-height: 24px; margin-top: 8px; }
+.controls { padding: 8px 12px 12px; gap: 8px; }
+.scrub { padding: 0 12px 12px; }
+#tlFit { right: 20px; }
+/* the item's words */
+.side .ask { display: block; position: relative; overflow: visible; cursor: default; font-size: 13px; line-height: 1.45; padding-right: 36px; }
+.side .ask[hidden] { display: none; }
+.side .ask .words { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.side .ask.open .words { display: block; }
+.side .ask .shut { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.side .ask .shut:hover { background: var(--fill); color: var(--text); }
+.side .ask .shut svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* the note box: the moment, the words, what is drawn and the button */
+.side .compose { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 4px; padding: 8px 12px; transition: border-color var(--t-hover) var(--ease-out), box-shadow var(--t-hover) var(--ease-out); }
+.side .compose:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.when { display: flex; gap: 4px; align-items: center; }
+.moment { height: 24px; padding: 0 8px; border-radius: var(--r-s); font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; background: var(--fill); border: 1px solid transparent; }
+.moment.held { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+.moment.end { background: none; border: 1px dashed color-mix(in srgb, var(--text) 30%, transparent); color: var(--muted); font-weight: 500; }
+.moment.end.set { border-style: solid; border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); font-weight: 600; }
+.moment.x { padding: 0 6px; background: none; color: var(--muted); }
+.side .compose textarea { flex: none; width: 100%; height: 24px; min-height: 24px; resize: none; overflow-y: auto; padding: 2px 0; line-height: 20px; font-size: 14px; }
+.foot { display: flex; gap: 8px; align-items: center; min-height: 28px; }
+.foot .chip { height: 24px; font-size: 13px; padding: 0 0 0 8px; white-space: nowrap; }
+.foot .chip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.side .compose .foot .btn { min-height: 28px; padding: 0 12px; font-size: 13px; gap: 8px; }
+.side .compose .foot .btn kbd { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
+.side .compose .foot .btn:disabled { background: var(--fill); color: var(--muted); opacity: 1; }
+/* a note about a stretch: its words go under the two times */
+.side .note.ranged:not(.picked) .nmeta { float: none; margin: 0; }
+@media (max-width: 900px) { .side .compose textarea { font-size: 16px; } .moment { height: 32px; } .side .compose .foot .btn { min-height: 36px; } .foot .chip { height: 32px; } }
+.side .compose { padding: 6px 12px 8px; }

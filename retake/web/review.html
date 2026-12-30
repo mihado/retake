@@ -110,19 +110,18 @@
   <aside class="side">
     <div class="ask" id="ask" hidden></div>
     <div class="card compose">
-      <textarea id="txt" rows="3" data-i18n-ph="notePh"></textarea>
-      <div class="chips">
-        <button class="pill" id="mA" data-i18n="rangeStart"></button>
-        <button class="pill" id="mB" data-i18n="rangeEnd"></button>
-        <span class="chip" id="rangeChip" hidden></span>
+      <div class="when" id="whenRow">
+        <button class="moment" id="atChip"></button>
+        <button class="moment end" id="endChip"></button>
+        <button class="moment x" id="endX" hidden>×</button>
+      </div>
+      <textarea id="txt" rows="1" data-i18n-ph="whatPh"></textarea>
+      <div class="foot">
         <span class="chip" id="drawChip" hidden></span>
         <span class="chip" id="editChip" hidden></span>
-      </div>
-      <div class="row">
-        <button class="btn primary" id="add"><span id="addWord" data-i18n="add"></span> <span class="at" id="addAt"></span></button>
-        <span class="kbdhint"><kbd>⌘</kbd> <kbd>Enter</kbd></span>
-      </div>
-    </div>
+        <span class="spacer"></span>
+        <button class="btn primary" id="add" disabled><span id="addWord" data-i18n="add"></span> <kbd>⌘↵</kbd></button>
+      </div></div>
 
     <div class="tour card" id="tour" hidden></div>
 
