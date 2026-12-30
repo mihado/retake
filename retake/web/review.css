@@ -433,3 +433,6 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .row-i .choices .btn, .done-i .choices .btn { min-height: 28px; padding: 0 10px; font-size: 13px; }
 .row-i.question .li { white-space: nowrap; }
 @media (max-width: 700px) { .hero { grid-template-columns: minmax(0, 1fr); } .row-i .b { display: flex; } .row-i .ti { white-space: normal; } .row-i .choices .btn, .done-i .choices .btn { min-height: 40px; } }
+/* a row with a status on it: the status sits beside the time, the words get their own line */
+.side .note:not(.picked):has(.label:not(.open)) .nmeta { float: none; margin: 0; }
+.side .note:not(.picked):has(.label:not(.open)) .ntext { max-height: 1.35em; white-space: nowrap; text-overflow: ellipsis; }
