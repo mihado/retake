@@ -17,9 +17,9 @@ case "$1" in
   fixed) ssh $H "$R fixed night-one night1 $(q "$2") $(q "$3") --as Anya${4:+ --at $(q "$4")}" ;;
   publish)
     f=$2; j=${3:-${f%.*}.json}; e=${4:-$(dirname "$f")/en/$(basename "${f%.*}").json}
-    ssh $H "set -e; mkdir -p $D/outbox/in; cp $(q "$f") $D/outbox/in/night1.mp4; cp $(q "$j") $D/outbox/in/night1.json; cp $(q "$e") $D/outbox/in/night1.en.json
-      $R publish /outbox/in/night1.mp4 --project night-one --video night1 --json /outbox/in/night1.json --json-en /outbox/in/night1.en.json
-      rm $D/outbox/in/night1.mp4 $D/outbox/in/night1.json $D/outbox/in/night1.en.json" ;;
+    n=in-$(date +%Y%m%d-%H%M%S)      # a new folder each time: nothing here deletes anything
+    ssh $H "set -e; mkdir -p $D/outbox/$n; cp $(q "$f") $D/outbox/$n/night1.mp4; cp $(q "$j") $D/outbox/$n/night1.json; cp $(q "$e") $D/outbox/$n/night1.en.json
+      $R publish /outbox/$n/night1.mp4 --project night-one --video night1 --json /outbox/$n/night1.json --json-en /outbox/$n/night1.en.json" ;;
   answers) ssh $H "$R answers night-one${2:+ --take $(q "$2")}" ;;
   lampo) ssh $H "python3 $D/ours/from_lampo.py $D/app \"\$(ls -d \$HOME/Work/samu/_scratch/lampo/data/data/__*/ | head -1)\" \$HOME/$D/project" ;;
   *) sed -n '2,8p' "$0" ;;
