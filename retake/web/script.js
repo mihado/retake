@@ -83,7 +83,7 @@
   function select(x) { selected = x.id; rows.forEach((r) => r.el.classList.toggle('sel', r.line === x)); }
   // hear it, change it, say it again: on changed lines the two voices are always there, the rest shows on the tapped line
   function tools(x) {
-    const b = el('div', 'tools'), button = (cls, label, go) => { const k = el('button', cls, label); k.onclick = (e) => { e.stopPropagation(); go(); }; b.append(k); return k; };
+    const b = el('div', 'ltools'), button = (cls, label, go) => { const k = el('button', cls, label); k.onclick = (e) => { e.stopPropagation(); go(); }; b.append(k); return k; };
     if (voice && changed(x)) {
       if (x.kind === 'cut') button('hear', W.hearCut, () => hear(x, 'old'));
       else { button('hear', W.hearOld, () => hear(x, 'old')).dataset.w = 'old'; button('hear', W.hearNew, () => hear(x, 'new')).dataset.w = 'new'; }

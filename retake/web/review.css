@@ -460,19 +460,19 @@ body.reviewing .script { flex: 1; height: calc(100dvh - 48px); }
 .scount, .smade { color: var(--muted); font-size: 13px; }
 .svoice { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, #F2A900 22%, var(--surface)); }
 .svoice[hidden] { display: none; }
-.tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; font-family: var(--font); }
-.tools:empty { display: none; }
-.tools button { min-height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font: 500 13px/1 var(--font); }
-.tools button.hear { color: var(--text); }
-.sl:not(.sel) .tools button.more { display: none; }
-.sl:not(.sel):not(.changed):not(.edited) .tools { display: none; }
+.ltools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; font-family: var(--font); }
+.ltools:empty { display: none; }
+.ltools button { min-height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font: 500 13px/1 var(--font); }
+.ltools button.hear { color: var(--text); }
+.sl:not(.sel) .ltools button.more { display: none; }
+.sl:not(.sel):not(.changed):not(.edited) .ltools { display: none; }
 .words.yours { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
 .tag-own { font: 600 12px/1.4 var(--font); color: var(--accent); }
-.sl.cut .tools { flex: 1 0 100%; }
+.sl.cut .ltools { flex: 1 0 100%; }
 .spart { margin-top: 16px; width: 100%; }
 .spart[hidden] { display: none; }
 .verdict button.hear { color: var(--text); }
-.tools:not(:has(button)):not(:has(.tag-own)) { display: none; }
+.ltools:not(:has(button)):not(:has(.tag-own)) { display: none; }
 #sWave { display: block; width: 100%; height: 64px; margin-top: 4px; cursor: pointer; touch-action: none; }
 .sscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .scol { max-width: 44rem; margin: 0 auto; padding: 16px 16px 45vh; }
@@ -524,5 +524,5 @@ body.reviewing .script { flex: 1; height: calc(100dvh - 48px); }
   .sctl .cbtn { padding: 0 8px; font-size: 13px; }
   .stime { font-size: 13px; }
   .stime .of { display: none; }
-  .verdict button, .write button, .tools button { min-height: 40px; padding: 0 14px; }
+  .verdict button, .write button, .ltools button { min-height: 40px; padding: 0 14px; }
 }
