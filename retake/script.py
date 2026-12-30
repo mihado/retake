@@ -95,7 +95,7 @@ def wording(project: dict, iid: str, d: dict) -> dict:
     return out
 
 
-def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, pause=None, by: str = '') -> dict:
+def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, pause=None, say_as=None, by: str = '') -> dict:
     """own: new words, '' to drop them, None to leave them. take_no: the take to keep, None to leave it."""
     x = line_of(d, line_id)
     if not x:
@@ -108,6 +108,12 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
         if not r or r['sig'] != sig(x):
             r = {'own': '', 'take': 0, 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None} | \
                 {k: r[k] for k in ('pause_before', 'secs') if r and k in r}
+        if say_as is not None:      # how the voice says it; the written words stay
+            said = ' '.join(str(say_as).split())[:600]
+            if said:
+                r.update(say_as=said, own='', take=0, taken=None)
+            else:
+                r.pop('say_as', None)
         if pause is not None:      # '' takes the reviewer's pause away again
             name = 'secs' if x.get('kind') == 'pause' else 'pause_before'
             if pause == '':

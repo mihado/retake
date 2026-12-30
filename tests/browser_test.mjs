@@ -333,6 +333,34 @@ try {
   await page.locator('.ver', { hasText: 'pause 1.5 s' }).locator('.isnt').click();
   await page.waitForFunction(() => document.getElementById('sCount').textContent === '5 of 5');
   assert.equal(wording().r17.pause_before, 1.5);
+  // a reply carries the thing itself: sounds and pictures, choices, a link with a way back, how to say a line
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=green:s=320x180', '-frames:v', '1', path.join(films, 'pic.png')]);
+  await line(19).click();
+  await page.locator('#sTxt').fill('how do you say it?');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked').waitFor();
+  const n3 = run('notes', 'T').match(/#(\d+)[^\n]*\n(?:.*\n)*?.*on line r19/)[1];
+  run('reply', 'T', 'r', n3, 'Listen to both.', '--attach', `one=${path.join(films, 'knock.wav')}`, '--attach', `two=${path.join(films, 'knock.wav')}`,
+    '--attach', path.join(films, 'pic.png'), '--choices', 'one | two | neither', '--see', 't-1', '--say-as', 'Spoh-ken line nineteen.', '--as', 'Writer');
+  await page.locator('.att.sound').nth(1).waitFor({ timeout: 9000 });
+  await page.locator('.att.sound .pick', { hasText: 'two' }).click();
+  await page.locator('.pick.on', { hasText: 'two' }).waitFor();
+  assert.match(run('answers', 'T'), /r#\d+\.0\s+two/);
+  await page.locator('.att.picture img').click();
+  await page.locator('.lightbox img').click();
+  assert.equal(await page.locator('.lightbox').count(), 0);
+  await page.locator('.att.sayas .pick').click();
+  await page.locator('.att.sayas .pick.on').waitFor();
+  assert.equal(wording().r19.say_as, 'Spoh-ken line nineteen.');
+  assert.equal(wording().r19.own, '', 'how to say it is not other words');
+  await page.waitForTimeout(1000);
+  assert.ok(log().some((x) => x.text === 'Spoh-ken line nineteen.' && x.exact));
+  assert.equal(await line(19).locator('p.words').innerText(), said(19));
+  await line(19).click();
+  await page.locator('.see-item').click();
+  await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
+  await page.locator('#backTo').click();
+  await page.locator('.sl.opened[data-id=r19]').waitFor();
   // parts lead to each other
   await page.goto(url + '#/t-1');
   await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
@@ -340,6 +368,19 @@ try {
   await page.locator('.sl', { hasText: 'This is t-2.' }).waitFor();
   await page.locator('#sPrevPart').click();
   await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
+  // a film's note does the same, and a long talk there opens at its last word
+  for (const word of ['first', 'second']) run('reply', 'T', 'f', '1', `The ${word} word.`);
+  run('reply', 'T', 'f', '1', 'The last word, with a picture.', '--attach', path.join(films, 'pic.png'), '--choices', 'yes | no');
+  await page.goto(url + '#/f');
+  await page.locator('.note').first().click();
+  await page.locator('.note.picked .earlier', { hasText: '2 earlier' }).waitFor({ timeout: 9000 });
+  assert.equal(await page.locator('.note.picked .reply').count(), 1);
+  await page.locator('.note.picked .pick', { hasText: 'yes' }).click();
+  await page.locator('.note.picked .pick.on').waitFor();
+  assert.match(run('answers', 'T'), /f#1\.2\s+yes/);
+  assert.equal(await page.locator('.note.picked .att.picture img').evaluate(async (i) => { await i.decode(); return i.naturalWidth; }), 320);
+  await page.locator('.note.picked .earlier').click();
+  assert.equal(await page.locator('.note.picked .reply').count(), 3);
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });

@@ -482,6 +482,19 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .sfollow { flex: none; min-height: 22px; height: 22px; padding: 0 10px; font-size: 13px; }
 .sfollow[hidden] { display: none; }
 .splayer .now .sfollow { margin-left: 0; }
+/* what a reply carries */
+.carried { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; flex: 1 0 100%; }
+.att, .picks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.att > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.att img, .att video { width: 140px; max-height: 100px; object-fit: cover; border-radius: 6px; cursor: zoom-in; background: #000; }
+.carried .pl { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--hairline); background: var(--surface); font-size: 12px; cursor: pointer; }
+.carried .pick, .see-item { min-height: 30px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); font: 500 13px/1 var(--font); cursor: pointer; }
+.carried .pick.on { background: #1F8A45; border-color: transparent; color: #fff; }
+.see-item { align-self: flex-start; color: var(--accent-ink); }
+.lightbox { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.85); display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
+.lightbox img, .lightbox video { max-width: 100%; max-height: calc(100dvh - 32px); }
+.backto { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; box-shadow: var(--shadow-float); }
+@media (max-width: 900px) { .carried .pl { width: 44px; height: 44px; } .carried .pick, .see-item { min-height: 40px; } }
 /* the page was updated while open */
 .newapp { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-float); font-size: 14px; white-space: nowrap; }
 /* the silence before a line: nothing at rest; a set one stays as a quiet mark */

@@ -4,14 +4,14 @@
   const $ = (id) => document.getElementById(id);
   const PT = (new URLSearchParams(location.search).get('lang') || navigator.language || 'en').toLowerCase().startsWith('pt');
   const W = PT ? {
-    vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', see: (v) => `→ ${v}`,
+    vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
     fresh: 'resposta nova', settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
-    vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', see: (v) => `→ ${v}`,
+    vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
     fresh: 'new answer', settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
@@ -42,7 +42,7 @@
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
   const talk = (x) => notes.filter((n) => String(n.line_id) === String(x.id)).sort((a, b) => a.id - b.id);
-  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).filter((r) => r.text || r.wording).map((r) => ({ ...r, note: n }))]);
+  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0);
   const open = (x) => talk(x).some((n) => n.status !== 'approved');
@@ -107,7 +107,7 @@
     return (verdict === 'good' && v.key === 'new') || (verdict === 'old' && v.key === 'old') || v.key === 'script';
   }
   // what a line says now: the reviewer's own words, else the old or the new ones as chosen
-  const nowSaid = (x) => ({ line: x.id, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: changed(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take || 0 });
+  const nowSaid = (x) => ({ line: x.id, how: own[x.id]?.say_as, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: changed(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take || 0 });
   const request = (x, v) => (v.key === 'old' || v.key === 'cut' ? { line: x.id, which: 'old' }
     : same(v.words) === same(x.text) && (v.key === 'new' || v.key === 'script') ? { line: x.id, which: 'new', take: mineNow(x) ? 0 : own[x.id]?.take || 0 }
       : { line: x.id, which: 'text', text: v.words, take: same(v.words) === same(nowText(x)) ? own[x.id]?.take || 0 : 0 });
@@ -466,6 +466,21 @@
     }
   }
 
+  // a proposal about how to say it, not what to say: heard here, taken with "use", the words stay
+  function sayRow(x, r) {
+    if (!r.say_as) return null;
+    const row = el('div', 'att sayas'), on = own[x.id]?.say_as === r.say_as, k = button('pl', '▶', () => playSide([{ line: x.id, which: 'say_as', text: r.say_as }], 'say'));
+    k.setAttribute('aria-label', W.hear);
+    const use = button(`pick${on ? ' on' : ''}`, on ? `✓ ${W.said}` : W.choose, () => useSayAs(x, r.say_as));
+    row.append(k, el('span', null, `${W.said}: ${r.say_as}`), use);
+    return row;
+  }
+  async function useSayAs(x, how) {
+    if (!server().author()) return server().askName(() => useSayAs(x, how));
+    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), say_as: how })).wording;
+    if (said(x).at(-1)?.kind === 'agent') await settle(x);
+    live.stale(x); pump(); redraw(x);
+  }
   // one card per discussed line, made by the same code as a film's notes
   function cards() {
     if (!data) return;
@@ -478,8 +493,9 @@
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
       const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine,
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
+      if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
       const d = server().noteCard(n, {
-        picked, label: short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
+        picked, line: x.id, extra: (r) => sayRow(x, r), label: short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
         state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
@@ -664,7 +680,10 @@
       if (!wired) { wired = true; wire(); }
       $('scriptView').hidden = false; $('sBox').hidden = false;
       const key = `${video.id}/${version.v}`;
-      if (key === id) return panel();
+      if (key === id) {
+        const back = server().goLine; server().goLine = null;
+        return back != null && lineOf(back) ? openLine(lineOf(back), { scroll: true }) : panel();
+      }
       leaveAll(); $('sBox').hidden = false;
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
@@ -684,6 +703,8 @@
       } else { audio.src = `${server().base}/media/${key}`; }
       audio.playbackRate = +$('sSpeed').value;
       render(); loadBox(boxLine()); pump();
+      const back = server().goLine; server().goLine = null;
+      if (back != null && lineOf(back)) openLine(lineOf(back), { scroll: true });
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
     },
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
