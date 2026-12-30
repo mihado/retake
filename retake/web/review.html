@@ -49,35 +49,34 @@
 </main>
 
 <!-- one video -->
-<!-- a sound with its script -->
-<main id="scriptView" class="script" hidden>
-  <div class="shead">
-    <div class="sctl">
-      <button class="cbtn play" id="sPlay"><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.2v11.6L13.6 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></svg></button>
-      <span class="stime" id="sTime">0:00</span>
-      <select class="speed" id="sSpeed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
-      <button class="cbtn" id="sPrev">‹ change</button><button class="cbtn" id="sNext">change ›</button>
-      <span class="snow" id="sNow"></span>
-      <span class="smade" id="sMade"></span>
-      <span class="scount" id="sCount"></span>
-      <div class="tabs" role="group"><button id="sChanges"></button><button id="sClean"></button></div>
-    </div>
-    <canvas id="sWave"></canvas>
-    <div class="svoice" id="sVoice" role="status" hidden></div>
-  </div>
-  <div class="sscroll" id="sScroll">
-    <div class="scol">
-      <div class="sask" id="sAsk"></div>
-      <button class="btn spart" id="sPrevPart" hidden></button>
-      <div id="sLines"></div>
-      <button class="btn primary" id="sRest" hidden></button>
-      <button class="btn spart" id="sNextPart" hidden></button>
-    </div>
-  </div>
-  <button class="btn sfollow" id="sFollow" hidden></button>
-</main>
-
 <main id="reviewView" class="review" hidden>
+  <!-- a sound with its script, in the player's place -->
+  <section class="reader" id="scriptView" hidden>
+    <div class="reading">
+      <div class="sscroll" id="sScroll">
+        <div class="scol">
+          <button class="btn spart" id="sPrevPart" hidden></button>
+          <div id="sLines"></div>
+          <button class="btn primary" id="sRest" hidden></button>
+          <button class="btn spart" id="sNextPart" hidden></button>
+        </div>
+      </div>
+      <button class="btn sfollow" id="sFollow" hidden></button>
+    </div>
+    <div class="splayer">
+      <div class="now"><b id="sNow"></b><span id="sMade"></span><span class="svoice" id="sVoice" role="status" hidden></span><span class="scount" id="sCount"></span></div>
+      <div class="controls">
+        <div class="bar">
+          <button class="cbtn play" id="sPlay"><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.2v11.6L13.6 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></svg></button>
+          <div class="seg"><button class="cbtn" id="sPrev">‹ change</button><button class="cbtn" id="sNext">change ›</button></div>
+          <select class="speed" id="sSpeed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+          <div class="tc" id="sTime">0:00</div>
+        </div>
+      </div>
+      <div class="scrub"><canvas id="sWave"></canvas></div>
+    </div>
+  </section>
+
   <section class="player">
     <div class="stage tool-pin" id="stage">
       <video id="v" playsinline preload="auto"></video>
@@ -142,7 +141,13 @@
 
   <aside class="side">
     <div class="ask" id="ask" hidden></div>
-    <div class="card compose">
+    <div class="card compose" id="sBox" hidden>
+      <div class="when"><span class="moment" id="sAt"></span></div>
+      <textarea id="sTxt" rows="1"></textarea>
+      <div class="foot" id="sFoot" hidden><span class="spacer"></span><button class="btn primary" id="sAskBtn"></button></div>
+    </div>
+    <div class="card vcard" id="sVers" hidden></div>
+    <div class="card compose" id="compose">
       <div class="when" id="whenRow">
         <button class="moment" id="atChip"></button>
         <button class="moment end" id="endChip"></button>
