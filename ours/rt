@@ -1,0 +1,23 @@
+#!/bin/sh
+# Retake on ollamaus, from the Mac. Paths are paths on ollamaus.
+#   rt notes [status]                       what is to do (todo, fixed, approved, all)
+#   rt publish FILM [JSON [JSON_EN]]        next version; the json defaults to FILM's .json and en/ beside it
+#   rt fixed ID "what changed" [1:09.5]     mark fixed, say what, where to look in the newest version
+#   rt take ID NAME                         who is fixing it
+#   rt lampo                                bring over anything new written in Lampo
+H=ollamaus
+D=Work/samu/_scratch/retake
+q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+R="docker exec retake-trial python3 -m retake"
+case "$1" in
+  notes) ssh $H "$R notes night-one --status $(q "${2:-todo}")" ;;
+  take) ssh $H "$R take night-one night1 $(q "$2") $(q "$3")" ;;
+  fixed) ssh $H "$R fixed night-one night1 $(q "$2") $(q "$3")${4:+ --at $(q "$4")}" ;;
+  publish)
+    f=$2; j=${3:-${f%.*}.json}; e=${4:-$(dirname "$f")/en/$(basename "${f%.*}").json}
+    ssh $H "set -e; cp $(q "$f") $D/outbox/night1.mp4; cp $(q "$j") $D/outbox/night1.json; cp $(q "$e") $D/outbox/night1.en.json
+      $R publish /outbox/night1.mp4 --project night-one --video night1 --json /outbox/night1.json --json-en /outbox/night1.en.json
+      rm $D/outbox/night1.mp4 $D/outbox/night1.json $D/outbox/night1.en.json" ;;
+  lampo) ssh $H "python3 $D/ours/from_lampo.py $D/app \"\$(ls -d \$HOME/Work/samu/_scratch/lampo/data/data/__*/ | head -1)\" \$HOME/$D/project" ;;
+  *) sed -n '2,7p' "$0" ;;
+esac
