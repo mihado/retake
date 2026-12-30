@@ -169,7 +169,9 @@ try {
   // a sound with its script: the line being spoken is lit, taps are kept, a hand on the text stops the following
   await page.unroute('**/media/c/1');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:d=80', path.join(films, 's_v1.mp3')]);
-  const lines = Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, t0: i * 2, t1: i * 2 + 1.8, kind: 'say', scene: i < 20 ? 'a' : 'b', speaker: 'Teller', text: `Made-up sentence number ${i} about a paper boat.` }));
+  const lines = Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, t0: i * 2, t1: i * 2 + 1.8, kind: 'say', scene: i < 20 ? 'a' : 'b', speaker: i === 7 || i === 8 ? 'Frog' : 'Teller', text: `Made-up sentence number ${i} about a paper boat.` }));
+  lines[2].text = 'Những chiếc thuyền giấy đã trôi về đâu? Ở lại nhé, đừng vội.';
+  Object.assign(lines[6], { text: 'Ếch ngồi đợi ở bờ suối.', parts: [['=', 'Ếch ngồi đợi ở'], ['-', 'gốc cây'], ['+', 'bờ suối'], ['=', '.']] });
   Object.assign(lines[5], { text: 'The boat is green.', parts: [['=', 'The boat is'], ['-', 'red'], ['+', 'green'], ['=', '.']], why: 'Green reads better.' });
   lines[9] = { id: 'l9', t0: 18, kind: 'cut', scene: 'a', parts: [['-', 'A line that went away.']], why: 'Said twice.' };
   Object.assign(lines[30], { text: 'It sails on.', parts: [['=', 'It'], ['-', 'floats'], ['+', 'sails'], ['=', 'on.']] });
@@ -178,6 +180,8 @@ try {
   await page.reload();
   await page.goto(url + '#/s');
   await page.locator('.sl').first().waitFor();
+  assert.deepEqual(await page.locator('.swho').allInnerTexts(), ['Frog'], 'a name only where the voice changes, never the narrator');
+  assert.equal(await page.locator('.sl[data-id=l9] [data-v=old]').innerText(), 'bring it back');
   const lit = () => page.locator('.sl.on').getAttribute('data-id');
   const at = () => page.evaluate(() => +document.getElementById('sTime').textContent.split(/[:/ ]+/)[1]);
   await page.locator('#sPlay').click();
@@ -201,9 +205,9 @@ try {
   await page.locator('.write textarea').fill('bring it back');
   await page.locator('.write .ok').click();
   await page.locator('.sl[data-id=l9] .mine').waitFor();
-  assert.equal(await page.locator('#sCount').innerText(), '2 of 3 looked at');
+  assert.equal(await page.locator('#sCount').innerText(), '2 of 4 looked at');
   await page.locator('#sRest').click();
-  await page.locator('#sCount', { hasText: '3 of 3' }).waitFor();
+  await page.locator('#sCount', { hasText: '4 of 4' }).waitFor();
   await page.reload();
   await page.locator('.sl[data-id=l5] [data-v=old].on').waitFor();
   assert.equal(await page.locator('.sl[data-id=l9] [data-v=good].on').count(), 0, 'a noted line is not marked good with the rest');
@@ -213,8 +217,8 @@ try {
   await page.locator('#sClean').click();
   assert.equal(await page.locator('.sl del, .sl.cut, .verdict').count(), 0, 'clean shows only the new words');
   await page.locator('#sChanges').click();
-  await page.locator('#sPlay').click();
-  await page.waitForTimeout(500);
+  await page.locator('.sl[data-id=l20] .words').click();
+  await page.waitForTimeout(900);
   await page.locator('#sScroll').hover();
   await page.mouse.wheel(0, 600);
   await page.waitForTimeout(400);
