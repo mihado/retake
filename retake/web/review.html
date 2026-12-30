@@ -54,6 +54,7 @@
   <!-- a sound with its script, in the player's place -->
   <section class="reader" id="scriptView" hidden>
     <div class="reading">
+      <div class="screen" id="sScreen" hidden></div>
       <div class="sscroll" id="sScroll">
         <div class="scol">
           <button class="btn spart" id="sPrevPart" hidden></button>
@@ -141,6 +142,7 @@
 
   <aside class="side">
     <div class="ask" id="ask" hidden></div>
+    <div id="sAsk"></div>
     <div class="card compose" id="sBox" hidden>
       <div class="when"><span class="moment" id="sAt"></span></div>
       <textarea id="sTxt" rows="1"></textarea>

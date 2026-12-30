@@ -6,14 +6,14 @@
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
-    fresh: 'resposta nova', settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
+    fresh: 'resposta nova', shot: (n) => `plano ${n}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
-    fresh: 'new answer', settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
+    fresh: 'new answer', shot: (n) => `shot ${n}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
@@ -38,10 +38,11 @@
   const changed = (x) => x.kind === 'cut' || !!(x.parts && x.parts.length);
   const changes = () => data.lines.filter(asks);
   const spokenLine = (x) => x.kind === 'say' || x.kind === 'cut';
-  const lineOf = (i) => data.lines.find((x) => String(x.id) === String(i));
+  const lineOf = (i) => data.lines.find((x) => String(x.id) === String(i)) || pics.find((x) => x.id === i);
+  let pics = [];      // the shots of a storyboard, each able to be talked about like a line
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
-  const talk = (x) => notes.filter((n) => String(n.line_id) === String(x.id)).sort((a, b) => a.id - b.id);
+  const talk = (x) => notes.filter((n) => (x.kind === 'shot' ? n.shot != null && String(n.shot) === String(x.shot.id) : String(n.line_id) === String(x.id))).sort((a, b) => a.id - b.id);
   const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0);
@@ -144,7 +145,7 @@
       if (last) {
         const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
         notes = notes.map((n) => (n.id === last.id ? { ...r.note, mine: n.mine } : n));
-      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.t0 ?? 0, text, line_id: x.id, ...who })).note);
+      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.t0 ?? 0, text, ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who })).note);
     } catch { return false; }
     allTalk.delete(x.id); read(x); redraw(x); return true;
   }
@@ -330,7 +331,7 @@
         if (id !== key) break;
         if (asked === JSON.stringify(nowSaid(x))) live.put(next, got);
         if (!$('sVoice').hidden) trouble('');
-        place_again(); draw();
+        place_again(); overruns(); draw();
       } catch {
         if (id !== key) break;
         trouble(W.down);
@@ -366,17 +367,19 @@
     if (who) d.append(el('span', 'swho', who));
     const s = spokenLine(x) && !clean() ? state(x) : '';
     if (s) { const m = el('span', `sign ${s}`); m.title = W[s]; m.setAttribute('role', 'img'); m.setAttribute('aria-label', W[s]); d.append(m); }
-    if (x.kind !== 'cut') d.append(words(x));
+    if (x.gap) d.append(el('p', 'nowords', W.noWords(x.secs)));
+    else if (x.kind !== 'cut') d.append(words(x));
     else if (verdicts[x.id]?.verdict === 'old') d.append(el('p', 'words', oldWords(x)));
     else if (!clean()) d.append(el('del', 'gone', oldWords(x)));
-    if (audio === live && !clean() && x.kind !== 'cut' && x.kind !== 'sound' && i > 0) {      // the silence before a line, or a pause's length
+    if (audio === live && !clean() && !x.gap && x.kind !== 'cut' && x.kind !== 'sound' && i > 0) {      // the silence before a line, or a pause's length
       const set = pauseSet(x);
       if (x.kind === 'say') d.append(button(`gapat${set != null ? ' set' : ''}`, set != null ? `${W.pause} ${set} s` : W.pause, () => showPause(x)));
       if (pauseAt === x.id) d.append(pausePicker(x));
     }
+    if (data.shots?.length) { d.onpointermove = () => point(x); d.onpointerleave = () => point(null); if (x.shots?.length > 1) d.append(el('small', 'spans', x.shots.join('–'))); }
     d.onclick = () => {
       if (getSelection()?.toString()) return;
-      if (x.kind === 'pause' && audio === live && !clean()) return showPause(x);
+      if (x.kind === 'pause' && !x.gap && audio === live && !clean()) return showPause(x);
       cursor = i;
       if (spokenLine(x) && !clean()) openLine(x, { hear: true }); else { follow = true; $('sFollow').hidden = true; hush(); seek(x.t0 ?? 0); play(); }
     };
@@ -391,18 +394,18 @@
     redraw(x); loadBox(x);
     const r = rows.find((r) => r.line === x), box = $('sScroll');
     if (r) { const top = r.el.offsetTop - box.scrollTop; if (narrow.matches) requestAnimationFrame(() => (box.scrollTop = r.el.offsetTop - box.clientHeight / 4)); else if (scroll || top < 0 || top > box.clientHeight * 0.75) place(r.el, true); }
-    if (hear && voice) {
+    if (hear && voice && x.kind !== 'shot') {
       const vs = versions(x), offer = proposed(x) && proposals(x).at(-1), v = (offer?.wording && vs.find((v) => same(v.words) === same(offer.wording))) || vs.find((v) => chosen(x, v)) || vs.find((v) => v.key === 'new') || vs[0];
       if (offer && !offer.wording && offer.pause_before != null) tryPause(x, offer.pause_before); else hearVersion(x, v);
     }
   }
   function shut() { if (openId == null) return; const x = lineOf(openId); openId = null; heardLast = null; hush(); if (x) redraw(x); loadBox(boxLine()); }
   // no line open: the box is about the line being spoken
-  const boxLine = () => (openId != null ? lineOf(openId) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
+  const boxLine = () => (openId != null && data ? lineOf(openId) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
   const draftKey = (x) => `retake-draft-${vid}-${x.id}`;
   const short = (t, n = 4) => { const w = same(t).split(' '); return w.length > n ? `${w.slice(0, n).join(' ')}…` : w.join(' '); };
   let boxFor = null;
-  function label(x) { $('sAt').textContent = x ? short(x.kind === 'cut' ? oldWords(x) : nowText(x)) : ''; }
+  function label(x) { $('sAt').textContent = x ? (x.kind === 'shot' ? W.shot(x.shot.id) : short(x.kind === 'cut' ? oldWords(x) : nowText(x))) : ''; }
   function loadBox(x) {
     if (!x) return;
     label(x);
@@ -420,7 +423,7 @@
   const emptyBox = () => { $('sTxt').value = ''; typed(); };
 
   function versionsCard(force) {
-    const card = $('sVers'), x = openId != null && !clean() ? lineOf(openId) : null;
+    const card = $('sVers'), at = openId != null && !clean() ? lineOf(openId) : null, x = at?.kind === 'shot' ? null : at;
     if (!force && x && card.dataset.line === String(x.id) && card.contains(document.activeElement) && document.activeElement.isContentEditable) return;      // not under the cursor
     card.dataset.line = x ? x.id : '';
     card.hidden = !x; card.replaceChildren(); if (!x) return;
@@ -502,16 +505,18 @@
     if (!data) return;
     const L = $('notes'), keep = L.scrollTop, filter = server().filter();
     L.replaceChildren();
-    const all = data.lines.filter((x) => talk(x).length), shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? open(x) : !open(x)) || x.id === openId);
+    const inOrder = [], seenShot = new Set();
+    for (const x of data.lines) { for (const id of x.shots || []) if (!seenShot.has(id)) { seenShot.add(id); const p = pics.find((p) => String(p.shot.id) === String(id)); if (p) inOrder.push(p); } inOrder.push(x); }
+    const all = inOrder.filter((x) => talk(x).length), shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? open(x) : !open(x)) || x.id === openId);
     for (const x of shown) {      // in the order of the script
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
-      const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine,
+      const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing,
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
       const d = server().noteCard(n, {
-        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
+        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: x.kind === 'shot' ? W.shot(x.shot.id) : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
         state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
@@ -531,20 +536,123 @@
     $('sCount').textContent = all.length ? W.looked(done, all.length) : '';
     const left = all.filter((x) => !looked(x) && !open(x)).length, b = $('sRest'); b.hidden = !left || clean(); b.textContent = W.rest(left);
   }
-  function panel() { $('reviewView').classList.toggle('has-line', openId != null); versionsCard(); cards(); label(boxLine()); boxState(); }
+  function panel() { $('reviewView').classList.toggle('has-line', openId != null); versionsCard(); cards(); label(boxLine()); boxState(); relight(); screen(); }
   function redraw(x) {
+    if (x.kind === 'shot') { panel(); return draw(); }
     const r = rows.find((r) => r.line === x); if (!r) return render();
     const d = row(x, +r.el.dataset.i); d.classList.toggle('on', r.el.classList.contains('on'));
     r.el.replaceWith(d); r.el = d; counts(); panel(); draw();
   }
+  // ---------------------------------------------------------------- a storyboard beside the words
+  const shotUrl = (name) => `${server().base}/shot/${vid}/${ver}/${encodeURIComponent(name)}`;
+  function band(list, id, joined) {      // the words of one shot and its picture, one block
+    const s = data.shots.find((s) => String(s.id) === String(id)), box = el('div', `shotband${joined ? ' joined' : ''}`), col = el('div', 'shotwords');
+    if (!s) { list.append(box); box.append(col); return col; }
+    const f = el('figure', 'board'), strip = el('div', `frames${(s.images || []).length > 1 ? ' many' : ''}`);
+    f.dataset.shot = s.id; f.tabIndex = 0; f.setAttribute('role', 'button'); f.setAttribute('aria-label', `${W.shot(s.id)}: ${s.title || ''}`);
+    for (const name of s.images || []) { const im = el('img'); im.src = shotUrl(name); im.alt = ''; strip.append(im); }
+    const cap = el('figcaption'); cap.append(el('b', null, `${s.id}`), ` ${s.title || ''}`);
+    f.append(strip, cap); if (s.sound) f.append(el('small', 'snd', s.sound)); f.append(el('small', 'over'));
+    const x = pics.find((p) => String(p.shot.id) === String(s.id));
+    f.onclick = () => openLine(x); f.onkeydown = (e) => { if (e.key === 'Enter') { e.stopPropagation(); openLine(x); } };
+    f.onpointermove = () => point(x); f.onpointerleave = () => point(null);
+    box.append(col, f); list.append(box); return col;
+  }
+  // point at a line or a picture: it and what goes with it stay, the rest steps back
+  function light(x) {
+    const view = $('scriptView'), mine = x && (x.kind === 'shot' ? [String(x.shot.id)] : (x.shots || []).map(String));
+    view.classList.toggle('lighting', !!mine?.length);
+    view.querySelectorAll('figure.board').forEach((f) => f.classList.toggle('lit', !!mine?.includes(f.dataset.shot)));
+    rows.forEach((r) => r.el.classList.toggle('lit', r.line === x || (x?.kind === 'shot' && (r.line.shots || []).map(String).includes(String(x.shot.id)))));
+  }
+  let pointed = null;      // what the mouse is on; else what is open
+  const relight = () => light(pointed || (openId != null && data?.shots?.length ? lineOf(openId) : null));
+  function point(x) { if (pointed === x) return; pointed = x; relight(); }
+  // when each shot begins: with its first line, or half way into a line that runs over into it
+  function spans() {
+    if (!data?.shots?.length) return [];
+    return data.shots.map((s) => {
+      const id = String(s.id), first = data.lines.find((x) => String(x.shots?.[0]) === id), over = data.lines.find((x) => (x.shots || []).map(String).includes(id));
+      const t = first ? first.t0 ?? 0 : over ? (over.t0 + over.t1) / 2 : 0;
+      return { s, t: first && over && over !== first && over.t0 < first.t0 ? (over.t0 + over.t1) / 2 : t };
+    });
+  }
+  const spanAt = (t) => { const all = spans(); let k = 0; for (let i = 0; i < all.length; i++) if (all[i].t <= t + 0.02) k = i; return all[k] && { ...all[k], end: all[k + 1]?.t ?? dur() }; };
+  function overruns() {      // once every line is made: does the talking outlast the picture?
+    if (audio !== live || !data?.shots?.length || live.segs.some((s) => s.say && !s.url)) return;
+    const all = spans();
+    all.forEach((a, i) => {
+      const long = (all[i + 1]?.t ?? dur()) - a.t - (+a.s.secs || 0), f = $('scriptView').querySelector(`figure.board[data-shot="${a.s.id}"] .over`);
+      if (f) f.textContent = a.s.secs && long > 0.3 ? W.over(long.toFixed(1)) : '';
+    });
+  }
+  // the large view: the shot of this moment while playing, like a rough film; the open shot, to draw on
+  const COLORS = ['#FF4D3A', '#FFD23F', '#3AD1FF'];
+  let tool = 'arrow', color = COLORS[0], strokes = [], drawing = null, screenKey = '';
+  function paint(g, list, w, h) {
+    g.lineWidth = Math.max(2, w / 260); g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const s of list) {
+      g.strokeStyle = g.fillStyle = s.color; g.beginPath();
+      if (s.type === 'pen') { s.pts.forEach(([x, y], i) => (i ? g.lineTo(x * w, y * h) : g.moveTo(x * w, y * h))); g.stroke(); continue; }
+      const [ax, ay] = [s.a[0] * w, s.a[1] * h], [bx, by] = [s.b[0] * w, s.b[1] * h];
+      if (s.type === 'box') g.strokeRect(ax, ay, bx - ax, by - ay);
+      else if (s.type === 'circle') { g.ellipse((ax + bx) / 2, (ay + by) / 2, Math.abs(bx - ax) / 2, Math.abs(by - ay) / 2, 0, 0, 7); g.stroke(); }
+      else { g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); const a = Math.atan2(by - ay, bx - ax), r = g.lineWidth * 4; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - r * Math.cos(a - 0.45), by - r * Math.sin(a - 0.45)); g.lineTo(bx - r * Math.cos(a + 0.45), by - r * Math.sin(a + 0.45)); g.fill(); }
+    }
+  }
+  function ink() {
+    const c = $('sScreen').querySelector('canvas'), im = $('sScreen').querySelector('img'); if (!c || !im?.naturalWidth) return;
+    c.width = im.clientWidth * 2; c.height = im.clientHeight * 2;
+    const open = lineOf(openId), kept = open?.kind === 'shot' ? talk(open).flatMap((n) => n.drawing || []) : [];
+    paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
+  }
+  async function drawn(x) {      // what goes with a note on a picture: the shapes, and the picture with them on it
+    if (!strokes.length) return {};
+    const im = $('sScreen').querySelector('img'), c = el('canvas'); c.width = Math.min(1280, im.naturalWidth); c.height = Math.round(c.width * im.naturalHeight / im.naturalWidth);
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); paint(g, strokes, c.width, c.height);
+    const out = { drawing: strokes, image: c.toDataURL('image/jpeg', 0.82) }; strokes = []; return out;
+  }
+  function screen() {
+    const box = $('sScreen'); if (!data?.shots?.length) { box.hidden = true; screenKey = ''; return; }
+    const open = openId != null && lineOf(openId), shot = open?.kind === 'shot' ? open.shot : null, now = !shot && !audio.paused ? spanAt(audio.currentTime) : null, s = shot || now?.s;
+    box.hidden = !s; if (!s) { screenKey = ''; return; }
+    const files = s.images || [], k = now ? Math.min(files.length - 1, Math.floor(((audio.currentTime - now.t) / Math.max(0.1, now.end - now.t)) * files.length)) : +box.dataset.k || 0;
+    const name = files[Math.max(0, Math.min(files.length - 1, k))], key = `${s.id}|${name}|${!!shot}`;
+    $('scriptView').querySelectorAll('figure.board').forEach((f) => f.classList.toggle('now', !!now && f.dataset.shot === String(s.id)));
+    if (key === screenKey) return;
+    if (!screenKey.startsWith(`${s.id}|`)) strokes = [];
+    screenKey = key; box.classList.toggle('drawable', !!shot); box.replaceChildren();
+    const stage = el('div', 'frame'), im = el('img'), c = el('canvas'); im.alt = `${W.shot(s.id)}: ${s.title || ''}`; im.onload = ink; if (name) im.src = shotUrl(name); stage.append(im, c); box.append(stage);
+    if (!shot) return;
+    const bar = el('div', 'screenbar');
+    for (const which of ['pen', 'arrow', 'box', 'circle']) {
+      const b = document.querySelector(`#tools [data-tool=${which}]`).cloneNode(true); b.classList.toggle('on', which === tool);
+      b.onclick = () => { tool = which; bar.querySelectorAll('.tb').forEach((t) => t.classList.toggle('on', t === b)); }; bar.append(b);
+    }
+    for (const hue of COLORS) { const b = button(`sw${hue === color ? ' on' : ''}`, '', () => { color = hue; bar.querySelectorAll('.sw').forEach((t) => t.classList.toggle('on', t === b)); }); b.style.setProperty('--c', hue); b.setAttribute('aria-label', hue); bar.append(b); }
+    bar.append(button('tb', '↶', () => { strokes.pop(); ink(); }));
+    files.forEach((f, i) => { if (files.length > 1) bar.append(button(`tb moment_${f === name ? ' on' : ''}`, `${i + 1}`, () => { box.dataset.k = i; screen(); })); });
+    bar.append(button('tb shutx', '×', shut)); box.append(bar);
+    const at = (e) => { const r = c.getBoundingClientRect(); return [+Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)).toFixed(4), +Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)).toFixed(4)]; };
+    c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); const p = at(e); drawing = tool === 'pen' ? { type: 'pen', color, pts: [p] } : { type: tool, color, a: p, b: p }; };
+    c.onpointermove = (e) => { if (!drawing) return; if (drawing.pts) drawing.pts.push(at(e)); else drawing.b = at(e); ink(); };
+    c.onpointerup = () => { if (drawing && (drawing.pts ? drawing.pts.length > 2 : Math.hypot(drawing.b[0] - drawing.a[0], drawing.b[1] - drawing.a[1]) > 0.015)) strokes.push(drawing); drawing = null; ink(); };
+  }
+
   function render() {
     if (!data) return;
     const list = $('sLines'), keep = $('sScroll').scrollTop; list.replaceChildren(); rows.length = 0;
-    let scene = null;
+    let scene = null, into = list, shown = null;
+    $('scriptView').classList.toggle('boarded', !!data.shots?.length);
     data.lines.forEach((x, i) => {
-      if (x.scene !== scene) { scene = x.scene; const s = data.scenes?.find((s) => s.id === scene); if (s) list.append(el('h2', 'scene', s.name)); }
+      const at = data.shots?.length ? x.shots?.[0] ?? shown : null;
+      if (x.scene !== scene) { scene = x.scene; const s = data.scenes?.find((s) => s.id === scene); if (s) list.append(el('h2', 'scene', s.name)); into = list; shown = null; }
+      if (at != null && (at !== shown || into === list)) {
+        const before = data.lines.slice(0, i).reverse().find((y) => y.shots?.length);
+        into = band(list, at, !!before && before.shots.length > 1 && before.shots.includes(at)); shown = at;
+      }
       if (clean() && x.kind === 'cut' && verdicts[x.id]?.verdict !== 'old') return;
-      const d = row(x, i); rows.push({ line: x, el: d }); list.append(d);
+      const d = row(x, i); rows.push({ line: x, el: d }); into.append(d);
     });
     for (const [box, way] of [[$('sPrevPart'), 'prev'], [$('sNextPart'), 'next']]) {
       box.hidden = !parts[way]; box.textContent = way === 'prev' ? W.prevPart : W.nextPart;
@@ -567,6 +675,7 @@
   function tick() {
     if (!data) return;
     const t = audio.currentTime, at = lineNow(t);
+    screen();
     if (stopAt != null && t >= stopAt) { stopAt = null; audio.pause(); tried(); }
     $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur() || 0)}`));
     $('sPlay').classList.toggle('playing', !audio.paused); $('sPlay').setAttribute('aria-pressed', !audio.paused);
@@ -610,7 +719,7 @@
       const step = [15, 30, 60, 120, 300].find((s) => (s / d) * w >= 64) || 600;
       g.fillStyle = muted;
       for (let t = 0; t <= d; t += step) { g.fillRect(X(t), RULE - 5, 1, 5); const label = clock(t); if (X(t) + 3 + g.measureText(label).width < w) g.fillText(label, Math.abs(px - X(t) - 12) < 22 ? px + 10 : X(t) + 3, RULE / 2); }
-      const scenes = (data.scenes || []).filter((s) => s.t != null);
+      const shots = spans(), scenes = shots.length ? shots.map((a) => ({ name: `${a.s.id}`, t: a.t })) : (data.scenes || []).filter((s) => s.t != null);
       scenes.forEach((s, i) => {
         const x0 = X(s.t), x1 = X(scenes[i + 1]?.t ?? d), now = head >= s.t && head < (scenes[i + 1]?.t ?? d + 1);
         g.fillStyle = now ? acc : fill; g.globalAlpha = now ? 0.22 : i % 2 ? 0.7 : 1; g.fillRect(x0 + 1, RULE + 1, Math.max(1, x1 - x0 - 2), BAND - 2); g.globalAlpha = 1;
@@ -647,6 +756,7 @@
   // ---------------------------------------------------------------- wiring
   function accept() {      // Enter: the one heard last, else the marked one, else the new one
     let x = openId != null ? lineOf(openId) : null;
+    if (x?.kind === 'shot') return false;
     if (!x) { const spoken = boxLine(); if (!spoken || !asks(spoken) || looked(spoken)) return false; x = spoken; }
     const vs = versions(x), v = vs.find((v) => same(v.words) === same(heardLast) && heardLast) || vs.find((v) => chosen(x, v)) || vs.find((v) => v.key === 'new') || vs[0];
     choose(x, v); return true;
@@ -671,7 +781,7 @@
     t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ask.onclick(); if (e.key === 'Escape') { t.blur(); shut(); } };
     const box = $('sScroll');      // a hand on the text stops the following
     box.addEventListener('wheel', unfollow, { passive: true }); box.addEventListener('touchmove', unfollow, { passive: true });
-    box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button')) shut(); });
+    box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button,.board')) shut(); });
     new ResizeObserver(draw).observe(c);
     document.addEventListener('keydown', (e) => {
       if ($('scriptView').hidden || /TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
@@ -690,7 +800,7 @@
     });
   }
   let wired = false;
-  function leaveAll() { audio.pause(); hush(); live.clear(); openId = null; pauseAt = stopAt = null; boxFor = null; data = null; id = null; allOf.clear(); allTalk.clear(); for (const i of ['sBox', 'sVers']) $(i).hidden = true; }
+  function leaveAll() { audio.pause(); hush(); live.clear(); openId = null; pointed = null; pauseAt = stopAt = null; boxFor = null; data = null; id = null; allOf.clear(); allTalk.clear(); for (const i of ['sBox', 'sVers']) $(i).hidden = true; }
 
   window.SCRIPT = {
     async open(video, version) {
@@ -711,6 +821,14 @@
       if (id !== key) return;
       data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
       $('sTxt').placeholder = W.box(helper()); $('sAskBtn').textContent = W.askWho(helper());
+      pics = (data.shots || []).map((s) => ({ id: `shot:${s.id}`, kind: 'shot', shot: s, text: s.title || '' }));
+      (data.shots || []).forEach((s, k) => {      // a picture nobody speaks over stays for its own length
+        const has = (id) => data.lines.some((x) => (x.shots || []).map(String).includes(String(id)));
+        if (has(s.id)) return;
+        const before = data.shots.slice(0, k).reverse().find((p) => has(p.id));
+        const at = before ? data.lines.map((x) => (x.shots || []).map(String).includes(String(before.id))).lastIndexOf(true) + 1 : 0;
+        data.lines.splice(at, 0, { id: `gap-${s.id}`, kind: 'pause', gap: true, secs: +s.secs || 2, shots: [s.id], text: '', scene: data.lines[Math.max(0, at - 1)]?.scene });
+      });
       const reading = !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
       if (reading) {
         audio = live; live.load(data.lines); live.retime(own);
@@ -720,6 +838,9 @@
       } else { audio.src = `${server().base}/media/${key}`; }
       audio.playbackRate = +$('sSpeed').value;
       render(); loadBox(boxLine()); pump();
+      pics.forEach((p) => { p.t0 = spans().find((a) => String(a.s.id) === String(p.shot.id))?.t ?? 0; });
+      $('sAsk').replaceChildren();
+      if (data.see) { const k = button('see-item', `→ ${server().titleOf(data.see)}`, () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item: data.see })); } catch {} location.hash = `#/${data.see}`; }); $('sAsk').append(k); }
       const back = server().goLine; server().goLine = null;
       if (back != null && lineOf(back)) openLine(lineOf(back), { scroll: true });
       toNote();

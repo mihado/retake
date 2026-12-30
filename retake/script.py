@@ -5,6 +5,8 @@ A NAME.script.json with no sound beside it is read aloud as it is opened (voice.
 `audio` names a recording that is played at that line instead of the voice: beside the script, or in RETAKE_AUDIO_DIR.
 A reviewer can set the silence before a line (`pause_before`, seconds) or the length of a pause line (`secs`); both
 are kept with their wording, by line id.
+Optional "shots": [{"id","title","images":[files beside the json],"secs","sound"}], and on a line "shots": [ids], makes it
+a storyboard read along with its words. "see" names an item to link back to.
 Names ending -1, -2, … are parts of one thing and lead to each other.
 
 The json: {"title", "lang", "scenes": [{"id","name","t"}], "lines": [{"id","t0","t1","kind": "say"|"sound"|"pause"|"cut",
@@ -22,6 +24,28 @@ from . import store
 
 SUFFIX = '.script.json'
 VERDICTS = ('good', 'old')
+
+
+IMAGE = r'[\w-][\w. -]*\.(png|jpg|jpeg|webp)'
+
+
+def images(d: dict) -> list[str]:
+    """The picture files the shots name; plain names only."""
+    return sorted({str(f) for s in d.get('shots') or [] for f in s.get('images') or [] if re.fullmatch(IMAGE, str(f))})
+
+
+def shot_dir(project: dict, vid: str, v: int) -> str:
+    return os.path.join(project['folder'], 'review', vid, 'shots', f'v{v}')
+
+
+def picture(project: dict, vid: str, version: dict, name: str) -> str | None:
+    """A shot's picture: the copy kept with the version, else the file beside the script."""
+    if not re.fullmatch(IMAGE, name):
+        return None
+    for d in (shot_dir(project, vid, version['v']), os.path.dirname(os.path.join(project['folder'], version['file']))):
+        if os.path.isfile(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
 
 
 def path(project: dict, version: dict) -> str:

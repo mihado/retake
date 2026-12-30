@@ -137,6 +137,8 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
         js = [os.path.join(source(), stem + '.json'), os.path.join(source(), 'en', stem + '.json')] + ([read] if os.path.isfile(read) else [])
         sig = [name, st.st_size, st.st_mtime] + [os.path.getmtime(j) if os.path.isfile(j) else 0 for j in js]
         live = name.endswith(script.SUFFIX)
+        shown = [os.path.join(source(), f) for f in script.images(store.jload(read, {}) or {})]
+        sig += [os.path.getmtime(f) for f in shown if os.path.isfile(f)]
         if live and 'lines' not in (store.jload(src, {}) or {}):
             return
         kind = 'sound' if live else store.kind(name)
@@ -173,6 +175,11 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
                 out = os.path.join(project['folder'], os.path.splitext(same['file'])[0] + suffix[lang])
                 if same['v'] == v['latest']:
                     shutil.copy2(j, out)
+        for f in shown:
+            if os.path.isfile(f):
+                out = script.shot_dir(project, vid, same['v'] if same else n)
+                os.makedirs(out, exist_ok=True)
+                shutil.copy2(f, os.path.join(out, os.path.basename(f)))
         s = state(project)
         s['files'][stem] = {'sig': sig}
         store.jsave(state_path(project), s)

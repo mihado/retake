@@ -482,7 +482,7 @@ def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'A
 
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None, lang=None, line_id=None) -> dict:
+             browser: str | None = None, lang=None, line_id=None, shot=None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -513,7 +513,11 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
         note.update(film.moment(project, ver, t, lang))     # her line and the shot's name
         from . import script
         read = script.load(project, ver) if kind(ver['file']) == 'sound' else None
-        if read:      # the words go with the note
+        found = read and shot is not None and next((s for s in read.get('shots') or [] if str(s.get('id')) == str(shot)), None)
+        if found:      # a note on a picture of the storyboard
+            note['shot'] = found['id']
+            note['line'] = str(found.get('title') or '')[:500]
+        elif read:      # the words go with the note
             x = (script.line_of(read, line_id) if line_id is not None else None) or script.line_at(read, t)
             if x:
                 note['line_id'] = x.get('id')
