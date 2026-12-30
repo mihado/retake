@@ -361,6 +361,36 @@ try {
   await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
   await page.locator('#backTo').click();
   await page.locator('.sl.opened[data-id=r19]').waitFor();
+  // chosen means settled; the talks stand in the script's order; the name and a title are the project's
+  await page.locator('#filt [data-f=pend]').click();
+  const cards = () => page.locator('.note .ntext').allInnerTexts();
+  await line(19).click();
+  assert.equal(await page.locator('.note.picked .label.approved').count(), 1, 'a line with a choice is settled');
+  await page.locator('body').press('Escape');
+  await page.locator('#sVers').waitFor({ state: 'hidden' });
+  assert.ok(!(await cards()).some((t) => /Listen to both|how do you say/.test(t)), `not under To do: ${await cards()}`);
+  await line(21).click();
+  await page.locator('#sTxt').fill('is this right?');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked', { hasText: 'is this right?' }).waitFor();
+  await page.locator('.ver .isnt, .ver .is').first().click();
+  await settle();
+  run('agent', 'T', 'Robin');
+  run('name', 'T', 't-2', 'The second part');
+  await page.reload();
+  await page.locator('.sl').first().waitFor();
+  assert.ok((await cards()).includes('is this right?'), 'an unanswered question stays to do');
+  assert.match(await page.locator('#sTxt').getAttribute('placeholder'), /Robin/);
+  await line(1).click();
+  await page.locator('#sTxt').fill('asked last, on an early line?');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked').waitFor();
+  await page.locator('body').press('Escape');
+  await page.locator('#sVers').waitFor({ state: 'hidden' });
+  const order = await cards();
+  assert.ok(order.indexOf('asked last, on an early line?') < order.indexOf('is this right?'), `in the order of the script: ${order}`);
+  await page.goto(url + '#/t-2');
+  await page.locator('h1', { hasText: 'The second part' }).waitFor();
   // parts lead to each other
   await page.goto(url + '#/t-1');
   await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();

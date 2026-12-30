@@ -208,6 +208,10 @@ def main(argv=None):
     s.add_argument('--wording', default=''); s.add_argument('--pause-before', type=float); s.add_argument('--why', default='')
     s.add_argument('--as', dest='author', default='Agent')
     s.add_argument('--file', help='many at once: a JSON list of {item, line, wording, pause_before, why, was}; `was` must still be the line')
+    s = sub.add_parser('name', help='a title for an item that is not on the list')
+    s.add_argument('project'); s.add_argument('item'); s.add_argument('title')
+    s = sub.add_parser('agent', help="who answers the reviewer: the name the page asks them by")
+    s.add_argument('project'); s.add_argument('who')
     s = sub.add_parser('status'); s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int)
     s.add_argument('status', choices=store.STATUSES)
     s = sub.add_parser('publish'); s.add_argument('file'); s.add_argument('--project', required=True)
@@ -319,6 +323,13 @@ def main(argv=None):
                 print(f'{x["item"]} {x["line"]}: note #{n["id"]}' + (' wording' if n.get('wording') else '') + (f' pause {n["pause_before"]} s' if 'pause_before' in n else ''))
             if left:
                 sys.exit(1)
+        elif a.cmd == 'name':
+            p = store.get_project(a.project)
+            store.update_project(p['id'], titles=p.get('titles', {}) | {a.item: a.title[:120]})
+            print(f'{a.item}: {a.title}')
+        elif a.cmd == 'agent':
+            store.update_project(store.get_project(a.project)['id'], agent=a.who.strip()[:40])
+            print(a.who)
         elif a.cmd == 'status':
             n = store.set_status(store.get_project(a.project), a.video, a.note, a.status)
             print(f'Note #{n["id"]}: {n["status"]}')

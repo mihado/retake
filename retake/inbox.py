@@ -302,10 +302,10 @@ def listing(project: dict) -> dict:
         iid = vid_of(stem)
         if iid not in used:
             used.add(iid)
-            older.append(row(iid, stem.replace('-', ' ').replace('_', ' '), '', stem, []))
+            older.append(row(iid, project.get('titles', {}).get(iid) or stem.replace('-', ' ').replace('_', ' '), '', stem, []))
     for iid, v in have.items():
         if iid not in used:
-            older.append(row(iid, v['title'], '', None, []))
+            older.append(row(iid, project.get('titles', {}).get(iid) or v['title'], '', None, []))
     for group in (items, older):
         group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
     # the one thing that is always on top

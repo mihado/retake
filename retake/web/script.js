@@ -25,7 +25,7 @@
   const recorded = new Audio(), side = new Audio(), live = livePlayer();
   recorded.preload = 'auto';
   let audio = recorded;      // the recording, or the live reading that stands in for one
-  let parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
+  let agent = '', parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
   let id = null, vid = null, ver = 0, data = null, verdicts = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1, seen = {};
   let openId = null, heardLast = null, playing = null;
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
@@ -45,7 +45,11 @@
   const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0);
-  const open = (x) => talk(x).some((n) => n.status !== 'approved');
+  // chosen means settled, unless the reviewer's last word there is still waiting for an answer
+  const picked_ = (x) => !!(verdicts[x.id]?.verdict || own[x.id]?.own || own[x.id]?.say_as || own[x.id]?.pause_before != null || own[x.id]?.secs != null);
+  const waiting = (x) => { const m = said(x).at(-1); return !!m && m.kind !== 'agent' && !isWording(x, m.text || ''); };
+  const open = (x) => talk(x).some((n) => n.status !== 'approved') && (proposed_(x) || !picked_(x) || waiting(x));
+  const proposed_ = (x) => talk(x).some((n) => n.proposal && n.status !== 'approved' && !(own[x.id]?.at > n.created));
   // a proposal asks for a decision, on a changed line or not; talking about a line doesn't make one
   const proposals = (x) => talk(x).filter((n) => n.proposal);
   const proposed = (x) => proposals(x).some((n) => n.status !== 'approved');
@@ -77,7 +81,7 @@
     if (mine.length < 3) return false;
     return mine.filter((w) => line.has(w)).length > mine.length / 2 || (data.lang === 'vi' && (t.match(/[\u00C0-\u1EF9]/g) || []).length > mine.length / 2 && !/\b(the|is|it|or|this|that)\b/i.test(t));
   }
-  const helper = () => notes.flatMap((n) => n.replies || []).find((r) => r.kind === 'agent')?.author || 'Agent';
+  const helper = () => agent || notes.flatMap((n) => n.replies || []).find((r) => r.kind === 'agent')?.author || 'Agent';
   // the same words are one version, under the name that wrote them first
   function versions(x) {
     const out = [], put = (words, name, key) => { if (same(words) && !out.some((v) => same(v.words) === same(words))) out.push({ words, name, key }); };
@@ -487,7 +491,7 @@
     const L = $('notes'), keep = L.scrollTop, filter = server().filter();
     L.replaceChildren();
     const all = data.lines.filter((x) => talk(x).length), shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? open(x) : !open(x)) || x.id === openId);
-    for (const x of shown.sort((a, b) => (b.id === openId) - (a.id === openId))) {
+    for (const x of shown) {      // in the order of the script
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
@@ -503,7 +507,8 @@
       });
       L.append(d);
     }
-    L.scrollTop = openId != null ? 0 : keep;
+    L.scrollTop = keep;
+    L.querySelector('.picked')?.scrollIntoView({ block: 'nearest' });
     $('nonotes').hidden = shown.length > 0; $('nonotes').textContent = W.noTalk;
     $('count').textContent = '';
   }
@@ -692,7 +697,7 @@
       seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${vid}`) || '{}'); } catch {}
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
-      data = s.script; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
       $('sTxt').placeholder = W.box(helper()); $('sAskBtn').textContent = W.askWho(helper());
       const reading = !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
       if (reading) {
