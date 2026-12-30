@@ -51,7 +51,32 @@ try {
     return s / (d.length / 4);
   });
   assert.ok(light > 60, `the saved picture is black (${light.toFixed(1)})`);
-  console.log('ok: frame number, poster, picture while loading');
+  // a tall sheet: an arrow drawn while zoomed in is stored where the hand pointed
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=gray:s=2000x2400', '-frames:v', '1', path.join(films, 'sheet_v1.png')]);
+  slow = false;
+  await page.goto(url);
+  await page.reload();
+  await page.goto(url + '#/sheet');
+  await page.locator('.review.kind-picture').waitFor();
+  await page.waitForTimeout(1500);
+  const box = await page.locator('#stage').boundingBox();
+  const fitted = await page.locator('#pic').boundingBox();
+  assert.ok(Math.abs(fitted.width - box.width) < 2, 'fits the width at first');
+  await page.mouse.move(box.x + 200, box.y + 150);
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(300);
+  const z = await page.locator('#pic').boundingBox();
+  assert.ok(z.width > fitted.width * 1.5, 'the wheel zooms');
+  await page.mouse.move(box.x + 100, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 300, box.y + 220, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('#txt').fill('here');
+  await page.locator('#add').click();
+  await page.locator('.note', { hasText: 'here' }).waitFor();
+  const got = (await (await fetch(url + 'api/notes/sheet')).json()).notes[0].drawing[0];
+  assert.ok(Math.abs(got.a[0] - (box.x + 100 - z.x) / z.width) < 0.003 && Math.abs(got.b[1] - (box.y + 220 - z.y) / z.height) < 0.003, JSON.stringify(got));
+  console.log('ok: frame number, poster, picture while loading, drawing on a zoomed sheet');
 } finally {
   await browser.close();
   server.kill();

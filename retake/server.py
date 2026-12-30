@@ -23,7 +23,10 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import film, mcp, media, store, tunnel
+from . import film, inbox, mcp, media, store, tunnel
+
+for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
+    mimetypes.add_type(_t, _e)
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 DEFAULT_PORT = 8780
@@ -369,13 +372,30 @@ class Handler(BaseHTTPRequestHandler):
             out = []
             for v in vids:
                 vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
-                        {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x),
+                        {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x), 'strip': media.strip_info(p, v['id'], x),
                          'film': film.load(p, x) is not None} for x in v['versions']]
                 for x in v['versions']:
                     media.thumb(p, v['id'], x)
-                out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers,
+                out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
                             'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
             return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner()})
+        if rest == '/api/list':
+            return self.send_json(inbox.listing(p))
+        m = re.fullmatch(r'/api/open/([a-z0-9-]{1,120})', rest)
+        if m:
+            inbox.open_item(p, m.group(1))
+            return self.send_json({'ok': True})
+        m = re.fullmatch(r'/strip/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            return self.serve_file(media.strip_path(p, video['id'], int(m.group(2))), p['folder'], cache='max-age=60')
+        m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
+        if m:
+            video = store.get_video(p, m.group(1))
+            ver = store.version_of(video, int(m.group(2)))
+            a = (parse_qs(urlparse(self.path).query).get('a') or ['0'])[0]
+            a = int(a) if re.fullmatch(r'\d', a) and int(a) < len(ver.get('langs') or [1]) else 0
+            return self.send_json(media.wave(p, video['id'], ver, a))
         m = re.fullmatch(r'/poster/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -421,6 +441,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
+        m = re.fullmatch(r'/api/answer/([a-z0-9-]{1,120})', rest)
+        if m:
+            a = inbox.answer(p, m.group(1), str(data.get('choice') or ''), str(data.get('author') or ''))
+            return self.send_json({'answer': a})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})', rest)
         if m:
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),

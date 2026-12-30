@@ -1,0 +1,256 @@
+"""One list of everything that waits for the reviewer: films, pictures and sounds.
+
+The files live in a folder somebody else writes (RETAKE_INBOX) and may be overwritten there. The words come from the
+list under "## Waiting for Minh" in a markdown log (RETAKE_LOG), one item a line:
+
+    1. **Title** (`file name without ending`): what to look at. [A | B | C]
+
+Whenever an item is listed or opened, a file whose content changed is copied into the project as its next version,
+so a note always stays on the very file it was made on.
+
+    <project>/inbox.json    which files were listed, what has been seen
+    <project>/answers.json  the choices tapped
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import threading
+import time
+
+from . import film, media, store
+
+SETTLE = 5.0      # seconds a file must have lain still
+_lock = threading.RLock()
+
+
+def source() -> str:
+    return os.environ.get('RETAKE_INBOX', '')
+
+
+def aliases() -> dict:
+    """RETAKE_ALIAS="night1-lit=night1": the file goes on as the next version of a video that has another name."""
+    return dict(x.split('=', 1) for x in os.environ.get('RETAKE_ALIAS', '').split(',') if '=' in x)
+
+
+def files() -> dict:
+    """{stem: file name} of the media at the top of the folder. A film wins over a picture or sound of the same name."""
+    out: dict = {}
+    d = source()
+    if not d or not os.path.isdir(d):
+        return out
+    rank = {'film': 0, 'picture': 1, 'sound': 2}
+    for f in sorted(os.listdir(d), key=lambda f: rank.get(store.kind(f), 9)):
+        stem = os.path.splitext(f)[0]
+        if store.kind(f) and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
+            out.setdefault(stem, f)
+            if out[stem] != f:
+                out[f'{stem} ({store.kind(f)})'] = f
+    return out
+
+
+def vid_of(stem: str) -> str:
+    to = aliases()
+    if stem in to:
+        return to[stem]
+    slug = store.slugify(stem)
+    return f'{slug}-other' if slug in to.values() else slug      # night1.mp3 is not the film called night1
+
+
+def parse(text: str, stems) -> list:
+    """The items of the list, in the order written."""
+    m = re.search(r'^## Waiting for Minh[^\n]*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    out = []
+    for line in re.findall(r'^\d+\. (.*)$', m[1], re.M) if m else []:
+        done = line.startswith('~~') or bool(re.search(r'(✓|\(done\)|\bDONE\b)', line))
+        line = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', line.strip('~ '))
+        choices = []
+        c = re.search(r'\s*\[([^\[\]]*\|[^\[\]]*)\]\s*$', line)
+        if c:
+            choices = [x.strip()[:60] for x in c[1].split('|') if x.strip()][:8]
+            line = line[:c.start()]
+        h = re.match(r'\*\*(.+?)[,:.]?\*\*\s*(.*)', line)
+        if not h:
+            continue
+        title, rest = h[1], h[2]
+        stem = next((os.path.splitext(x)[0] for x in re.findall(r'`([^`]+)`', line) if os.path.splitext(x)[0] in stems), None)
+        rest = re.sub(r'^[\s:.,]+', '', re.sub(r'\(`[^`]+`\)', '', rest)).replace('*', '').replace('`', '')
+        out.append({'id': vid_of(stem) if stem else 'q-' + store.slugify(title)[:60], 'stem': stem, 'title': title,
+                    'text': rest[:1].upper() + rest[1:], 'choices': choices, 'done': done})
+    return out
+
+
+def read_log() -> str:
+    try:
+        with open(os.environ.get('RETAKE_LOG', ''), encoding='utf-8') as fh:
+            return fh.read()
+    except OSError:
+        return ''
+
+
+def digest(path: str) -> str:
+    h = hashlib.sha1()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def state_path(project: dict) -> str:
+    return os.path.join(project['folder'], 'inbox.json')
+
+
+def state(project: dict) -> dict:
+    s = store.jload(state_path(project), {})
+    s.setdefault('files', {})
+    s.setdefault('seen', {})
+    return s
+
+
+def videos(project: dict) -> dict:
+    return {v['id']: v for v in store.scan(project, with_probe=False)}
+
+
+def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
+    """Copy the file into the project if it isn't one of its versions yet. Cheap when nothing changed."""
+    src = os.path.join(source(), name)
+    with _lock:
+        try:
+            st = os.stat(src)
+        except OSError:
+            return
+        vid, s = vid_of(stem), state(project)
+        if time.time() - st.st_mtime < SETTLE:
+            return      # still being written
+        js = [os.path.join(source(), stem + '.json'), os.path.join(source(), 'en', stem + '.json')]
+        sig = [name, st.st_size, st.st_mtime] + [os.path.getmtime(j) if os.path.isfile(j) else 0 for j in js]
+        rec = s['files'].get(stem)
+        v = (have or videos(project)).get(vid)
+        if rec and rec.get('sig') == sig and v:
+            return
+        if v and store.kind(v['versions'][-1]['file']) != store.kind(name):
+            return      # a picture never becomes a version of a film
+        same = None
+        if v:
+            d = digest(src)
+            same = next((x for x in v['versions'] if digest(os.path.join(project['folder'], x['file'])) == d), None)
+        side = {lang: j for lang, j in (('vi', os.path.join(source(), stem + '.json')), ('en', os.path.join(source(), 'en', stem + '.json')))
+                if store.kind(name) == 'film' and 'shots' in (store.jload(j, {}) or {})}
+        if not same:
+            n = v['latest'] + 1 if v else 1
+            base = os.path.splitext(os.path.basename(v['versions'][-1]['file']))[0].rsplit('_v', 1)[0] if v else vid
+            dest = os.path.join(project['folder'], f'{base}_v{n}{os.path.splitext(name)[1].lower()}')
+            for lang, j in side.items():
+                shutil.copy2(j, os.path.splitext(dest)[0] + film.LANGS[lang])
+            tmp = os.path.join(project['folder'], '.' + os.path.basename(dest))
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dest)
+        else:
+            for lang, j in side.items():     # the same picture, perhaps with its json now
+                out = os.path.join(project['folder'], os.path.splitext(same['file'])[0] + film.LANGS[lang])
+                if same['v'] == v['latest']:
+                    shutil.copy2(j, out)
+        s = state(project)
+        s['files'][stem] = {'sig': sig}
+        store.jsave(state_path(project), s)
+
+
+def answers_path(project: dict) -> str:
+    return os.path.join(project['folder'], 'answers.json')
+
+
+def answers(project: dict) -> dict:
+    return store.jload(answers_path(project), {}).get('answers', {})
+
+
+def _save_answers(project: dict, a: dict):
+    store.jsave(answers_path(project), {'_readme': 'Choices tapped on the page. choice, at, by; taken = when it was acted on.',
+                                        'answers': a})
+
+
+def item(project: dict, iid: str) -> dict | None:
+    return next((x for x in listing(project)['items'] if x['id'] == iid), None)
+
+
+def answer(project: dict, iid: str, choice: str, by: str) -> dict:
+    it = item(project, iid)
+    if not it or choice not in it['choices']:
+        raise store.RetakeError('That choice is no longer there. Reload the page.')
+    with store.locked(answers_path(project)):
+        a = answers(project)
+        old = a.get(iid)
+        if old and old.get('taken'):
+            raise store.RetakeError('This answer has already been taken.')
+        history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
+        a[iid] = {'title': it['title'], 'choice': choice, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
+        _save_answers(project, a)
+    return a[iid]
+
+
+def take(project: dict, iid: str) -> dict:
+    with store.locked(answers_path(project)):
+        a = answers(project)
+        if iid not in a:
+            raise store.RetakeError(f'No answer for "{iid}".')
+        a[iid]['taken'] = store.now_iso()
+        _save_answers(project, a)
+    return a[iid]
+
+
+def open_item(project: dict, iid: str) -> None:
+    """Bring the file in (also an older one that is no longer listed) and remember it was seen."""
+    found = files()
+    stem = next((s for s in found if vid_of(s) == iid), None)
+    if stem:
+        sync(project, stem, found[stem])
+    v = videos(project).get(iid)
+    if v:
+        with _lock:
+            s = state(project)
+            s['seen'][iid] = v['latest']
+            store.jsave(state_path(project), s)
+
+
+def listing(project: dict) -> dict:
+    """{items: what waits, newest first; older: everything else}"""
+    found = files()
+    listed = parse(read_log(), found)
+    with _lock:
+        have = videos(project)
+        for x in listed:
+            if x['stem'] and not x['done']:
+                sync(project, x['stem'], found[x['stem']], have)
+    have, s, ans = videos(project), state(project), answers(project)
+    items, older, used = [], [], set()
+
+    def row(iid, title, text, stem, choices):
+        v = have.get(iid)
+        notes = store.summary(project, iid) if v else None
+        kind = store.kind(v['versions'][-1]['file']) if v else (store.kind(found[stem]) if stem in found else 'question')
+        t = os.path.getmtime(os.path.join(source(), found[stem])) if stem in found else (v['updated'] if v else 0)
+        thumb = False
+        if v:     # asks for it to be made; the list draws it once it is there
+            last = v['versions'][-1]
+            thumb = media.thumb(project, iid, last | store.probe(os.path.join(project['folder'], last['file']))) is not None
+        return {'thumb': thumb, 'id': iid, 'title': title, 'text': text, 'kind': kind, 'time': t, 'choices': choices,
+                'answer': ans.get(iid), 'open': notes['pending'] if notes else 0, 'fixed': notes['fixed'] if notes else 0,
+                'version': v['latest'] if v else (1 if stem else None),
+                'seen': bool(v) and s['seen'].get(iid) == v['latest']}
+    for x in listed:
+        if x['id'] in used:
+            continue
+        used.add(x['id'])
+        (older if x['done'] else items).append(row(x['id'], x['title'], x['text'], x['stem'], x['choices']))
+    for stem, name in found.items():
+        iid = vid_of(stem)
+        if iid not in used:
+            used.add(iid)
+            older.append(row(iid, stem.replace('-', ' ').replace('_', ' '), '', stem, []))
+    for iid, v in have.items():
+        if iid not in used:
+            older.append(row(iid, v['title'], '', None, []))
+    for group in (items, older):
+        group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
+    return {'items': items, 'older': older}

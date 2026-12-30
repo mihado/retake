@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import fcntl
+import filecmp
 import hashlib
 import hmac
 import json
@@ -34,6 +35,14 @@ from . import film
 HOME = os.path.expanduser(os.environ.get('RETAKE_HOME', '~/.retake'))
 REGISTRY = os.path.join(HOME, 'projects.json')
 VIDEO_EXT = ('.mp4', '.mov', '.m4v', '.webm')
+PICTURE_EXT = ('.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif')
+SOUND_EXT = ('.mp3', '.wav', '.m4a')
+MEDIA_EXT = VIDEO_EXT + PICTURE_EXT + SOUND_EXT
+
+
+def kind(name: str) -> str | None:
+    e = os.path.splitext(name)[1].lower()
+    return 'film' if e in VIDEO_EXT else 'picture' if e in PICTURE_EXT else 'sound' if e in SOUND_EXT else None
 SKIP_DIRS = {'review', 'node_modules', '__pycache__'}
 MAX_DEPTH = 3
 STATUSES = ('open', 'fixed', 'approved', 'still_there')
@@ -250,7 +259,7 @@ def scan(project: dict, with_probe: bool = True) -> list[dict]:
         depth = os.path.relpath(d, root).count(os.sep) + (0 if d == root else 1)
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith(('.', '_')) and depth < MAX_DEPTH)
         for fn in files:
-            if fn.startswith('.') or not fn.lower().endswith(VIDEO_EXT):
+            if fn.startswith('.') or not fn.lower().endswith(MEDIA_EXT):
                 continue
             path = os.path.join(d, fn)
             rel = os.path.relpath(path, root)
@@ -593,8 +602,8 @@ def summary(project: dict, vid: str) -> dict:
 def publish(project: dict, src: str, vid: str | None = None, move: bool = False, sidecars: dict | None = None) -> dict:
     """Put a file into the project as the next version of `vid` (or as a new video)."""
     src = os.path.realpath(os.path.expanduser(src))
-    if not os.path.isfile(src) or not src.lower().endswith(VIDEO_EXT):
-        raise RetakeError(f'Not a video file: {src}')
+    if not os.path.isfile(src) or not src.lower().endswith(MEDIA_EXT):
+        raise RetakeError(f'Not a film, picture or sound: {src}')
     ext = os.path.splitext(src)[1].lower()
     videos = scan(project, with_probe=False)
     target = None
@@ -602,6 +611,13 @@ def publish(project: dict, src: str, vid: str | None = None, move: bool = False,
         target = next((v for v in videos if v['id'] == vid or v['id'] == slugify(vid) or v['title'].lower() == vid.lower()), None)
     if target:
         latest = target['versions'][-1]
+        have = os.path.join(project['folder'], latest['file'])
+        if os.environ.get('RETAKE_INBOX') and os.path.getsize(have) == os.path.getsize(src) and filecmp.cmp(have, src, shallow=False):
+            # already the newest version (the page took it from the folder by itself): only its json may be new
+            for lang, j in (sidecars or {}).items():
+                if j:
+                    shutil.copy2(os.path.expanduser(j), os.path.splitext(have)[0] + film.LANGS[lang])
+            return {'video': target['id'], 'version': latest['v'], 'file': latest['file']}
         folder = os.path.join(project['folder'], os.path.dirname(latest['file']))
         base, _ = split_version(os.path.splitext(os.path.basename(latest['file']))[0])
         n = latest['v'] + 1

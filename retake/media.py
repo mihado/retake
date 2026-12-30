@@ -4,12 +4,16 @@ The original file is never touched. Everything here lives in <project>/review/_m
 """
 from __future__ import annotations
 
+import array
+import math
 import os
 import queue
 import re
 import shutil
 import subprocess
 import threading
+
+from . import store
 
 PROXY_OVER_MB = 40          # bigger files get a light copy so phones load fast
 WEB_CODECS = {'h264', 'vp8', 'vp9', 'av1'}
@@ -37,6 +41,8 @@ def thumb_path(project, vid, v) -> str:
 
 
 def needs_proxy(version: dict) -> bool:
+    if store.kind(version.get('file', '')) not in (None, 'film'):
+        return False
     return version.get('size_mb', 0) > PROXY_OVER_MB or (version.get('codec') or 'h264') not in WEB_CODECS
 
 
@@ -63,6 +69,8 @@ def poster_path(project, vid, n) -> str:
 
 def poster_time(project: dict, vid: str, version: dict) -> float | None:
     """Seconds of the first bright picture (the poster), or None while it is being made."""
+    if store.kind(version['file']) != 'film':
+        return None
     out = poster_path(project, vid, version['v'])
     if fresh(out, os.path.join(project['folder'], version['file'])):
         try:
@@ -100,6 +108,58 @@ def make_poster(ff: str, project: dict, vid: str, version: dict):
         with open(out[:-4] + '.txt', 'w') as fh:
             fh.write(f'{(n + 0.5) / fps:.6f}')
         os.replace(tmp, out)
+
+
+def strip_path(project, vid, n) -> str:
+    return os.path.join(media_dir(project), f'{vid}_v{n}.strip.jpg')
+
+
+def strip_info(project: dict, vid: str, version: dict) -> dict | None:
+    """The sheet of small pictures shown while the hand moves along the timeline, or None while it is being made."""
+    out = strip_path(project, vid, version['v'])
+    if store.kind(version['file']) != 'film':
+        return None
+    if not fresh(out, os.path.join(project['folder'], version['file'])):
+        request(project, vid, version)
+        return None
+    return store.jload(out[:-4] + '.json', None)
+
+
+def make_strip(ff: str, project: dict, vid: str, version: dict):
+    src = os.path.join(project['folder'], version['file'])
+    out = strip_path(project, vid, version['v'])
+    dur, cols = version.get('duration') or 0, 10
+    if not dur:
+        return
+    step = max(1, math.ceil(dur / 150))
+    n = max(1, math.ceil(dur / step))
+    h = round(160 * (version.get('height') or 9) / (version.get('width') or 16) / 2) * 2
+    tmp = out + '.tmp.jpg'
+    subprocess.run([ff, '-nostdin', '-v', 'error', '-y', '-i', src, '-an', '-vf',
+                    f'fps=1/{step}:round=up,scale=160:{h},tile={cols}x{math.ceil(n / cols)}', '-frames:v', '1', '-q:v', '5', tmp],
+                   check=False, timeout=600)
+    if os.path.isfile(tmp):
+        store.jsave(out[:-4] + '.json', {'step': step, 'cols': cols, 'n': n, 'h': h})
+        os.replace(tmp, out)
+
+
+def wave(project: dict, vid: str, version: dict, track: int = 0) -> dict:
+    """Peaks of the sound, 20 a second, 0 to 100. Made once, so the page never downloads the film to draw it."""
+    src = os.path.join(project['folder'], version['file'])
+    out = os.path.join(media_dir(project), f'{vid}_v{version["v"]}.wave{track}.json')
+    if fresh(out, src):
+        return store.jload(out, {'rate': 20, 'peaks': []})
+    ff, peaks = ffmpeg(), []
+    if ff:
+        raw = subprocess.run([ff, '-nostdin', '-v', 'error', '-i', src, '-map', f'0:a:{track}', '-ac', '1', '-ar', '8000',
+                              '-f', 's16le', '-'], capture_output=True, timeout=300).stdout
+        a = array.array('h', raw[:len(raw) // 2 * 2])
+        peaks = [max(max(a[i:i + 400]), -min(a[i:i + 400])) for i in range(0, len(a), 400)]
+    top = max(peaks, default=0) or 1
+    data = {'rate': 20, 'peaks': [round(p * 100 / top) for p in peaks]}
+    os.makedirs(media_dir(project), exist_ok=True)
+    store.jsave(out, data)
+    return data
 
 
 _one = threading.Lock()
@@ -174,6 +234,16 @@ def make(project: dict, vid: str, version: dict):
     src = os.path.join(project['folder'], version['file'])
     os.makedirs(media_dir(project), exist_ok=True)
     th = thumb_path(project, vid, version['v'])
+    kind = store.kind(version['file'])
+    if kind != 'film':
+        if not fresh(th, src):
+            tmp = th + '.tmp.jpg'
+            args = (['-i', src, '-vf', "scale='min(480,iw)':-2", '-frames:v', '1'] if kind == 'picture' else
+                    ['-i', src, '-filter_complex', 'color=c=white:s=480x270[bg];[0:a]showwavespic=s=480x270:colors=0x2F6BFF[w];[bg][w]overlay', '-frames:v', '1'])
+            subprocess.run([ff, '-nostdin', '-v', 'error', '-y', *args, '-q:v', '4', tmp], check=False, timeout=120)
+            if os.path.isfile(tmp):
+                os.replace(tmp, th)
+        return
     if not fresh(th, src):
         at = min(1.0, (version.get('duration') or 2) / 3)
         tmp = th + '.tmp.jpg'
@@ -184,6 +254,8 @@ def make(project: dict, vid: str, version: dict):
             os.replace(tmp, th)
     if not fresh(poster_path(project, vid, version['v']), src):
         make_poster(ff, project, vid, version)
+    if not fresh(strip_path(project, vid, version['v']), src):
+        make_strip(ff, project, vid, version)
     if needs_proxy(version):
         out = proxy_path(project, vid, version['v'])
         if not fresh(out, src):

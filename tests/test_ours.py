@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from retake import cli, film, media, store
+from retake import cli, film, inbox, media, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OLD = {'shots': [[0, 'Door'], [10, 'Pipe'], [20, 'Ducks']], 'lines': [[1, 3], [12, 14], [17, 19]],
@@ -110,6 +110,62 @@ class Notes(unittest.TestCase):
         media.make(self.p, 'f', video['versions'][0])
         self.assertGreater(media.poster_time(self.p, 'f', video['versions'][0]), 0.9)
         self.assertEqual(media.first_bright([16, 16, 30, 40, 50, 50, 90]), 4)
+
+
+class Waiting(unittest.TestCase):
+    LOG = "# x\n\n## Waiting for Minh\n\n1. **Her hair** (`hair`): which one? [B3 | B4]\n1. ~~**Old** (`old`): done.~~\n2. **The bowl:** write it?\n\n## Log\n1. **No** (`hair`): not this.\n"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.env = dict(os.environ)
+        self.old = store.HOME, store.REGISTRY, store.PROBE_FILE, inbox.SETTLE
+        inbox.SETTLE = 0
+        store.HOME, store.REGISTRY, store.PROBE_FILE = self.tmp, os.path.join(self.tmp, 'p.json'), os.path.join(self.tmp, 'probe.json')
+        self.src, folder = os.path.join(self.tmp, 'in'), os.path.join(self.tmp, 'films')
+        os.makedirs(self.src)
+        os.makedirs(folder)
+        log = os.path.join(self.tmp, 'log.md')
+        with open(log, 'w') as fh:
+            fh.write(self.LOG)
+        os.environ.update(RETAKE_INBOX=self.src, RETAKE_LOG=log, RETAKE_ALIAS='lit=night1')
+        self.write('hair.png', b'one')
+        self.p = store.create_project('P', folder)
+
+    def tearDown(self):
+        store.HOME, store.REGISTRY, store.PROBE_FILE, inbox.SETTLE = self.old
+        os.environ.clear()
+        os.environ.update(self.env)
+        shutil.rmtree(self.tmp)
+
+    def write(self, name, data):
+        with open(os.path.join(self.src, name), 'wb') as fh:
+            fh.write(data)
+
+    def test_the_list(self):
+        got = inbox.parse(self.LOG, {'hair', 'old'})
+        self.assertEqual([(x['title'], x['stem'], x['done']) for x in got],
+                         [('Her hair', 'hair', False), ('Old', 'old', True), ('The bowl', None, False)])
+        self.assertEqual((got[0]['choices'], got[0]['text']), (['B3', 'B4'], 'Which one?'))
+
+    def test_a_replaced_picture_is_a_new_version_and_the_old_stays(self):
+        inbox.listing(self.p)
+        inbox.listing(self.p)
+        self.write('hair.png', b'two!')
+        inbox.listing(self.p)
+        v = store.scan(self.p, with_probe=False)[0]
+        self.assertEqual([x['file'] for x in v['versions']], ['hair_v1.png', 'hair_v2.png'])
+
+    def test_a_sound_is_never_the_films_next_version(self):
+        self.assertEqual((inbox.vid_of('lit'), inbox.vid_of('night1')), ('night1', 'night1-other'))
+
+    def test_answer_changes_until_taken(self):
+        with self.assertRaises(store.RetakeError):
+            inbox.answer(self.p, 'hair', 'B9', 'Minh')
+        inbox.answer(self.p, 'hair', 'B3', 'Minh')
+        self.assertEqual(inbox.answer(self.p, 'hair', 'B4', 'Minh')['history'][0]['choice'], 'B3')
+        inbox.take(self.p, 'hair')
+        with self.assertRaises(store.RetakeError):
+            inbox.answer(self.p, 'hair', 'B3', 'Minh')
 
 
 if __name__ == '__main__':
