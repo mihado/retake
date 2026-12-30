@@ -485,6 +485,18 @@
     if (said(x).at(-1)?.kind === 'agent') await settle(x);
     live.stale(x); pump(); redraw(x);
   }
+  function offer(x, msgs) {      // an untapped choice, or the newest files: shown on the folded card too
+    let i = msgs.length - 1; while (i >= 0 && !msgs[i].choices) i--;
+    if (i >= 0 && !msgs[i].chosen && open(x) && !msgs.slice(i + 1).some((m) => m.kind !== 'agent' && m.text)) return msgs[i];
+    const last = msgs.filter((m) => m.kind === 'agent').at(-1);
+    return last?.attach ? last : null;
+  }
+  let pendingNote = null;
+  function toNote() {
+    const n = pendingNote != null && notes.find((n) => n.id === pendingNote), x = n && lineOf(n.line_id);
+    if (!x) return;
+    pendingNote = null; openLine(x, { scroll: true });
+  }
   // one card per discussed line, made by the same code as a film's notes
   function cards() {
     if (!data) return;
@@ -499,7 +511,7 @@
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
       const d = server().noteCard(n, {
-        picked, line: x.id, extra: (r) => sayRow(x, r), label: short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
+        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
         state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
@@ -689,7 +701,7 @@
         const back = server().goLine; server().goLine = null;
         return back != null && lineOf(back) ? openLine(lineOf(back), { scroll: true }) : panel();
       }
-      leaveAll(); $('sBox').hidden = false;
+      const want = pendingNote; leaveAll(); pendingNote = want; $('sBox').hidden = false;
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
@@ -710,8 +722,10 @@
       render(); loadBox(boxLine()); pump();
       const back = server().goLine; server().goLine = null;
       if (back != null && lineOf(back)) openLine(lineOf(back), { scroll: true });
+      toNote();
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
     },
+    note(n) { pendingNote = n; if (data) toNote(); },
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
     cards,
     render,

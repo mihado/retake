@@ -402,7 +402,7 @@ try {
   for (const word of ['first', 'second']) run('reply', 'T', 'f', '1', `The ${word} word.`);
   run('reply', 'T', 'f', '1', 'The last word, with a picture.', '--attach', path.join(films, 'pic.png'), '--choices', 'yes | no');
   await page.goto(url + '#/f');
-  await page.locator('.note').first().click();
+  await page.locator('.note .ntext').first().click();
   await page.locator('.note.picked .earlier', { hasText: '2 earlier' }).waitFor({ timeout: 9000 });
   assert.equal(await page.locator('.note.picked .reply').count(), 1);
   await page.locator('.note.picked .pick', { hasText: 'yes' }).click();
@@ -411,6 +411,34 @@ try {
   assert.equal(await page.locator('.note.picked .att.picture img').evaluate(async (i) => { await i.decode(); return i.naturalWidth; }), 320);
   await page.locator('.note.picked .earlier').click();
   assert.equal(await page.locator('.note.picked .reply').count(), 3);
+  // an offer in a note is not lost: the folded card shows it, the list asks, a link opens it
+  run('take', 'T', 'f', '1', 'Writer');
+  run('reply', 'T', 'f', '1', 'Which one?', '--attach', `one=${path.join(films, 'knock.wav')}`, '--choices', 'one | two', '--as', 'Writer');
+  const link = run('reply', 'T', 'f', '1', 'Something else, later.', '--as', 'Writer').match(/http\S+#\/f\/note\/1/);
+  assert.ok(link, 'reply prints a link to the note');
+  await page.goto(url);
+  await page.reload();
+  const ask = page.locator('.ask-i', { hasText: 'Which one?' });
+  await ask.waitFor();
+  await page.goto(url + '#/f');
+  const card = page.locator('.note[data-id="1"]');
+  await card.locator('.peek .att.sound .pl').waitFor();
+  assert.match(await card.innerText(), /new answer/);
+  assert.doesNotMatch(await card.innerText(), /is on it/);
+  assert.equal(await card.locator('.peek .pick').count(), 2);
+  assert.equal(await card.evaluate((e) => e.classList.contains('picked')), false, 'shown without being opened');
+  await page.goto(url);
+  await ask.click();
+  await page.locator('.note[data-id="1"].picked').waitFor();
+  assert.equal(await card.locator('.reply').count(), 2, 'folded to the last word and the waiting offer');
+  assert.doesNotMatch(await card.innerText(), /new answer/);
+  await card.locator('.pick', { hasText: 'two' }).click();
+  await card.locator('.pick.on').waitFor();
+  await page.goto(url);
+  await page.reload();
+  await page.locator('#olderList, #inbox, #hero').first().waitFor({ state: 'attached' });
+  await page.waitForTimeout(1500);
+  assert.equal(await ask.count(), 0, 'answered: no longer asked');
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });

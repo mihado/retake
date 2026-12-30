@@ -210,6 +210,8 @@ def main(argv=None):
     s.add_argument('--file', help='many at once: a JSON list of {item, line, wording, pause_before, why, was}; `was` must still be the line')
     s = sub.add_parser('name', help='a title for an item that is not on the list')
     s.add_argument('project'); s.add_argument('item'); s.add_argument('title')
+    s = sub.add_parser('url', help='the address people open this server by, for the links `reply` prints')
+    s.add_argument('project'); s.add_argument('address')
     s = sub.add_parser('agent', help="who answers the reviewer: the name the page asks them by")
     s.add_argument('project'); s.add_argument('who')
     s = sub.add_parser('status'); s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int)
@@ -300,6 +302,8 @@ def main(argv=None):
             p = store.get_project(a.project)
             n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording, attach=a.attach, choices=a.choices, see=a.see, say_as=a.say_as)
             print(f'Note #{n["id"]}: {n["status"]}' + (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else ''))
+            base = os.environ.get('RETAKE_URL') or p.get('url') or 'http://localhost:8780'
+            print(f'{base.rstrip("/")}/p/{p["token"]}/#/{a.video}/note/{n["id"]}')
         elif a.cmd == 'propose':
             from . import inbox, script
             p = store.get_project(a.project)
@@ -327,6 +331,9 @@ def main(argv=None):
             p = store.get_project(a.project)
             store.update_project(p['id'], titles=p.get('titles', {}) | {a.item: a.title[:120]})
             print(f'{a.item}: {a.title}')
+        elif a.cmd == 'url':
+            store.update_project(store.get_project(a.project)['id'], url=a.address.rstrip('/'))
+            print(a.address)
         elif a.cmd == 'agent':
             store.update_project(store.get_project(a.project)['id'], agent=a.who.strip()[:40])
             print(a.who)

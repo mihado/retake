@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -219,8 +219,20 @@
 
   // ---------------------------------------------------------------- routing (#/<video>/<version>)
   const opened = {};
+  // #/item/note/N: the item with that note open and in view
+  let wantNote = null;
+  function toNote() {
+    if (!wantNote || !video || video.id !== wantNote.item) return;
+    if (!ver) { const n = wantNote.n; wantNote = null; return window.SCRIPT.note(n); }
+    const note = notes.find((x) => x.id === wantNote.n); if (!note) return;      // not loaded yet
+    wantNote = null;
+    if (!visible(note)) document.querySelector('#filt [data-f=all]').click();
+    shownSel = null; goNote(note);
+    if (!isPic() && v.readyState < 1) v.addEventListener('loadedmetadata', () => goNote(note), { once: true });
+  }
   function route() {
-    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?/);
+    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(\d+))?/);
+    wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
       // bring the file in if it changed, and remember it was seen
       if (!opened[location.hash] || Date.now() - opened[location.hash] > 5000) {
@@ -229,7 +241,7 @@
         if (!project.videos.some((x) => x.id === m[1])) return;
       }
       const vid = project.videos.find((x) => x.id === m[1]);
-      if (vid) return openVideo(vid, m[2] ? +m[2] : null);
+      if (vid) { openVideo(vid, m[2] ? +m[2] : null); return toNote(); }
     }
     showList();
   }
@@ -315,7 +327,15 @@
       return d;
     };
     const done = inbox.items.filter((r) => r.answer);
-    $('lead').hidden = !!inbox.items.length || !!inbox.main; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
+    const asks = inbox.asks || [];
+    $('asks').replaceChildren(...asks.map((a) => {
+      const d = document.createElement('div'); d.className = 'row-i question ask-i'; d.tabIndex = 0; d.setAttribute('role', 'link');
+      d.innerHTML = '<div class="th" aria-hidden="true">?</div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div></div>';
+      d.querySelector('.ti').textContent = a.title; d.querySelector('.li').textContent = a.question; d.querySelector('.me').textContent = W.noteNo(a.note);
+      d.onclick = () => { location.hash = `#/${a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter') d.onclick(); };
+      return d;
+    }));
+    $('lead').hidden = !!inbox.items.length || !!inbox.main || !!asks.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
     $('hero').replaceChildren(...(inbox.main ? [hero(inbox.main)] : []));
     $('inbox').replaceChildren(...inbox.items.filter((r) => !r.answer).map(row));
     $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
@@ -454,7 +474,7 @@
       const r = await api(`/api/notes/${video.id}`);
       if (force || Math.abs((r.mtime || 0) - notesMtime) > 0.0005) {
         const first = !notesMtime && !force;
-        notes = r.notes || []; notesMtime = r.mtime || 0; render();
+        notes = r.notes || []; notesMtime = r.mtime || 0; render(); toNote();
         if (!force && !first) toast(W.updated);
       }
     } catch {}
@@ -959,13 +979,29 @@
     document.body.append(k);
   }
   window.addEventListener('hashchange', wayBack);
+  // what of the agent's the reviewer has opened, and which offer is still waiting for them
+  const seenOf = () => { try { return JSON.parse(localStorage.getItem(`retake-seen-${video.id}`) || '{}'); } catch { return {}; } };
+  const theirs = (n) => (n.replies || []).filter((r) => r.kind === 'agent');
+  function sawNote(n) {
+    const s = seenOf(); if (s[n.id] === theirs(n).length) return;
+    s[n.id] = theirs(n).length; try { localStorage.setItem(`retake-seen-${video.id}`, JSON.stringify(s)); } catch {}
+  }
+  function offered(n, reps) {
+    let i = reps.length - 1; while (i >= 0 && !reps[i].choices) i--;
+    if (i >= 0 && !reps[i].chosen && n.status !== 'approved' && !reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text)) return reps[i];
+    const last = reps.filter((r) => r.kind === 'agent').at(-1);
+    return last?.attach ? last : null;
+  }
   function noteCard(n, o = {}) {
       const go = o.go || (() => goNote(n));
       const d = document.createElement('div'); d.className = `note st-${n.status}` + (o.picked ?? n.id === selected ? ' picked' : '') + (n.t2 != null ? ' ranged' : ''); d.dataset.id = n.id; d.tabIndex = 0;
-      const own = o.plain ? !!o.remove : CFG.owner || !!n.mine;
+      const own = o.plain ? !!o.remove : CFG.owner || !!n.mine, isPicked = o.picked ?? n.id === selected;
+      if (!o.plain && isPicked) sawNote(n);
+      const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
+      const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
       d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
-        ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${n.taken_by && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
+        ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${unread ? `<span class="label fixed">${esc(W.newAnswer)}</span>` : n.taken_by && !answered && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
@@ -974,8 +1010,15 @@
       const body = d.querySelector('.nbody');
       let reps = (n.replies || []).map((r, i) => ({ ...r, ri: r.ri ?? i, nid: r.nid ?? n.id })).filter((r) => r.text || r.attach || r.choices || r.see || r.say_as);
       const long = !o.plain && reps.length > 2;      // a long talk opens at its last word
-      if (long) o = { ...o, earlier: { n: reps.length - 1, shown: unfolded.has(n.id), toggle: () => { unfolded.has(n.id) ? unfolded.delete(n.id) : unfolded.add(n.id); render(); } } };
-      if (long && !unfolded.has(n.id)) reps = reps.slice(-1);
+      const still = [...reps].reverse().find((r) => r.choices), aside = long && still && still !== reps.at(-1);
+      if (long) o = { ...o, earlier: { n: reps.length - (aside ? 2 : 1), shown: unfolded.has(n.id), toggle: () => { unfolded.has(n.id) ? unfolded.delete(n.id) : unfolded.add(n.id); render(); } } };
+      const whole = reps;
+      if (long && !unfolded.has(n.id)) {      // folded to the last word, and to the latest choices, tapped or not
+        const last = reps.at(-1);
+        reps = aside ? [still, last] : [last];
+      }
+      const peek = !isPicked && (o.plain ? o.peek : offered(n, whole));      // folded, but not hidden: the clip and the buttons
+      if (peek) { const p = document.createElement('div'); p.className = 'peek'; carried(p, peek, o); if (p.children.length) body.append(p); }
       if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';

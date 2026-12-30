@@ -464,6 +464,7 @@ def take_note(project: dict, vid: str, nid: int, who: str) -> dict:
     with editing_notes(project, video['id'], video) as data:
         n = _find(data, nid)
         n['taken_by'] = who.strip()[:40] or None
+        n['taken_at'] = now_iso() if n['taken_by'] else None
     return n
 
 
