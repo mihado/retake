@@ -23,6 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -51,6 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -354,18 +356,20 @@
     const changed = !video || video.id !== x.id;
     video = x;
     const target = x.versions.find((y) => y.v === n) || x.versions[x.versions.length - 1];
-    const read = target.script;
-    $('listView').hidden = true; $('reviewView').hidden = read; $('back').hidden = false; $('vers').hidden = read;
+    const read = target.script, kind = $('reviewView').classList;
+    kind.toggle('kind-script', !!read);
     if (read) {
-      v.pause(); v.removeAttribute('src'); v.load(); ver = null; cmpVer = null; tour = null;
+      v.pause(); v.removeAttribute('src'); v.load(); ver = null; cmpVer = null; tour = null; notes = []; selected = null;
       const title = rowOf(x.id)?.title || x.title;
       $('h1').textContent = title; $('eyebrow').textContent = project.title; document.title = `${title} · Retake`;
-      document.body.classList.add('reviewing'); $('foldBtn').hidden = true; showHome(); window.scrollTo(0, 0);
-      const r = rowOf(x.id); let card = null;
-      if (r && (r.text || r.choices.length)) { card = document.createElement('div'); card.className = 'card'; const w = document.createElement('div'); w.textContent = r.text; card.append(w); if (r.choices.length) card.append(choiceButtons(r)); }
-      window.SCRIPT.intro(card); window.SCRIPT.open(x, target).catch((e) => toast(e.message || W.loadFailed, { warn: true }));
+      $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = true;
+      document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome(); window.scrollTo(0, 0);
+      renderAsk();
+      window.SCRIPT.open(x, target).catch((e) => toast(e.message || W.loadFailed, { warn: true }));
       return;
     }
+    window.SCRIPT.close();
+    $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = false;
     window.SCRIPT.close();
     const title = rowOf(x.id)?.title || x.title;
     $('h1').textContent = title; $('eyebrow').textContent = project.title;
@@ -374,7 +378,7 @@
     document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome();
     if (changed) window.scrollTo(0, 0);
     renderAsk();
-    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); }
+    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); try { txt.value = localStorage.getItem(`retake-note-${x.id}`) || ''; } catch {} }
     if (!changed && ver && ver.v === target.v && v.getAttribute('src')) return renderVers();      // already on it: don't load it again
     setVersion(target.v, !changed);
     loadFilm().then(() => render()).catch(() => {});
@@ -456,11 +460,20 @@
     } catch {}
   }
   setInterval(() => { if (!document.hidden && video && ver) loadNotes(false); }, 3000);
+  // the page itself changed on the server: say so, and let the reader choose the moment
+  let appSeen = null;
+  function seenApp(p) {
+    if (!p?.app) return;
+    if (!appSeen) { appSeen = p.app; return; }
+    if (p.app === appSeen || $('newApp')) return;
+    const bar = document.createElement('div'); bar.id = 'newApp'; bar.className = 'newapp'; bar.setAttribute('role', 'status'); bar.append(document.createTextNode(W.newApp));
+    const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = W.reload; b.onclick = () => location.reload(); bar.append(b); document.body.append(bar);
+  }
   // new versions or videos: check every 15 s
   setInterval(async () => {
     if (document.hidden || !project) return;
     try {
-      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p;
+      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p; seenApp(p);
       if (video && !ver) video = p.videos.find((x) => x.id === video.id) || video;      // a script page
       else if (video) {
         const nv = p.videos.find((x) => x.id === video.id);
@@ -876,10 +889,12 @@
       }
       const r = await post(`/api/notes/${video.id}`, n);
       notes.push(r.note); notes.sort((a, b) => a.t - b.t || a.id - b.id);
-      txt.value = ''; clearDraft(); grow(); selected = null; render(); toast(W.saved);
+      txt.value = ''; keepNote(); clearDraft(); grow(); selected = null; render(); toast(W.saved);
       if (n.image && !r.note.image) toast(W.imageFailed, { warn: true });
     } catch {} finally { adding = false; updateAdd(); }
   };
+  const keepNote = () => { if (!video || editing) return; try { txt.value ? localStorage.setItem(`retake-note-${video.id}`, txt.value) : localStorage.removeItem(`retake-note-${video.id}`); } catch {} };
+  txt.addEventListener('input', keepNote);
   txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') $('add').click(); if (e.key === 'Escape') txt.blur(); });
 
   // ---------------------------------------------------------------- list of notes
@@ -892,28 +907,27 @@
     range = n.t2 != null ? { a: here(n), b: here(n) + n.t2 - n.t } : { a: null, b: null };
     refreshDraft(); render();
   }
-  function render() {
-    if (!video) return;
-    const L = $('notes'), typing = L.contains(document.activeElement) && document.activeElement.closest('.replybox'), keep = L.scrollTop; L.innerHTML = '';
-    const shown = notes.filter(visible);
-    for (const n of shown) {
-      const d = document.createElement('div'); d.className = `note st-${n.status}` + (n.id === selected ? ' picked' : '') + (n.t2 != null ? ' ranged' : ''); d.dataset.id = n.id; d.tabIndex = 0;
-      const own = CFG.owner || !!n.mine;
+  function noteCard(n, o = {}) {
+      const go = o.go || (() => goNote(n));
+      const d = document.createElement('div'); d.className = `note st-${n.status}` + (o.picked ?? n.id === selected ? ' picked' : '') + (n.t2 != null ? ' ranged' : ''); d.dataset.id = n.id; d.tabIndex = 0;
+      const own = o.plain ? !!o.remove : CFG.owner || !!n.mine;
       d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.id)}</div>
-        <div class="nbody"><div class="nmeta"><button class="t">${esc(when(n))}</button><span class="author"></span><span class="onv">${esc(W.onV(n.version))}</span>
-        <span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>${n.taken_by && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
+        <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
+        ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${n.taken_by && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
       d.querySelector('.ntext').textContent = n.text + ((n.drawing || []).length ? '  ✎' : '');
       const body = d.querySelector('.nbody');
       const reps = (n.replies || []).filter((r) => r.text);
+      if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';
         for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text; e.querySelector('.when').textContent = ago(r.at); box.append(e); }
         body.append(box);
       }
       if (n.image) { const a = document.createElement('a'); a.href = `${CFG.base}/img/${video.id}/${n.id}.jpg`; a.target = '_blank'; a.rel = 'noopener'; const im = document.createElement('img'); im.className = 'nimg'; im.loading = 'lazy'; im.alt = ''; im.src = a.href + '?m=' + Math.round(notesMtime); a.append(im); body.append(a); }
+      if (!o.plain) {
       const acts = document.createElement('div'); acts.className = 'acts';
       const mk = (label, fn, cls = 'btn small') => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
       if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
@@ -925,20 +939,30 @@
       if (own && (n.status === 'open' || n.status === 'still_there')) mk(W.edit, () => startEdit(n), 'btn small ghost');
       mk(W.reply, () => openReply(n, body), 'btn small ghost');
       body.append(acts);
-      d.querySelector('.t').onclick = (e) => { e.stopPropagation(); goNote(n); };
-      d.onclick = (e) => { if (e.target.closest('button,a,input')) return; goNote(n); };
-      d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) goNote(n); };
+      }
+      d.querySelector('.t').onclick = (e) => { e.stopPropagation(); go(); };
+      d.onclick = (e) => { if (e.target.closest('button,a,input')) return; go(); };
+      d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) go(); };
       const xb = d.querySelector('.x');
       if (xb) {
         let armed = null;
         xb.onclick = (e) => {
           e.stopPropagation();
           if (!armed) { toast(W.deleteQ); armed = setTimeout(() => (armed = null), 3000); return; }
-          clearTimeout(armed); armed = null; if (selected === n.id) selected = null; act(n, { action: 'delete' });
+          clearTimeout(armed); armed = null; if (o.remove) return o.remove(); if (selected === n.id) selected = null; act(n, { action: 'delete' });
         };
       }
+      return d;
+  }
+  function render() {
+    if (!video) return;
+    if (!ver) return window.SCRIPT.cards();      // a script's talks
+    const L = $('notes'), typing = L.contains(document.activeElement) && document.activeElement.closest('.replybox'), keep = L.scrollTop; L.innerHTML = '';
+    const shown = notes.filter(visible);
+    for (const n of shown) {
+      const d = noteCard(n);
       L.append(d);
-      if (replying && replying.id === n.id) openReply(n, body, !!typing);   // a new note from someone else must not erase a reply being typed
+      if (replying && replying.id === n.id) openReply(n, d.querySelector('.nbody'), !!typing);   // a new note from someone else must not erase a reply being typed
     }
     L.scrollTop = keep;
     if (selected !== shownSel) { shownSel = selected; const el = L.querySelector('.picked'); if (el) el.scrollIntoView({ block: 'nearest' }); }
@@ -1162,7 +1186,7 @@
     } else { const L = sortedNotes(); const n = dir > 0 ? L.find((x) => here(x) > t + 0.05) : [...L].reverse().find((x) => here(x) < t - 0.05); if (n) goNote(n); }
   }
   // the notes column folds away
-  function fold(on) { document.body.classList.toggle('folded', on); try { localStorage.setItem('retake-folded', on ? '1' : ''); } catch {} requestAnimationFrame(() => { if (isPic()) fit(); else drawOv(); drawTL(); }); }
+  function fold(on) { document.body.classList.toggle('folded', on); try { localStorage.setItem('retake-folded', on ? '1' : ''); } catch {} requestAnimationFrame(() => { if (!ver) return window.SCRIPT.render(); if (isPic()) fit(); else drawOv(); drawTL(); }); }
   $('foldBtn').onclick = () => fold(!document.body.classList.contains('folded'));
   $('foldBtn').title = W.foldTitle; $('foldBtn').setAttribute('aria-label', W.foldTitle);
   try { if (localStorage.getItem('retake-folded')) document.body.classList.add('folded'); } catch {}
@@ -1221,8 +1245,9 @@
   // ---------------------------------------------------------------- start
   showWho();
   $('h1').textContent = CFG.title;
-  window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base };
+  window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
+    noteCard, toast, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(route).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
