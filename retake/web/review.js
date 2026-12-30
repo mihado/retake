@@ -301,7 +301,7 @@
       if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
       if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
-      else { d.querySelector('.li').style.whiteSpace = 'normal'; d.style.cursor = 'default'; }
+      else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
     };
     const done = inbox.items.filter((r) => r.answer);
