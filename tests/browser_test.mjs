@@ -63,10 +63,28 @@ try {
   const fitted = await page.locator('#pic').boundingBox();
   assert.ok(Math.abs(fitted.width - box.width) < 2, 'fits the width at first');
   await page.mouse.move(box.x + 200, box.y + 150);
-  await page.mouse.wheel(0, -500);
-  await page.waitForTimeout(300);
+  const pinch = async (dy) => { await page.keyboard.down('Control'); await page.mouse.wheel(0, dy); await page.keyboard.up('Control'); await page.waitForTimeout(200); };
+  for (let i = 0; i < 3; i++) await pinch(-40);
   const z = await page.locator('#pic').boundingBox();
-  assert.ok(z.width > fitted.width * 1.5, 'the wheel zooms');
+  assert.ok(z.width > fitted.width * 1.5, 'a pinch zooms');
+
+  // zoomed, with the arrow chosen: a plain scroll moves the sheet both ways and changes no size
+  assert.equal(await page.locator('[data-tool=arrow]').getAttribute('aria-pressed'), 'true');
+  await page.mouse.wheel(90, 140);
+  await page.waitForTimeout(200);
+  const moved = await page.locator('#pic').boundingBox();
+  assert.ok(Math.abs(moved.x - (z.x - 90)) < 2 && Math.abs(moved.y - (z.y - 140)) < 2, `scroll moves it: ${JSON.stringify([z, moved])}`);
+  assert.ok(Math.abs(moved.width - z.width) < 1, 'and does not zoom');
+  for (let i = 0; i < 30; i++) await page.mouse.wheel(400, 800);
+  await page.waitForTimeout(300);
+  const end = await page.locator('#pic').boundingBox();
+  assert.ok(Math.abs(end.x + end.width - (box.x + box.width)) < 2 && Math.abs(end.y + end.height - (box.y + box.height)) < 2, 'stops at the edges');
+  assert.equal(await page.locator('#drawChip').isVisible(), false, 'scrolling draws nothing');
+  await page.mouse.wheel(-30000, -30000);
+  await page.waitForTimeout(200);
+  await page.mouse.wheel(90, 140);
+  await page.waitForTimeout(200);
+  const here = await page.locator('#pic').boundingBox();
   await page.mouse.move(box.x + 100, box.y + 100);
   await page.mouse.down();
   await page.mouse.move(box.x + 300, box.y + 220, { steps: 5 });
@@ -75,8 +93,31 @@ try {
   await page.locator('#add').click();
   await page.locator('.note', { hasText: 'here' }).waitFor();
   const got = (await (await fetch(url + 'api/notes/sheet')).json()).notes[0].drawing[0];
-  assert.ok(Math.abs(got.a[0] - (box.x + 100 - z.x) / z.width) < 0.003 && Math.abs(got.b[1] - (box.y + 220 - z.y) / z.height) < 0.003, JSON.stringify(got));
-  console.log('ok: frame number, poster, picture while loading, drawing on a zoomed sheet');
+  assert.ok(Math.abs(got.a[0] - (box.x + 100 - here.x) / here.width) < 0.003 && Math.abs(got.b[1] - (box.y + 220 - here.y) / here.height) < 0.003, JSON.stringify(got));
+  // a film zooms and scrolls the same way, and a mark still lands where the hand pointed
+  await page.goto(url + '#/f');
+  await page.locator('.review.kind-film').waitFor();
+  await page.waitForTimeout(1500);
+  const st = await page.locator('#stage').boundingBox();
+  await page.mouse.move(st.x + st.width / 2, st.y + st.height / 2);
+  for (let i = 0; i < 2; i++) await pinch(-40);
+  const big = await page.locator('#v').boundingBox();
+  await page.mouse.wheel(60, 40);
+  await page.waitForTimeout(200);
+  const after = await page.locator('#v').boundingBox();
+  assert.ok(big.width > st.width * 1.5 && Math.abs(after.x - (big.x - 60)) < 2 && Math.abs(after.width - big.width) < 1, 'the zoomed film scrolls');
+  await page.mouse.move(st.x + st.width / 2, st.y + st.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(st.x + st.width / 2 + 100, st.y + st.height / 2 + 60, { steps: 4 });
+  await page.mouse.up();
+  await page.locator('#txt').fill('on the film');
+  await page.locator('#add').click();
+  await page.locator('.note', { hasText: 'on the film' }).waitFor();
+  const mark = (await (await fetch(url + 'api/notes/f')).json()).notes.find((n) => n.text === 'on the film').drawing[0];
+  const s = Math.min(st.width / 320, st.height / 180), k = after.width / st.width;
+  const px = (mark.a[0] * 320 * s + (st.width - 320 * s) / 2) * k + after.x;
+  assert.ok(Math.abs(px - (st.x + st.width / 2)) < 3, `the mark is where the hand was: ${px}`);
+  console.log('ok: frame number, poster, picture while loading, zoomed sheet and film');
 } finally {
   await browser.close();
   server.kill();

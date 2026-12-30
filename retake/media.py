@@ -232,6 +232,8 @@ def make(project: dict, vid: str, version: dict):
     if not ff:
         return
     src = os.path.join(project['folder'], version['file'])
+    if not os.path.isfile(src):
+        return      # taken away while it waited in the queue
     os.makedirs(media_dir(project), exist_ok=True)
     th = thumb_path(project, vid, version['v'])
     kind = store.kind(version['file'])

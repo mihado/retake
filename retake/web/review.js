@@ -19,7 +19,7 @@
       nameQ: 'What is your name?', nameWhy: 'It shows on your notes, so the editor knows who asked.', namePh: 'Your name', continue: 'Continue',
       helpTitle: 'How it works', frame: 'frame', range: 'range', drawing: 'drawing', drawings: 'drawings', point: 'point', remove: 'Remove',
       edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
-      waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed, check`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Wheel or pinch zooms. Move: the Move tool, Space + drag, or two fingers.', soundHint: 'Tap for a moment, drag for a stretch.',
+      waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed, check`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Scroll to move, pinch or ⌘ + scroll to zoom. On a phone: one finger moves until you pick a tool; two fingers move and zoom.', soundHint: 'Tap for a moment, drag for a stretch.',
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
@@ -46,7 +46,7 @@
       nameQ: 'Qual é o seu nome?', nameWhy: 'Ele aparece nas suas notas, para quem edita saber quem pediu.', namePh: 'Seu nome', continue: 'Continuar',
       helpTitle: 'Como funciona', frame: 'quadro', range: 'trecho', drawing: 'desenho', drawings: 'desenhos', point: 'ponto', remove: 'Tirar',
       edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
-      waiting: 'Esperando você', nothing: 'Nada esperando.', older: (n) => `Antigos (${n})`, openN: (n) => `${n} nota${n === 1 ? '' : 's'} aberta${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} corrigidas, confira`, isNew: 'novo', seen: 'visto', took: 'Já em andamento', saved1: 'Resposta salva', k_film: 'filme', k_picture: 'imagem', k_sound: 'som', k_question: 'pergunta', fit: 'Largura', show: 'Ver', tMove: 'Mover', picHint: 'Arraste para desenhar. Roda ou pinça dá zoom. Mover: ferramenta Mover, Espaço + arrastar ou dois dedos.', soundHint: 'Toque para um momento, arraste para um trecho.',
+      waiting: 'Esperando você', nothing: 'Nada esperando.', older: (n) => `Antigos (${n})`, openN: (n) => `${n} nota${n === 1 ? '' : 's'} aberta${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} corrigidas, confira`, isNew: 'novo', seen: 'visto', took: 'Já em andamento', saved1: 'Resposta salva', k_film: 'filme', k_picture: 'imagem', k_sound: 'som', k_question: 'pergunta', fit: 'Largura', show: 'Ver', tMove: 'Mover', picHint: 'Arraste para desenhar. Role para mover, pinça ou ⌘ + rolar para zoom. No celular: um dedo move até escolher uma ferramenta; dois dedos movem e dão zoom.', soundHint: 'Toque para um momento, arraste para um trecho.',
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
@@ -134,9 +134,9 @@
     lang = l; try { localStorage.setItem('retake-lang', l); } catch {}
     const t = v.currentTime, playing = !v.paused, rate = v.playbackRate, hold = document.createElement('canvas');
     v.pause(); switching = true; updateAdd();
-    hold.width = v.videoWidth; hold.height = v.videoHeight; hold.getContext('2d').drawImage(v, 0, 0);
+    hold.className = 'hold'; hold.width = v.videoWidth; hold.height = v.videoHeight; hold.getContext('2d').drawImage(v, 0, 0);
     hold.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain';
-    stage.insertBefore(hold, ov); ov.style.pointerEvents = 'none';
+    hold.style.transformOrigin = '0 0'; hold.style.transform = v.style.transform; stage.insertBefore(hold, ov); ov.style.pointerEvents = 'none';
     const done = () => { switching = false; updateAdd(); hold.remove(); ov.style.pointerEvents = ''; if (playing) v.play().catch(() => {}); };
     v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; v.addEventListener('seeked', () => requestAnimationFrame(done), { once: true }); v.currentTime = t; }, { once: true });
     v.src = mediaUrl(video.id, ver.v); loadWave(); renderVers();
@@ -394,18 +394,22 @@
       el.append(c);
     }
   }
+  let shownPic = null;
   function setVersion(n, keepTime) {
     const old = ver && ver.v, was = keepTime ? v.currentTime : 0;
     ver = video.versions.find((y) => y.v === n) || video.versions[video.versions.length - 1];
     const t = old && was ? moved(was, old, ver.v) ?? was : was;      // stay on the same moment
     if (cmpVer === ver.v) cmpVer = null;
-    zoom.z = 1; zoom.a = 0; pic.hidden = !isPic(); v.hidden = isPic(); v2.hidden = true; $('wrap2').hidden = true;
+    zoom.z = 1; zoom.a = 0; lens.z = 1; lens.x = lens.y = 0; $('vFit').hidden = true; for (const el of stage.querySelectorAll('video, .poster')) el.style.transform = '';
+    pic.hidden = !isPic(); v.hidden = isPic(); v2.hidden = true; $('wrap2').hidden = true;
     document.querySelector('[data-tool=move]').hidden = !isPic(); $('zoombar').hidden = !isPic();
     if (!isPic() && tool === 'move') setTool('arrow');
     $('wait').hidden = ver.ready !== false;
     wave = null;
     if (isPic()) {
       v.removeAttribute('src'); v.load(); hidePoster(); if (tool === 'pin') setTool('arrow');
+      if (shownPic !== video.id && matchMedia('(pointer: coarse)').matches) setTool('move');
+      shownPic = video.id;
       pic.src = mediaUrl(video.id, ver.v); if (cmpVer) setCompare(cmpVer);
       $('dur').textContent = ''; document.querySelector('.tlhint span').textContent = W.tlHint; renderVers(); layoutCmp(); render(); return;
     }
@@ -488,7 +492,7 @@
     $('tagL').textContent = `${newer ? W.now : W.before} · v${ver.v}`;
     $('tagR').textContent = `${newer ? W.before : W.now} · v${cmpVer}`;
     if (cmp.solo) v2.style.clipPath = 'none';
-    else { v2.style.clipPath = `inset(0 0 0 ${cmp.x * 100}%)`; $('wipe').style.left = cmp.x * 100 + '%'; }
+    else { v2.style.clipPath = `inset(0 0 0 ${((cmp.x * stage.clientWidth - lens.x) / lens.z / stage.clientWidth) * 100}%)`; $('wipe').style.left = cmp.x * 100 + '%'; }
   }
   function otherTime(t) {
     const n = selected != null && notes.find((x) => x.id === selected);
@@ -580,30 +584,59 @@
   const zoomMid = (k) => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, k);
   const pan = (dx, dy) => { view.x += dx; view.y += dy; view.fitted = false; place(); };
   pic.onload = () => { fit(); layoutCmp(); };
+  $('vFit').textContent = W.fitAll;
   $('zFit').textContent = W.fit; $('zFit').onclick = fit; $('zIn').onclick = () => zoomMid(1.5); $('zOut').onclick = () => zoomMid(1 / 1.5);
+  // a film zooms too: the video elements are scaled inside the stage, the drawing layer follows contentRect()
+  const lens = { z: 1, x: 0, y: 0 };
+  function placeFilm() {
+    const Wd = stage.clientWidth, H = stage.clientHeight;
+    lens.z = Math.max(1, Math.min(8, lens.z));
+    lens.x = Math.min(0, Math.max(Wd - Wd * lens.z, lens.x)); lens.y = Math.min(0, Math.max(H - H * lens.z, lens.y));
+    const on = lens.z > 1.001, css = on ? `translate(${lens.x}px, ${lens.y}px) scale(${lens.z})` : '';
+    for (const el of stage.querySelectorAll('video, .poster, canvas.hold')) { el.style.transformOrigin = '0 0'; el.style.transform = css; }
+    $('vFit').hidden = !on; document.querySelector('[data-tool=move]').hidden = isPic() ? false : !on;
+    if (!on && !isPic() && tool === 'move') setTool('arrow');
+    layoutCmp(); drawOv();
+  }
+  const unzoom = () => { lens.z = 1; lens.x = lens.y = 0; placeFilm(); };
+  $('vFit').onclick = unzoom;
+  const bigger = () => (isPic() ? picW() * view.s > stage.clientWidth + 1 || picH() * view.s > stage.clientHeight + 1 : lens.z > 1.001);
+  function zoomBy(cx, cy, k) {
+    if (isPic()) return zoomAt(cx, cy, k);
+    const z = Math.max(1, Math.min(8, lens.z * k));
+    lens.x = cx - (cx - lens.x) * (z / lens.z); lens.y = cy - (cy - lens.y) * (z / lens.z); lens.z = z; placeFilm();
+  }
+  function moveBy(dx, dy) {
+    if (isPic()) return pan(dx, dy);
+    lens.x += dx; lens.y += dy; placeFilm();
+  }
+  // as in any picture viewer: a scroll moves, a pinch (the browser sends it with ctrl) or ctrl/cmd + wheel zooms
   stage.addEventListener('wheel', (e) => {
-    if (!isPic()) return;
-    e.preventDefault(); const r = stage.getBoundingClientRect();
-    if (e.shiftKey) return pan(-(e.deltaX || e.deltaY), 0);
-    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
+    if (!video || isSound()) return;
+    e.preventDefault();      // never scroll the page behind, never swipe back in history
+    const r = stage.getBoundingClientRect(), unit = e.deltaMode === 1 ? 16 : 1;
+    let dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey) return zoomBy(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01));
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    if (bigger()) moveBy(-dx, -dy);
   }, { passive: false });
-  const fingers = new Map(); let hold = null, spaceDown = false, grip = null;
+  const fingers = new Map(); let hold = null, spaceDown = false, grip = null, pinWas = null;
   const pinchNow = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   const at = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   // true when the touch was for moving or zooming, not for drawing
   function gripDown(e) {
-    if (!isPic()) return false;
+    if (isSound()) return false;
     ov.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e));
-    if (fingers.size === 2) { live = null; grip = 'pinch'; hold = pinchNow(); drawOv(); return true; }
+    if (fingers.size === 2) { live = null; draft.pin = pinWas; grip = 'pinch'; hold = pinchNow(); refreshDraft(); drawOv(); return true; }
     if (fingers.size > 2) return true;
-    if (tool === 'move' || spaceDown || e.button !== 0) { grip = 'pan'; hold = at(e); return true; }
-    grip = null; return false;
+    if (tool === 'move' || ((spaceDown || e.button !== 0) && bigger())) { grip = 'pan'; hold = at(e); return true; }
+    grip = null; pinWas = draft.pin; return false;      // a second finger undoes what the first began
   }
   function gripMove(e) {
-    if (!isPic() || !fingers.has(e.pointerId)) return false;
+    if (!fingers.has(e.pointerId)) return false;
     fingers.set(e.pointerId, at(e));
-    if (grip === 'pinch') { if (fingers.size < 2) return true; const n = pinchNow(); view.x += n.x - hold.x; view.y += n.y - hold.y; zoomAt(n.x, n.y, n.d / hold.d); hold = n; return true; }
-    if (grip === 'pan') { const n = at(e); pan(n.x - hold.x, n.y - hold.y); hold = n; return true; }
+    if (grip === 'pinch') { if (fingers.size < 2) return true; const n = pinchNow(); moveBy(n.x - hold.x, n.y - hold.y); zoomBy(n.x, n.y, n.d / hold.d); hold = n; return true; }
+    if (grip === 'pan') { const n = at(e); moveBy(n.x - hold.x, n.y - hold.y); hold = n; return true; }
     return false;
   }
   const gripUp = (e) => { fingers.delete(e.pointerId); if (!fingers.size) grip = null; };
@@ -622,7 +655,8 @@
   function contentRect() {
     if (isPic()) return { x: view.x, y: view.y, w: picW() * view.s, h: picH() * view.s };
     const Wd = stage.clientWidth, H = stage.clientHeight, vw = v.videoWidth || ver?.width || 16, vh = v.videoHeight || ver?.height || 9;
-    const s = Math.min(Wd / vw, H / vh), w = vw * s, h = vh * s; return { x: (Wd - w) / 2, y: (H - h) / 2, w, h };
+    const s = Math.min(Wd / vw, H / vh), w = vw * s, h = vh * s, x = (Wd - w) / 2, y = (H - h) / 2;
+    return { x: lens.x + x * lens.z, y: lens.y + y * lens.z, w: w * lens.z, h: h * lens.z };
   }
   const toNorm = (e) => { const r = ov.getBoundingClientRect(), c = contentRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left - c.x) / c.w)), Math.min(1, Math.max(0, (e.clientY - r.top - c.y) / c.h))]; };
   function paintShape(g, s, c, lw) {
@@ -1114,6 +1148,7 @@
     if (k === 'Escape') { clearDraft(); return; }
     if (k === '?') { $('helpSheet').showModal(); return; }
     if (!video) return;
+    if (e.code === 'Space' && !isPic() && lens.z > 1.001) spaceDown = true;
     if (isPic() && !e.metaKey && !e.ctrlKey) {
       if (e.code === 'Space') { e.preventDefault(); spaceDown = true; return; }
       if (k === '+' || k === '=') return zoomMid(1.5);
