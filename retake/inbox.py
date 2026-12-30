@@ -22,6 +22,7 @@ import re
 import shutil
 import threading
 import time
+from datetime import datetime
 
 from . import film, media, store
 
@@ -180,6 +181,18 @@ def item(project: dict, iid: str) -> dict | None:
     return next((x for x in got['items'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
 
 
+def outdated(a: dict | None, version: int | None, changed: float) -> bool:
+    """An answer is about the version that was looked at. With a newer one there, the question is open again."""
+    if not a:
+        return False
+    if a.get('version') and version:
+        return version > a['version']
+    try:
+        return changed > datetime.strptime(a['at'], '%Y-%m-%dT%H:%M:%S%z').timestamp()
+    except (KeyError, ValueError):
+        return False
+
+
 def answer(project: dict, iid: str, choice: str, by: str) -> dict:
     it = item(project, iid)
     if not it or choice not in it['choices']:
@@ -187,10 +200,10 @@ def answer(project: dict, iid: str, choice: str, by: str) -> dict:
     with store.locked(answers_path(project)):
         a = answers(project)
         old = a.get(iid)
-        if old and old.get('taken'):
+        if old and old.get('taken') and not outdated(old, it['version'], it['time']):
             raise store.RetakeError('This answer has already been taken.')
         history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
-        a[iid] = {'title': it['title'], 'choice': choice, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
+        a[iid] = {'title': it['title'], 'choice': choice, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'version': it['version'], 'history': history}
         _save_answers(project, a)
     return a[iid]
 
@@ -240,10 +253,11 @@ def listing(project: dict) -> dict:
         if v:     # asks for it to be made; the list draws it once it is there
             last = v['versions'][-1]
             thumb = media.thumb(project, iid, last | store.probe(os.path.join(project['folder'], last['file']))) is not None
+        mine, version = ans.get(iid) or {}, v['latest'] if v else (1 if stem else None)
         return {'thumb': thumb, 'id': iid, 'title': title, 'text': text, 'kind': kind, 'time': t, 'choices': choices,
-                'answer': ans.get(iid) if (ans.get(iid) or {}).get('choice') in choices else None,
+                'answer': mine if mine.get('choice') in choices and not (kind != 'question' and outdated(mine, version, t)) else None,
                 'total': notes['total'] if notes else 0, 'open': notes['pending'] if notes else 0, 'fixed': notes['fixed'] if notes else 0,
-                'version': v['latest'] if v else (1 if stem else None),
+                'version': version,
                 'seen': bool(v) and s['seen'].get(iid) == v['latest']}
     for x in listed:
         if x['id'] in used:
