@@ -226,3 +226,40 @@ class AnswerOnTheRowThatIsThere(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
+class Voice(unittest.TestCase):
+    def test_pieces_are_level_trimmed_and_never_clip(self):
+        import array, math
+        from retake import voice
+        for loud in (300, 32000):
+            a = array.array('h', [0] * 12000 + [int(loud * math.sin(i / 20)) for i in range(24000)] + [0] * 12000)
+            b = voice.level(a)
+            self.assertLess(len(b), 28000)                       # the silent ends are gone
+            self.assertLessEqual(max(abs(x) for x in b), 27571)  # -1.5 dBFS
+            self.assertEqual((b[0], b[-1]), (0, 0))              # joins without a click
+            body = b[2400:-4800]
+            self.assertAlmostEqual(20 * math.log10(math.sqrt(sum(x * x for x in body) / len(body)) / 32768), -20, delta=1.5)
+
+    def test_a_script_with_no_recording_is_an_item(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        box, folder = os.path.join(tmp, 'box'), os.path.join(tmp, 'p')
+        os.makedirs(box), os.makedirs(folder)
+        src = os.path.join(box, 'tale.script.json')
+        Path(src).write_text(json.dumps({'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}))
+        os.utime(src, (1, 1))
+        old, os.environ['RETAKE_INBOX'] = os.environ.get('RETAKE_INBOX'), box
+        self.addCleanup(lambda: os.environ.__setitem__('RETAKE_INBOX', old) if old else os.environ.pop('RETAKE_INBOX'))
+        p = {'folder': folder}
+        inbox.open_item(p, 'tale')
+        v = inbox.videos(p)['tale']
+        self.assertEqual(store.kind(v['versions'][-1]['file']), 'sound')
+        from retake import script
+        self.assertEqual(script.load(p, v['versions'][-1])['lines'][0]['text'], 'Once.')
+        Path(src).write_text(json.dumps({'lines': [{'id': 'a', 'kind': 'say', 'text': 'Twice.'}]}))
+        os.utime(src, (2, 2))
+        inbox.open_item(p, 'tale')
+        v = inbox.videos(p)['tale']
+        self.assertEqual((v['latest'], script.load(p, v['versions'][-1])['lines'][0]['text']), (1, 'Twice.'))

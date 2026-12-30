@@ -52,6 +52,9 @@ def files() -> dict:
             out.setdefault(stem, f)
             if out[stem] != f:
                 out[f'{stem} ({store.kind(f)})'] = f
+    for f in sorted(os.listdir(d)):      # a script with no recording is read aloud
+        if f.endswith(script.SUFFIX) and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
+            out.setdefault(f[:-len(script.SUFFIX)], f)
     return out
 
 
@@ -133,29 +136,37 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
         read = os.path.join(source(), stem + script.SUFFIX)
         js = [os.path.join(source(), stem + '.json'), os.path.join(source(), 'en', stem + '.json')] + ([read] if os.path.isfile(read) else [])
         sig = [name, st.st_size, st.st_mtime] + [os.path.getmtime(j) if os.path.isfile(j) else 0 for j in js]
+        live = name.endswith(script.SUFFIX)
+        if live and 'lines' not in (store.jload(src, {}) or {}):
+            return
+        kind = 'sound' if live else store.kind(name)
         rec = s['files'].get(stem)
         v = (have or videos(project)).get(vid)
         if rec and rec.get('sig') == sig and v:
             return
-        if v and store.kind(v['versions'][-1]['file']) != store.kind(name):
+        if v and store.kind(v['versions'][-1]['file']) != kind:
             return      # a picture never becomes a version of a film
         same = None
         if v:
-            d = digest(src)
+            d = hashlib.sha1(script.silence()).hexdigest() if live else digest(src)
             same = next((x for x in v['versions'] if digest(os.path.join(project['folder'], x['file'])) == d), None)
         side = {lang: j for lang, j in (('vi', os.path.join(source(), stem + '.json')), ('en', os.path.join(source(), 'en', stem + '.json')))
                 if store.kind(name) == 'film' and 'shots' in (store.jload(j, {}) or {})}
-        if store.kind(name) == 'sound' and 'lines' in (store.jload(read, {}) or {}):
+        if kind == 'sound' and 'lines' in (store.jload(read, {}) or {}):
             side['script'] = read
         suffix = {**film.LANGS, 'script': script.SUFFIX}
         if not same:
             n = v['latest'] + 1 if v else 1
             base = os.path.splitext(os.path.basename(v['versions'][-1]['file']))[0].rsplit('_v', 1)[0] if v else vid
-            dest = os.path.join(project['folder'], f'{base}_v{n}{os.path.splitext(name)[1].lower()}')
+            dest = os.path.join(project['folder'], f'{base}_v{n}{".wav" if live else os.path.splitext(name)[1].lower()}')
             for lang, j in side.items():
                 shutil.copy2(j, os.path.splitext(dest)[0] + suffix[lang])
             tmp = os.path.join(project['folder'], '.' + os.path.basename(dest))
-            shutil.copy2(src, tmp)
+            if live:
+                with open(tmp, 'wb') as fh:
+                    fh.write(script.silence())
+            else:
+                shutil.copy2(src, tmp)
             os.replace(tmp, dest)
         else:
             for lang, j in side.items():     # the same picture, perhaps with its json now
@@ -251,7 +262,7 @@ def listing(project: dict) -> dict:
     def row(iid, title, text, stem, choices):
         v = have.get(iid)
         notes = store.summary(project, iid) if v else None
-        kind = store.kind(v['versions'][-1]['file']) if v else (store.kind(found[stem]) if stem in found else 'question')
+        kind = store.kind(v['versions'][-1]['file']) if v else ((store.kind(found[stem]) or 'sound') if stem in found else 'question')
         t = os.path.getmtime(os.path.join(source(), found[stem])) if stem in found else (v['updated'] if v else 0)
         thumb = False
         if v:     # asks for it to be made; the list draws it once it is there

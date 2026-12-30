@@ -457,7 +457,18 @@ body.reviewing .script { flex: 1; height: calc(100dvh - 48px); }
 .sctl .cbtn.play.playing .i-pause { display: block; }
 .stime { font: 500 14px/1 ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
 .snow { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scount { color: var(--muted); font-size: 13px; }
+.scount, .smade { color: var(--muted); font-size: 13px; }
+.svoice { font-size: 13px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, #F2A900 22%, var(--surface)); }
+.svoice[hidden] { display: none; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; font-family: var(--font); }
+.tools:empty { display: none; }
+.tools button { min-height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font: 500 13px/1 var(--font); }
+.tools button.hear { color: var(--text); }
+.sl:not(.sel) .tools button.more { display: none; }
+.sl:not(.sel):not(.changed):not(.edited) .tools { display: none; }
+.words.yours { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; }
+.tag-own { font: 600 12px/1.4 var(--font); color: var(--accent); }
+.sl.cut .tools { flex: 1 0 100%; }
 #sWave { display: block; width: 100%; height: 64px; margin-top: 4px; cursor: pointer; touch-action: none; }
 .sscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .scol { max-width: 44rem; margin: 0 auto; padding: 16px 16px 45vh; }
@@ -498,6 +509,8 @@ body.reviewing .script { flex: 1; height: calc(100dvh - 48px); }
   .sctl .cbtn.play { width: 60px; }
   .sctl::after { content: ''; order: 1; flex-basis: 100%; }
   .snow, .scount, .sctl .tabs { order: 2; }
+  .smade { order: 3; flex-basis: 100%; }
+  .smade:empty { display: none; }
   .snow { flex: 1; font-size: 14px; }
   #sWave { height: 52px; }
   .sl.cut:not(.open) .verdict { flex: 1 0 100%; }
@@ -507,5 +520,5 @@ body.reviewing .script { flex: 1; height: calc(100dvh - 48px); }
   .sctl .cbtn { padding: 0 8px; font-size: 13px; }
   .stime { font-size: 13px; }
   .stime .of { display: none; }
-  .verdict button, .write button { min-height: 40px; padding: 0 14px; }
+  .verdict button, .write button, .tools button { min-height: 40px; padding: 0 14px; }
 }

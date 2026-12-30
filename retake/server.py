@@ -23,7 +23,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import film, inbox, mcp, media, script, store, tunnel
+from . import film, inbox, mcp, media, script, store, tunnel, voice
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -35,6 +35,7 @@ TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
 STATIC = {'grafite.css', 'timing.js', 'script.js', 'review.js', 'review.css', 'icon.svg'}
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
+VOICE_LIMIT = (1500, 600.0)      # new lines the voice makes for one link; what is kept costs nothing
 
 
 class RateLimit:
@@ -394,7 +395,8 @@ class Handler(BaseHTTPRequestHandler):
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(m.group(2))))
             if not d:
                 return self.not_found()
-            return self.send_json({'script': d, 'verdicts': script.verdicts(p, m.group(1), d)})
+            return self.send_json({'script': d, 'verdicts': script.verdicts(p, m.group(1), d),
+                                   'wording': script.wording(p, m.group(1), d), 'voice': bool(voice.configured())})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -442,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
         if not p:
             return self.not_found()
         owner = self.is_owner()
-        if not owner and not re.fullmatch(r'/api/verdict/[a-z0-9-]{1,120}', rest):     # tapping through changes is quick and bounded
+        if not owner and not re.fullmatch(r'/api/(verdict|voice)/[a-z0-9-]{1,120}', rest):     # taps and lines read aloud have their own bounds
             for kind, key in (('visitor', (token, self.visitor())), ('link', token)):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
@@ -455,6 +457,31 @@ class Handler(BaseHTTPRequestHandler):
             got = script.record(p, m.group(1), d, line_id=data.get('line'), verdict=data.get('verdict'), all_rest=bool(data.get('all')),
                                 by=str(data.get('author') or ''), skip={str(x) for x in (data.get('skip') or [])[:2000]})
             return self.send_json({'verdicts': got})
+        m = re.fullmatch(r'/api/(voice|wording)/([a-z0-9-]{1,120})', rest)
+        if m:
+            d = script.load(p, store.version_of(store.get_video(p, m.group(2)), int(data.get('version') or 0) or None))
+            if not d:
+                raise store.RetakeError('This has no script.')
+            if m.group(1) == 'wording':
+                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), by=str(data.get('author') or ''))
+                return self.send_json({'wording': got})
+            x = script.line_of(d, data.get('line'))
+            if not x:
+                raise store.RetakeError('That line is no longer there. Reload the page.')
+            which = data.get('which')
+            text, exact = (' '.join(str(data.get('text') or '').split())[:600], False) if which == 'text' else script.spoken(x, which)
+            if not text:
+                raise store.RetakeError('Nothing to say.')
+            seed, lang = 1 + max(0, min(99, int(data.get('take') or 0))), 'en' if d.get('lang') == 'en' else str(d.get('lang') or 'en')[:8]
+            sound = voice.cached(p, text, lang, seed, exact)
+            if not sound:
+                if not RATE.allow(('voice', token), *VOICE_LIMIT):
+                    return self.fail('Too much to read in a short time. Wait a few minutes.', 429)
+                try:
+                    sound = voice.say(p, text, lang, seed, exact)
+                except voice.Silent as e:
+                    return self.fail(str(e), 503)
+            return self.send_bytes(sound, 'audio/wav')
         m = re.fullmatch(r'/api/answer/([a-z0-9-]{1,120})', rest)
         if m:
             a = inbox.answer(p, m.group(1), str(data.get('choice') or ''), str(data.get('author') or ''))
