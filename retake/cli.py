@@ -293,6 +293,11 @@ def main(argv=None):
                     inbox.take(p, a.take)
             for k, x in inbox.answers(p).items():
                 print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
+            for k, lines in script.all_wording(p).items():
+                for n, x in lines.items():
+                    if x.get('own'):
+                        print(f'{k:<28} line {n:<6} own wording    {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}')
+                        print(f'     was: {x["was"]}\n     now: {x["own"]}')
             for k, lines in script.everything(p).items():
                 for n, x in lines.items():
                     if x.get('verdict'):
