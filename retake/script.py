@@ -2,6 +2,8 @@
 
 A NAME.script.json with no sound beside it is read aloud as it is opened (voice.py); its lines need no times, and
 "pause" lines say how long in "secs". `say_as` on a line is how its text is to be said.
+`audio` names a recording that is played at that line instead of the voice: beside the script, or in RETAKE_AUDIO_DIR.
+Names ending -1, -2, … are parts of one thing and lead to each other.
 
 The json: {"title", "lang", "scenes": [{"id","name","t"}], "lines": [{"id","t0","t1","kind": "say"|"sound"|"pause"|"cut",
 "text", "parts": [["=","same"],["-","old"],["+","new"]], "why", "scene", "speaker"}]}. `parts` only on changed lines;
@@ -12,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 
 from . import store
 
@@ -108,6 +111,24 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, b
         mine[key] = r
         _save_wording(project, items)
     return wording(project, iid, d)
+
+
+def neighbours(iid: str, known) -> dict:
+    """The part before and after, when the name ends in its number."""
+    m = re.fullmatch(r'(.*-)(\d{1,4})', iid)
+    if not m:
+        return {'prev': None, 'next': None}
+    return {k: (f'{m[1]}{int(m[2]) + d}' if f'{m[1]}{int(m[2]) + d}' in known else None) for k, d in (('prev', -1), ('next', 1))}
+
+
+def recording(project: dict, name: str) -> str | None:
+    """The file a line brings along: a plain sound file name, from the folders we allow."""
+    if not re.fullmatch(r'[\w-][\w. -]*\.(wav|mp3|m4a)', str(name)):
+        return None
+    for d in (os.environ.get('RETAKE_AUDIO_DIR'), os.environ.get('RETAKE_INBOX'), project['folder']):
+        if d and os.path.isfile(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
 
 
 def file(project: dict) -> str:
