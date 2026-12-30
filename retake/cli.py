@@ -111,8 +111,10 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
             if n.get('image'):
                 print(f'     image: {os.path.join(p["folder"], n["image"])}')
             for r in n.get('replies', []):
-                if r.get('text'):
+                if r.get('text') or r.get('wording'):
                     print(f'     ↳ {r["author"]}: {r["text"]}')
+                if r.get('wording'):
+                    print(f'       proposed: {r["wording"]}')
     if as_json:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     elif not shown:
@@ -184,6 +186,7 @@ def main(argv=None):
     s = sub.add_parser('reply'); s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int)
     s.add_argument('text'); s.add_argument('--fixed', action='store_true'); s.add_argument('--version', type=int)
     s.add_argument('--as', dest='author', default='Agent')
+    s.add_argument('--wording', default='', help='new words proposed for the line of a script; the reviewer can hear and use them')
     s = sub.add_parser('status'); s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int)
     s.add_argument('status', choices=store.STATUSES)
     s = sub.add_parser('publish'); s.add_argument('file'); s.add_argument('--project', required=True)
@@ -270,7 +273,7 @@ def main(argv=None):
             print_notes(p, vids, a.status, a.json)
         elif a.cmd == 'reply':
             p = store.get_project(a.project)
-            n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version)
+            n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording)
             print(f'Note #{n["id"]}: {n["status"]}' + (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else ''))
         elif a.cmd == 'status':
             n = store.set_status(store.get_project(a.project), a.video, a.note, a.status)
