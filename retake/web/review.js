@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', whichWords: 'Which words?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', whichWords: 'Qual texto?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -260,7 +260,8 @@
     loadInbox().then(async () => { project = await api('/api/project'); if (!video) { listKey = ''; renderList(); showHome(); window.scrollTo(0, at); } }).catch(() => {});
   }
   let inbox = null, listKey = '';
-  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older].find((x) => x.id === id);
+  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older, ...(inbox.replaced || [])].find((x) => x.id === id);
+  const answeredBoard = (r) => !!r.questions && r.questions.every((q) => rowOf(q.id)?.answer);
   let listTurn = 0;
   // an answer given while the list is on its way wins over it
   async function loadInbox() { const n = ++listTurn, x = await api('/api/list'); if (n === listTurn) inbox = x; return inbox; }
@@ -327,12 +328,18 @@
       add(W['k_' + r.kind] || r.kind);
       if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed), 'new');
       if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
+      if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(`${CFG.base}/${r.picture}`)}")`;
+      for (const q of r.questions || []) {      // a storyboard carries the questions of what it took over
+        const old = rowOf(q.id); if (!old?.choices.length) continue;
+        const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : W.theBoard; line.prepend(name);
+        d.querySelector('.b').append(line);
+      }
       if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
       else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
     };
-    const done = inbox.items.filter((r) => r.answer);
+    const done = inbox.items.filter((r) => r.answer && !r.questions);
     const asks = inbox.asks || [];
     $('asks').replaceChildren(...asks.map((a) => {      // a question inside a note, answerable where it is listed
       const d = document.createElement('div'); d.className = `row-i ${a.kind || ''} ask-i`; d.tabIndex = 0; d.setAttribute('role', 'link');
@@ -346,7 +353,7 @@
     }));
     $('lead').hidden = !!inbox.items.length || !!inbox.main || !!asks.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
     $('hero').replaceChildren(...(inbox.main ? [hero(inbox.main)] : []));
-    $('inbox').replaceChildren(...inbox.items.filter((r) => !r.answer).map(row));
+    $('inbox').replaceChildren(...inbox.items.filter((r) => !answeredBoard(r) && (!r.answer || r.questions)).map(row), ...inbox.items.filter(answeredBoard).map(row));
     $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
     $('older').hidden = !inbox.older.length; $('olderSum').textContent = W.older(inbox.older.length);
     $('olderList').replaceChildren(...inbox.older.map(row));
@@ -1354,7 +1361,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();

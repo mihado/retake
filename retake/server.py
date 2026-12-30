@@ -459,6 +459,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return self.serve_file(os.path.join(p['folder'], 'review', m.group(1), 'attach', m.group(2)),
                                    os.path.join(p['folder'], 'review'), cache='max-age=3600')
+        m = re.fullmatch(r'/shot/([a-z0-9-]{1,120})/(\d{1,4})/([^/]{1,120})', rest)
+        if m:
+            ver = store.version_of(store.get_video(p, m.group(1)), int(m.group(2)))
+            return self.serve_file(script.picture(p, m.group(1), ver, unquote(m.group(3))), p['folder'], cache='no-cache')
         m = re.fullmatch(r'/img/([a-z0-9-]{1,120})/(\d{1,6})\.jpg', rest)
         if m:
             return self.serve_file(os.path.join(p['folder'], store.image_rel(m.group(1), int(m.group(2)))),
@@ -532,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
-                               browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'))
+                               browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'), shot=data.get('shot'))
             return self.send_json({'note': n | {'mine': True, 'browser': None}, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:

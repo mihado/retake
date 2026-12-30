@@ -53,6 +53,12 @@
 <main id="reviewView" class="review" hidden>
   <!-- a sound with its script, in the player's place -->
   <section class="reader" id="scriptView" hidden>
+    <div class="bview">
+      <div class="bstage" id="bStage"><img id="bPic" alt=""><canvas id="bDraw"></canvas></div>
+      <div class="btools"><div class="bask-row" id="bAsk"></div><div class="tools" id="bTools"></div></div>
+      <div class="btime" id="bTime"></div>
+      <div class="bunder" id="bText"></div>
+    </div>
     <div class="reading">
       <div class="sscroll" id="sScroll">
         <div class="scol">
@@ -141,6 +147,7 @@
 
   <aside class="side">
     <div class="ask" id="ask" hidden></div>
+    <div id="sAsk"></div>
     <div class="card compose" id="sBox" hidden>
       <div class="when"><span class="moment" id="sAt"></span></div>
       <textarea id="sTxt" rows="1"></textarea>

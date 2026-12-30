@@ -462,6 +462,55 @@ try {
   await page.locator('#inbox').waitFor({ state: 'attached' });
   await page.waitForTimeout(1500);
   assert.equal(await more.count(), 0);
+  // a storyboard, seen like a film: shots on a time scale, a row for each voice, both lit both ways, notes on a shot
+  for (const [n, c] of [['a', 'red'], ['b', 'blue'], ['c', 'green'], ['d', 'gray']]) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=${c}:s=640x290`, '-frames:v', '1', path.join(films, `${n}.png`)]);
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'b_v1.wav'));
+  const l = (id, text, shots) => ({ id, kind: 'say', text, shots });
+  fs.writeFileSync(path.join(films, 'b_v1.script.json'), JSON.stringify({ lang: 'en',
+    shots: [{ id: '1', title: 'Red', images: ['a.png'], secs: 6 }, { id: '2', title: 'Blue', images: ['b.png', 'c.png'], secs: 6 }, { id: '3', title: 'Silent', images: ['d.png'], secs: 2 }],
+    tracks: [{ id: '1', title: 'first', lines: [l('a', 'The red one stands by the water.', ['1']), l('b', 'It runs from red into the blue, slowly, slowly.', ['1', '2']), l('c', 'Incomprehensibilities.', ['2'])] },
+      { id: '2', title: 'second', lines: [l('a', 'The crimson one stands by the water.', ['1']), l('b', 'It runs from red into the blue, slowly, slowly.', ['1', '2']), l('c', 'Incomprehensibilities.', ['2'])] }] }));
+  await page.goto(url + '#/b');
+  await page.reload();
+  await page.locator('.btrack').nth(1).waitFor();
+  await made();
+  const shot = (n) => page.locator(`.bshot[data-shot="${n}"]`);
+  const block = (t, i) => page.locator(`.btrack[data-track="${t}"] .bline[data-of="${i}"]`);
+  assert.equal(await page.locator('.bshot').count(), 3);
+  assert.equal(await page.locator('.btrack').count(), 2, 'both versions, one above the other');
+  assert.equal(await page.locator('.bsep').count(), 2, 'shot borders run through the rows');
+  assert.ok(Math.abs((await shot(1).boundingBox()).width / (await shot(3).boundingBox()).width - 3) < 0.2, 'shots as wide as their seconds');
+  assert.equal(await block(1, 'c').locator('span').evaluate((e) => getComputedStyle(e).visibility), 'hidden', 'no pieces of words in a narrow block');
+  assert.deepEqual(await page.locator('#bText .bwords ins').allInnerTexts(), ['red', 'crimson']);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await block(1, 'b').hover();
+  assert.equal(await page.locator('.bshot.lit').count(), 2);
+  assert.equal(await page.locator('.bline.lit').count(), 2, 'the same line in both rows');
+  assert.match(await page.locator('.bcap').innerText(), /^1 and 2 · /);
+  assert.equal(await page.locator('#sAt').innerText(), 'shots 1 and 2');
+  const whole = () => page.evaluate(() => { const b = document.getElementById('bText'); return b.scrollHeight <= b.clientHeight + 1; });
+  assert.ok(await whole(), 'the words below are never cut');
+  await shot(2).hover();
+  assert.equal(await page.locator('.bline.lit').count(), 4);
+  await page.mouse.move(2, 300);
+  await page.locator('body').press('2');
+  await page.locator('#sPlay').click();
+  await page.waitForFunction(() => document.querySelector('.bline.on')?.dataset.track === '2', null, { timeout: 15000 });
+  assert.match(await page.locator('#bPic').getAttribute('src'), /a\.png/);
+  await page.locator('#sPlay').click();
+  await block(2, 'a').click();
+  await page.locator('.ver .say').first().waitFor();
+  assert.equal(await page.locator('.ver .say').first().innerText(), 'The crimson one stands by the water.');
+  await page.locator('body').press('Escape');
+  await shot(2).click();
+  assert.equal(await page.locator('#sAt').innerText(), 'shot 2');
+  const c = await page.locator('#bDraw').boundingBox();
+  await page.mouse.move(c.x + 20, c.y + 20); await page.mouse.down(); await page.mouse.move(c.x + 120, c.y + 60, { steps: 4 }); await page.mouse.up();
+  await page.locator('#sTxt').fill('the river should be wider');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked .nimg').waitFor();
+  assert.match(await page.locator('.note.picked').innerText(), /shot 2/);
+  assert.match(run('notes', 'T'), /the river should be wider[\s\S]*on shot 2: Blue/);
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });

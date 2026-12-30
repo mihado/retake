@@ -106,6 +106,8 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
             print(f'     {n["text"]}')
             if n.get('line_id') is not None:
                 print(f'     on line {n["line_id"]}: {n.get("line", "")}')
+            if n.get('shot') is not None:
+                print(f'     on shot {n["shot"]}: {n.get("line", "")}')
             if n.get('wording'):
                 print(f'       proposed: {n["wording"]}')
             if n.get('pause_before') is not None:

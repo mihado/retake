@@ -297,3 +297,42 @@ class Pauses(unittest.TestCase):
         notes = store.read_notes(p, 's')['notes']
         self.assertEqual([(n['text'], n.get('wording'), n.get('pause_before')) for n in notes], [('Better.', None, 1.5)])
         self.assertEqual(Path(script.wording_file(p)).read_text(), before)
+
+
+class Boards(unittest.TestCase):
+    def test_one_card_for_what_a_board_took_over_and_its_pictures_are_not_items(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        old = store.HOME, store.PROBE_FILE
+        store.HOME, store.PROBE_FILE = tmp, os.path.join(tmp, 'probe.json')
+        self.addCleanup(lambda: (setattr(store, 'HOME', old[0]), setattr(store, 'PROBE_FILE', old[1])))
+        box, folder = os.path.join(tmp, 'box'), os.path.join(tmp, 'p')
+        os.makedirs(box), os.makedirs(folder)
+        from retake import script
+        files = {'flat.png': b'x', 'voice.wav': script.silence(), 'a.png': b'y',
+                 'tale-board.script.json': json.dumps({'shots': [{'id': '1', 'images': ['a.png'], 'secs': 2}], 'replaces': {'tracks': 'voice', 'board': 'flat'},
+                                                      'tracks': [{'id': '1', 'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.', 'shots': ['1']}]},
+                                                                 {'id': '2', 'lines': [{'id': 'a', 'kind': 'say', 'text': 'Twice.', 'shots': ['1']}]}]}).encode()}
+        for name, data in files.items():
+            Path(box, name).write_bytes(data if isinstance(data, bytes) else data.encode())
+            os.utime(Path(box, name), (1, 1))
+        log = Path(tmp, 'log.md')
+        log.write_text('## Waiting for review\n\n1. **The tale** (`tale-board`): look.\n2. **Words** (`voice`): by ear. [1 | 2]\n3. **Board** (`flat`): see. [yes | no]\n')
+        for k, v in (('RETAKE_INBOX', box), ('RETAKE_LOG', str(log))):
+            was = os.environ.get(k)
+            os.environ[k] = v
+            self.addCleanup(lambda k=k, was=was: os.environ.__setitem__(k, was) if was else os.environ.pop(k))
+        p = {'folder': folder, 'id': 'p', 'title': 'P'}
+        got = inbox.listing(p)
+        ids = [r['id'] for r in got['items'] + got['older']]
+        self.assertEqual(ids, ['tale-board'])
+        row = got['items'][0]
+        self.assertEqual([q['id'] for q in row['questions']], ['voice', 'flat'])
+        self.assertEqual(row['picture'], 'shot/tale-board/1/a.png')
+        log.write_text('## Waiting for review\n\n2. **Words** (`voice`): by ear. [1 | 2]\n3. **Board** (`flat`): see. [yes | no]\n')
+        self.assertEqual([r['id'] for r in inbox.listing(p)['items']], ['tale-board'], 'waiting even with no line of its own')
+        inbox.answer(p, 'voice', '2', 'T')
+        inbox.answer(p, 'flat', 'yes', 'T')
+        self.assertEqual({k: v['choice'] for k, v in inbox.answers(p).items()}, {'voice': '2', 'flat': 'yes'})
+        v = inbox.videos(p)['tale-board']
+        self.assertEqual([x['id'] for x in script.load(p, v['versions'][-1])['lines']], ['1.a', '2.a'])
