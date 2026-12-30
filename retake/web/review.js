@@ -84,7 +84,7 @@
     browserId = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     try { localStorage.setItem('retake-browser', browserId); } catch {}
   }
-  let tool = 'pin', color = '#FF4D3A';
+  let tool = 'arrow', color = '#FF4D3A';
   let draft = { pin: null, shapes: [] }, live = null;
   let range = { a: null, b: null }, loopOn = false, selected = null;
   let cmp = { x: 0.5, solo: false };
@@ -627,6 +627,7 @@
     const big = live.type === 'pen' ? live.pts.length > 2 : Math.hypot(live.b[0] - live.a[0], live.b[1] - live.a[1]) > 0.015;
     const r4 = ([x, y]) => [+x.toFixed(4), +y.toFixed(4)];
     if (big) { if (live.pts) live.pts = live.pts.map(r4); else { live.a = r4(live.a); live.b = r4(live.b); } draft.shapes.push(live); }
+    else if (live.type === 'arrow') draft.pin = live.a;      // a tap with the arrow marks the point
     live = null; refreshDraft(); drawOv();
   }
   ov.addEventListener('pointerup', endShape); ov.addEventListener('pointercancel', endShape);
