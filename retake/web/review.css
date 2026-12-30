@@ -359,3 +359,4 @@ body.reviewing .heading { flex: 0 1 auto; }
 .side .note:not(.picked) .nbody { min-height: 34px; }
 .side .note { padding: 4px 8px; }
 @media (max-width: 900px) { body.reviewing .heading { flex: 1 1 0; } body.reviewing .top .spacer { display: none; } }
+.side .notes:empty { flex: 0 0 0 !important; }
