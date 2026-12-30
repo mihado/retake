@@ -395,7 +395,8 @@ class Handler(BaseHTTPRequestHandler):
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(m.group(2))))
             if not d:
                 return self.not_found()
-            return self.send_json({'script': d, 'verdicts': script.verdicts(p, m.group(1), d),
+            known = {inbox.vid_of(s) for s in inbox.files()} | {v['id'] for v in store.scan(p, with_probe=False)}
+            return self.send_json({'script': d, **script.neighbours(m.group(1), known), 'verdicts': script.verdicts(p, m.group(1), d),
                                    'wording': script.wording(p, m.group(1), d), 'voice': bool(voice.configured())})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
@@ -469,6 +470,11 @@ class Handler(BaseHTTPRequestHandler):
             if not x:
                 raise store.RetakeError('That line is no longer there. Reload the page.')
             which = data.get('which')
+            if which == 'new' and x.get('audio'):
+                f = script.recording(p, x['audio'])
+                if not f:
+                    return self.fail(f"The recording {x['audio']} isn't there.", 404)
+                return self.send_bytes(voice.played(f), 'audio/wav')
             text, exact = (' '.join(str(data.get('text') or '').split())[:600], False) if which == 'text' else script.spoken(x, which)
             if not text:
                 raise store.RetakeError('Nothing to say.')

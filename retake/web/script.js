@@ -4,10 +4,10 @@
   const $ = (id) => document.getElementById(id);
   const PT = (new URLSearchParams(location.search).get('lang') || navigator.language || 'en').toLowerCase().startsWith('pt');
   const W = PT ? {
-    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', hearOld: '▶ antiga', hearNew: '▶ nova', hearCut: '▶ ouvir', edit: 'editar', hear: 'ouvir', again: 'dizer de novo', prevTake: 'a anterior', yours: 'suas palavras', undo: 'desfazer', making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto e os botões continuam funcionando.', none: 'Aqui não há voz. O texto e os botões funcionam.', old: 'manter o antigo', back: 'trazer de volta', earlier: '‹ mudança', later: 'mudança ›', note: 'nota', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
+    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', hearOld: '▶ antiga', hearNew: '▶ nova', hearCut: '▶ ouvir', edit: 'editar', hear: 'ouvir', again: 'dizer de novo', prevTake: 'a anterior', yours: 'suas palavras', undo: 'desfazer', making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto e os botões continuam funcionando.', none: 'Aqui não há voz. O texto e os botões funcionam.', old: 'manter o antigo', back: 'trazer de volta', earlier: '‹ mudança', later: 'mudança ›', note: 'nota', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
     looked: (a, b) => `${a} de ${b} vistas`, rest: (n) => `O resto está bom (${n})`, prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', taken: 'Já em andamento', loading: 'Carregando…',
   } : {
-    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', hearOld: '▶ old', hearNew: '▶ new', hearCut: '▶ hear it', edit: 'edit', hear: 'hear it', again: 'say it again', prevTake: 'previous take', yours: 'your words', undo: 'undo', making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text and buttons still work.", none: 'No voice here. The text and buttons work.', old: 'keep the old', back: 'bring it back', earlier: '‹ change', later: 'change ›', note: 'note', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
+    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', prevPart: '‹ Previous part', nextPart: 'Next part ›', hearOld: '▶ old', hearNew: '▶ new', hearCut: '▶ hear it', edit: 'edit', hear: 'hear it', again: 'say it again', prevTake: 'previous take', yours: 'your words', undo: 'undo', making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text and buttons still work.", none: 'No voice here. The text and buttons work.', old: 'keep the old', back: 'bring it back', earlier: '‹ change', later: 'change ›', note: 'note', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
     looked: (a, b) => `${a} of ${b} looked at`, rest: (n) => `All the rest is good (${n})`, prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', taken: 'Taken, being worked on', loading: 'Loading…',
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -15,7 +15,7 @@
   const recorded = new Audio(), side = new Audio(), live = livePlayer();
   recorded.preload = 'auto';
   let audio = recorded;      // the recording, or the live reading that stands in for one
-  let own = {}, voice = false, unlocked = false, frame = 0;
+  let parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
   let host = null, id = null, vid = null, ver = 0, data = null, verdicts = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1;
   let clean = false;
   try { clean = localStorage.getItem('retake-clean') === '1'; } catch {}
@@ -57,7 +57,11 @@
       d.append(el('span', 'stag', W.cut), del);
     } else d.append(mineNow(x) ? el('p', 'words yours', mineNow(x)) : words(x));
     if (changed(x) && !clean) d.append(bar(x));
-    if (x.kind === 'say' || x.kind === 'cut') d.append(tools(x));
+    if (x.kind === 'say' || x.kind === 'cut') {
+      const t = tools(x), row = d.querySelector('.verdict');
+      if (row) row.prepend(...t.querySelectorAll('.hear'));
+      d.append(t);
+    }
     if (mineNow(x)) d.classList.add('edited');
     for (const n of notes.filter((n) => String(n.line_id) === String(x.id))) {
       const m = el('div', 'mine');
@@ -248,9 +252,9 @@
       load(lines) {
         p.pause(); i = 0; off = 0;
         segs = lines.filter((x) => x.kind !== 'cut').map((line, k, all) => {
-          const say = line.kind === 'say', next = all[k + 1];
+          const say = line.kind === 'say' || !!line.audio, next = all[k + 1];      // something to fetch and hear
           return { line, say, url: null, peaks: null, gap: !say ? 0 : next && next.scene !== line.scene ? 0.9 : 0.35,
-            dur: say ? Math.max(1, (line.text || '').length / 14) : line.kind === 'pause' ? +line.secs || 1.5 : 0.8 };
+            dur: say ? Math.max(1, (line.text || '').length / 14) : +line.secs || (line.kind === 'pause' ? 1.5 : 0.8) };
         });
         layout();
       },
@@ -265,11 +269,11 @@
   let pumping = null;
   function trouble(text) { $('sVoice').textContent = text; $('sVoice').hidden = !text; }
   async function pump() {
-    if (audio !== live || !voice || pumping === id) return;
+    if (audio !== live || pumping === id || !(voice || live.segs.some((s) => s.line.audio))) return;
     const key = (pumping = id);
     while (id === key) {
-      const say = live.segs.filter((s) => s.say), made = say.filter((s) => s.url).length;
-      const next = live.segs.slice(live.index).find((s) => s.say && !s.url) || say.find((s) => !s.url);
+      const say = live.segs.filter((s) => s.say && (voice || s.line.audio)), made = say.filter((s) => s.url).length;
+      const next = live.segs.slice(live.index).find((s) => say.includes(s) && !s.url) || say.find((s) => !s.url);
       $('sMade').textContent = next ? W.making(made, say.length) : '';
       if (!next) break;
       const x = next.line, asked = JSON.stringify(nowSaid(x));
@@ -308,6 +312,10 @@
       if (clean && x.kind === 'cut') return;
       const d = row(x, i); if (x.id === selected) d.classList.add('sel'); rows.push({ line: x, el: d }); list.append(d);
     });
+    for (const [box, way] of [[$('sPrevPart'), 'prev'], [$('sNextPart'), 'next']]) {
+      box.hidden = !parts[way]; box.textContent = way === 'prev' ? W.prevPart : W.nextPart;
+      box.onclick = () => { audio.pause(); side.pause(); location.hash = `#/${parts[way]}`; };
+    }
     $('sScroll').scrollTop = keep; current = -1; counts(); tick(); draw();
   }
 
@@ -425,10 +433,10 @@
       if (key === id) return;
       audio.pause(); side.pause(); live.clear(); audio = recorded; own = {}; voice = false; selected = null; trouble(''); $('sMade').textContent = '';
       id = key; vid = video.id; ver = version.v; data = null; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
-      $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sScroll').scrollTop = 0; modeShown();
+      $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; modeShown();
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
-      data = s.script; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      data = s.script; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
       const reading = !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
       if (reading) {
         audio = live; live.load(data.lines);

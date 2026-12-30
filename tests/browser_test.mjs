@@ -237,7 +237,20 @@ try {
   Object.assign(script[2], { text: 'Meet A-ya today.', say_as: 'Meet Ah-ya today.', parts: [['=', 'Meet'], ['-', 'Bo'], ['+', 'A-ya'], ['=', 'today.']] });
   script[3] = { id: 'r3', kind: 'cut', scene: 'a', text: 'This one was taken out.' };
   script[4] = { id: 'r4', kind: 'pause', scene: 'a', secs: 2, text: '' };
+  script.push({ id: 'ra', kind: 'sound', scene: 'a', text: 'A voice from outside.', audio: 'knock.wav' }, { id: 'rq', kind: 'sound', scene: 'a', text: 'Quiet.', secs: 3 });
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=500:d=2', path.join(films, 'knock.wav')]);
+  for (const n of ['t-1', 't-2']) {
+    fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, `${n}_v1.wav`));
+    fs.writeFileSync(path.join(films, `${n}_v1.script.json`), JSON.stringify({ lang: 'en', lines: [{ id: 'x', kind: 'say', text: `This is ${n}.` }] }));
+  }
   fs.writeFileSync(path.join(films, 'r_v1.script.json'), JSON.stringify({ title: 'Read', lang: 'en', scenes: [{ id: 'a', name: 'One' }], lines: script }));
+  const hearingLine = async (id) => {
+    const r = await page.evaluate(async (id) => {
+      const x = await fetch('api/voice/r', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 1, line: id, which: 'new' }) });
+      return [x.status, (await x.arrayBuffer()).byteLength];
+    }, id);
+    assert.ok(r[0] === 200 && r[1] > 80000, `the line's own recording is played (${r})`);
+  };
   const log = () => fs.readFileSync(asked, 'utf8').trim().split('\n').map(JSON.parse);
   const made = () => page.waitForFunction(() => !document.getElementById('sMade').textContent, null, { timeout: 60000 });
   await page.goto(url);
@@ -245,7 +258,8 @@ try {
   await page.goto(url + '#/r');
   await page.locator('.sl').first().waitFor();
   await made();
-  assert.equal(await page.locator('.sl').count(), 12);
+  assert.equal(await page.locator('.sl').count(), 14);
+  assert.equal(await page.locator('#sPrevPart:not([hidden]), #sNextPart:not([hidden])').count(), 0);
   assert.deepEqual(log().map((x) => x.text).slice(0, 3), [said(0), said(1), 'Meet Ah-ya today.'], 'in order, said the way the script says to');
   await page.locator('#sPlay').click();
   await page.waitForTimeout(700);
@@ -287,6 +301,19 @@ try {
   await page.locator('.sl[data-id=r6] .words.yours').waitFor();
   fs.rmSync(down);
   await page.locator('#sVoice').waitFor({ state: 'hidden', timeout: 30000 });
+  await page.locator('.sl[data-id=rq]').click();      // a quiet of its own length, after the recording's two seconds
+  const starts = () => page.evaluate(() => document.getElementById('sTime').textContent.split(' / '));
+  const secs = (s) => s.split(':').reduce((a, b) => a * 60 + +b, 0);
+  const [from, whole] = await starts();
+  assert.equal(secs(whole) - secs(from), 3, 'a sound line keeps its seconds of quiet');
+  await page.locator('#sPlay').click();
+  await hearingLine('ra');
+  await page.goto(url + '#/t-1');
+  await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
+  await page.locator('#sNextPart').click();
+  await page.locator('.sl', { hasText: 'This is t-2.' }).waitFor();
+  await page.locator('#sPrevPart').click();
+  await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();
   assert.deepEqual(errors, []);
   console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after, script');
 } finally {

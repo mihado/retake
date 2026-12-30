@@ -106,6 +106,12 @@ def wav(a: array.array) -> bytes:
     return b.getvalue()
 
 
+def played(f: str) -> bytes:
+    """A recording, at the loudness of everything else."""
+    with open(f, 'rb') as fh:
+        return wav(level(pcm(fh.read())))
+
+
 def cached(project: dict, text: str, lang: str, seed: int, exact: bool = False) -> bytes | None:
     try:
         with open(path(project, text, lang, seed, exact), 'rb') as fh:
