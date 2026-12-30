@@ -186,10 +186,22 @@ def main(argv=None):
     s.add_argument('status', choices=store.STATUSES)
     s = sub.add_parser('publish'); s.add_argument('file'); s.add_argument('--project', required=True)
     s.add_argument('--video'); s.add_argument('--move', action='store_true')
+    s.add_argument('--json', dest='film', help="the film's json: shots, lines, at"); s.add_argument('--json-en', dest='film_en')
+    s = sub.add_parser('fixed', help='mark a note fixed, say what changed and where to look')
+    s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int); s.add_argument('text')
+    s.add_argument('--at', help='where to look in the fixed version, e.g. 1:09.5'); s.add_argument('--version', type=int)
+    s.add_argument('--as', dest='author', default='Agent')
+    s = sub.add_parser('answers', help='the choices tapped on the page'); s.add_argument('project'); s.add_argument('--take', help='item id: acted on, it can no longer be changed')
+    s = sub.add_parser('take', help="say who is fixing a note ('' to clear)")
+    s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int); s.add_argument('who')
     s = sub.add_parser('service'); s.add_argument('action', choices=['install', 'uninstall', 'status'])
     a = ap.parse_args(argv)
 
     try:
+        if a.cmd in ('notes', 'videos', 'fixed', 'take', 'answers'):
+            from . import inbox
+            if inbox.source():      # first take in whatever has changed in the folder
+                inbox.listing(store.get_project(a.project))
         if a.cmd is None:
             ap.print_help()
         elif a.cmd == 'serve':
@@ -263,10 +275,30 @@ def main(argv=None):
             print(f'Note #{n["id"]}: {n["status"]}')
         elif a.cmd == 'publish':
             p = store.get_project(a.project)
-            r = store.publish(p, a.file, a.video, a.move)
+            r = store.publish(p, a.file, a.video, a.move, {'vi': a.film, 'en': a.film_en})
+            if not a.film:
+                print('Warning: no --json. Notes will be matched to this version by the second, not by the moment.')
             print(f'Published {r["file"]} as version {r["version"]} of "{r["video"]}". It is already in the client link.')
         elif a.cmd == 'service':
             service(a.action)
+        elif a.cmd == 'answers':
+            from . import inbox
+            p = store.get_project(a.project)
+            if a.take:
+                inbox.take(p, a.take)
+            for k, x in inbox.answers(p).items():
+                print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
+        elif a.cmd == 'take':
+            n = store.take_note(store.get_project(a.project), a.video, a.note, a.who)
+            print(f'Note #{n["id"]}: {n.get("taken_by") or "nobody"} is fixing it')
+        elif a.cmd == 'fixed':
+            at = None
+            if a.at:
+                m, _, s = a.at.rpartition(':')
+                at = int(m or 0) * 60 + float(s)
+            n = store.fixed_note(store.get_project(a.project), a.video, a.note, a.text, author=a.author,
+                                 version=a.version, at=at)
+            print(f'Note #{n["id"]}: fixed in v{n["fixed_in"]}' + (f', look at {a.at}' if a.at else ''))
     except store.RetakeError as e:
         print(f'retake: {e}', file=sys.stderr)
         return 1

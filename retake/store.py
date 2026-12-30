@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import fcntl
+import filecmp
 import hashlib
 import hmac
 import json
@@ -29,9 +30,19 @@ import threading
 import time
 import unicodedata
 
+from . import film
+
 HOME = os.path.expanduser(os.environ.get('RETAKE_HOME', '~/.retake'))
 REGISTRY = os.path.join(HOME, 'projects.json')
 VIDEO_EXT = ('.mp4', '.mov', '.m4v', '.webm')
+PICTURE_EXT = ('.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif')
+SOUND_EXT = ('.mp3', '.wav', '.m4a')
+MEDIA_EXT = VIDEO_EXT + PICTURE_EXT + SOUND_EXT
+
+
+def kind(name: str) -> str | None:
+    e = os.path.splitext(name)[1].lower()
+    return 'film' if e in VIDEO_EXT else 'picture' if e in PICTURE_EXT else 'sound' if e in SOUND_EXT else None
 SKIP_DIRS = {'review', 'node_modules', '__pycache__'}
 MAX_DEPTH = 3
 STATUSES = ('open', 'fixed', 'approved', 'still_there')
@@ -197,17 +208,17 @@ PROBE_FILE = os.path.join(HOME, 'cache', 'probe.json')
 
 def probe(path: str) -> dict:
     st = os.stat(path)
-    key = f'{path}|{st.st_size}|{int(st.st_mtime)}'
+    key = f'{path}|{st.st_size}|{int(st.st_mtime)}|langs'
     with _probe_lock:
         if not _probe_cache:
             _probe_cache.update(jload(PROBE_FILE, {}))
         if key in _probe_cache:
             return _probe_cache[key]
-    info = {'fps': 30.0, 'width': 0, 'height': 0, 'duration': 0.0, 'codec': '', 'audio': False}
+    info = {'fps': 30.0, 'width': 0, 'height': 0, 'duration': 0.0, 'codec': '', 'audio': False, 'langs': []}
     ffprobe = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
     try:
         out = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
-                              'stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate:format=duration',
+                              'stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate:stream_tags=language:format=duration',
                               '-of', 'json', path], capture_output=True, text=True, timeout=30)
         data = json.loads(out.stdout or '{}')
         for s in data.get('streams', []):
@@ -220,6 +231,7 @@ def probe(path: str) -> dict:
                         break
             elif s.get('codec_type') == 'audio':
                 info['audio'] = True
+                info['langs'].append((s.get('tags') or {}).get('language') or 'und')
         info['duration'] = round(float(data.get('format', {}).get('duration') or 0), 3)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
@@ -247,7 +259,7 @@ def scan(project: dict, with_probe: bool = True) -> list[dict]:
         depth = os.path.relpath(d, root).count(os.sep) + (0 if d == root else 1)
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith(('.', '_')) and depth < MAX_DEPTH)
         for fn in files:
-            if fn.startswith('.') or not fn.lower().endswith(VIDEO_EXT):
+            if fn.startswith('.') or not fn.lower().endswith(MEDIA_EXT):
                 continue
             path = os.path.join(d, fn)
             rel = os.path.relpath(path, root)
@@ -398,9 +410,78 @@ def _jpeg(image_data_url) -> bytes | None:
     return raw
 
 
+def frame_of(t: float, fps: float) -> int:
+    """The frame on the screen at t (round down; web/timing.js does the same)."""
+    return math.floor(t * fps + 0.001)
+
+
+def mine(note: dict, browser, name: str = '') -> bool:
+    """Did this visitor write the note? By the browser's id; a note brought over from another tool has none, so by name."""
+    if browser is OWNER:
+        return True
+    h = browser_hash(browser)
+    if h and note.get('browser') and hmac.compare_digest(note['browser'], h):
+        return True
+    return bool(note.get('imported') or note.get('lampo')) and bool(name) and name == note.get('author')
+
+
+def edit_note(project: dict, vid: str, nid: int, *, browser, name: str = '', text: str, drawing=None, pin=None,
+              image_data_url: str | None = None) -> dict:
+    """Change the words or the marks of your own note. What it said before stays in `history`."""
+    video = get_video(project, vid, with_probe=False)
+    text = str(text or '').strip()[:4000]
+    if not text:
+        raise RetakeError('The note is empty.')
+    raw = _jpeg(image_data_url)
+    with editing_notes(project, video['id'], video) as data:
+        n = _find(data, nid)
+        if not mine(n, browser, name):
+            raise RetakeError('You can only change notes you wrote.')
+        if n['status'] not in ('open', 'still_there'):
+            raise RetakeError('This note is already fixed. Say what is wrong with "Still there".')
+        old = {'text': n['text'], 'drawing': n.get('drawing'), 'at': now_iso()}
+        if raw:
+            rel = image_rel(video['id'], nid)
+            img = os.path.join(project['folder'], rel)
+            os.makedirs(os.path.dirname(img), exist_ok=True)
+            if os.path.isfile(img):
+                old['image'] = f'{rel[:-4]}_before{len(n.get("history") or []) + 1}.jpg'
+                os.replace(img, os.path.join(project['folder'], old['image']))
+            with open(img, 'wb') as fh:
+                fh.write(raw)
+            n['image'] = rel
+        n.setdefault('history', []).append(old)
+        n['text'] = text
+        n['drawing'] = _clean_shapes(drawing)
+        n['pin'] = None
+        if isinstance(pin, (list, tuple)) and len(pin) == 2:
+            n['pin'] = [_unit(pin[0]), _unit(pin[1])]
+    return n
+
+
+def take_note(project: dict, vid: str, nid: int, who: str) -> dict:
+    video = get_video(project, vid, with_probe=False)
+    with editing_notes(project, video['id'], video) as data:
+        n = _find(data, nid)
+        n['taken_by'] = who.strip()[:40] or None
+    return n
+
+
+def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'Agent', version: int | None = None,
+               at: float | None = None) -> dict:
+    """Mark fixed, say what changed, and optionally where to look in the fixed version."""
+    n = reply_note(project, vid, nid, text=text, author=author, fixed=True, fixed_in=version)
+    video = get_video(project, vid, with_probe=False)
+    with editing_notes(project, video['id'], video) as data:
+        m = _find(data, nid)
+        m['taken_by'] = (author or 'Agent')[:40]
+        m['look'] = {'v': n['fixed_in'], 't': round(at, 3)} if at is not None else None
+    return m
+
+
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None) -> dict:
+             browser: str | None = None, lang=None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -410,8 +491,8 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
     if not author:
         raise RetakeError('Missing author name.')
     fps = ver.get('fps') or 30
-    t = round(max(0.0, _num(t or 0)), 3)
-    t2 = round(_num(t2), 3) if t2 is not None and _num(t2) > t else None
+    t = round(max(0.0, _num(t or 0)), 6)      # not 3: rounding up can cross into the next frame
+    t2 = round(_num(t2), 6) if t2 is not None and _num(t2) > t else None
     raw = _jpeg(image_data_url)
     if raw and _images_bytes(project) + len(raw) > MAX_IMAGES_MB_PER_PROJECT * 1_000_000:
         raw = None
@@ -421,13 +502,16 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
         # ids are never reused, even after a delete, so a note number always means the same note
         nid = max([n.get('id', 0) for n in data['notes']] + [int(data.get('last_id') or 0)]) + 1
         data['last_id'] = nid
-        note = {'id': nid, 'version': ver['v'], 't': t, 't2': t2, 'frame': round(t * fps),
-                'frame2': round(t2 * fps) if t2 is not None else None, 'text': text, 'author': author,
+        note = {'id': nid, 'version': ver['v'], 't': t, 't2': t2, 'frame': frame_of(t, fps),
+                'frame2': frame_of(t2, fps) if t2 is not None else None, 'text': text, 'author': author,
                 'created': now_iso(), 'pin': None, 'drawing': _clean_shapes(drawing), 'status': 'open',
                 'fixed_in': None, 'replies': [], 'image': None}
         if isinstance(pin, (list, tuple)) and len(pin) == 2:
             with contextlib.suppress(RetakeError):
                 note['pin'] = [_unit(pin[0]), _unit(pin[1])]
+        note.update(film.moment(project, ver, t, lang))     # her line and the shot's name
+        if lang in (ver.get('langs') or []):
+            note['lang'] = lang      # which sound the person was hearing
         if browser_hash(browser):
             note['browser'] = browser_hash(browser)
         if raw:
@@ -486,16 +570,14 @@ def set_status(project: dict, vid: str, nid: int, status: str, *, author: str = 
 OWNER = object()
 
 
-def delete_note(project: dict, vid: str, nid: int, *, browser=OWNER) -> None:
+def delete_note(project: dict, vid: str, nid: int, *, browser=OWNER, name: str = '') -> None:
     """browser=OWNER: the owner, deletes anything. Otherwise the guest's browser id: only notes that browser wrote.
     Nothing is lost for good: the note goes to review/_deleted/<video>.jsonl and its picture next to it."""
     video = get_video(project, vid, with_probe=False)
     with editing_notes(project, video['id'], video) as data:
         n = _find(data, nid)
-        if browser is not OWNER:
-            h = browser_hash(browser)
-            if not h or not n.get('browser') or not hmac.compare_digest(n['browser'], h):
-                raise RetakeError('You can only delete notes you wrote in this browser.')
+        if not mine(n, browser, name):
+            raise RetakeError('You can only delete notes you wrote in this browser.')
         data['notes'] = [x for x in data['notes'] if x is not n]
         trash = os.path.join(project['folder'], 'review', '_deleted')
         os.makedirs(trash, exist_ok=True)
@@ -517,11 +599,11 @@ def summary(project: dict, vid: str) -> dict:
 
 
 # ---------------------------------------------------------------- publishing a new version
-def publish(project: dict, src: str, vid: str | None = None, move: bool = False) -> dict:
+def publish(project: dict, src: str, vid: str | None = None, move: bool = False, sidecars: dict | None = None) -> dict:
     """Put a file into the project as the next version of `vid` (or as a new video)."""
     src = os.path.realpath(os.path.expanduser(src))
-    if not os.path.isfile(src) or not src.lower().endswith(VIDEO_EXT):
-        raise RetakeError(f'Not a video file: {src}')
+    if not os.path.isfile(src) or not src.lower().endswith(MEDIA_EXT):
+        raise RetakeError(f'Not a film, picture or sound: {src}')
     ext = os.path.splitext(src)[1].lower()
     videos = scan(project, with_probe=False)
     target = None
@@ -529,6 +611,13 @@ def publish(project: dict, src: str, vid: str | None = None, move: bool = False)
         target = next((v for v in videos if v['id'] == vid or v['id'] == slugify(vid) or v['title'].lower() == vid.lower()), None)
     if target:
         latest = target['versions'][-1]
+        have = os.path.join(project['folder'], latest['file'])
+        if os.environ.get('RETAKE_INBOX') and os.path.getsize(have) == os.path.getsize(src) and filecmp.cmp(have, src, shallow=False):
+            # already the newest version (the page took it from the folder by itself): only its json may be new
+            for lang, j in (sidecars or {}).items():
+                if j:
+                    shutil.copy2(os.path.expanduser(j), os.path.splitext(have)[0] + film.LANGS[lang])
+            return {'video': target['id'], 'version': latest['v'], 'file': latest['file']}
         folder = os.path.join(project['folder'], os.path.dirname(latest['file']))
         base, _ = split_version(os.path.splitext(os.path.basename(latest['file']))[0])
         n = latest['v'] + 1
@@ -543,10 +632,15 @@ def publish(project: dict, src: str, vid: str | None = None, move: bool = False)
     dest = os.path.join(folder, name)
     if os.path.exists(dest):
         raise RetakeError(f'Already exists: {dest}')
+    for lang, j in (sidecars or {}).items():
+        if j:
+            shutil.copy2(os.path.expanduser(j), os.path.splitext(dest)[0] + film.LANGS[lang])
+    tmp = os.path.join(folder, '.' + name)          # hidden files aren't scanned: never half a film on the page
     if move:
-        shutil.move(src, dest)
+        shutil.move(src, tmp)
     else:
-        shutil.copy2(src, dest)
+        shutil.copy2(src, tmp)
+    os.replace(tmp, dest)
     os.utime(dest, None)   # newest file = shown first
     return {'video': slugify(os.path.relpath(os.path.join(folder, base), project['folder'])),
             'version': n, 'file': os.path.relpath(dest, project['folder'])}

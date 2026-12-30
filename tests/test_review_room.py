@@ -1,0 +1,184 @@
+"""Ours: the frame number, the same moment in another version, your own note over plain HTTP, the CLI."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from retake import cli, film, inbox, media, store
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OLD = {'shots': [[0, 'Door'], [10, 'Pipe'], [20, 'Ducks']], 'lines': [[1, 3], [12, 14], [17, 19]],
+       'texts': ['one', 'two', 'three'], 'at': {'turn': 4.0, 'drop': 13.0}}
+# the door shot is 4 s shorter; the pipe shot lost 2 s before her line
+NEW = {'shots': [[0, 'Door'], [6, 'Pipe'], [14, 'Ducks']], 'lines': [[1, 3], [7, 9], [11, 13]],
+       'texts': ['one', 'two', 'three'], 'at': {'turn': 4.0, 'drop': 8.0}}
+
+
+class Moments(unittest.TestCase):
+    def test_same_shot_and_moment_not_same_second(self):
+        segs = film.segments(OLD, NEW)
+        self.assertEqual(film.map_time(segs, 0.5), 0.5)
+        self.assertEqual(film.map_time(segs, 10.0), 6.0)          # the shot's start
+        self.assertEqual(film.map_time(segs, 13.0), 8.0)          # a named moment in it
+        self.assertEqual(film.map_time(segs, 13.5), 8.5)          # and the time after it
+        self.assertEqual(film.map_time(segs, 18.0), 12.0)
+        self.assertLess(film.map_time(segs, 9.9), 6.0)            # cut off the end: stays in its own shot
+        self.assertIsNone(film.map_time(film.segments(OLD, {**NEW, 'shots': [[0, 'Door']]}), 12.0))
+
+
+@unittest.skipUnless(shutil.which('node'), 'needs node')
+class Page(unittest.TestCase):
+    def js(self, expr):
+        code = f'const T=require({json.dumps(os.path.join(HERE, "..", "retake", "web", "timing.js"))});process.stdout.write(JSON.stringify({expr}))'
+        return json.loads(subprocess.run(['node', '-e', code], capture_output=True, text=True, check=True).stdout)
+
+    def test_frame_number_rounds_down(self):
+        self.assertEqual(self.js('[0.2,0.8].map(k=>T.frameOf((1994+k)/30,30))'), [1994, 1994])   # was 1995 late in a frame
+        self.assertEqual(self.js('[T.frameOf(2111/30,30), T.frameOf(70.366666,30), T.frameOf(T.mid(69.19,30),30)]'), [2111, 2111, 2075])
+
+    def test_no_picture_while_loading_or_seeking(self):
+        self.assertEqual(self.js('[[0,false],[1,false],[4,true],[2,false]].map(([r,s])=>T.ready({readyState:r,seeking:s}))'),
+                         [False, False, False, True])
+
+    def test_page_maps_like_the_server(self):
+        segs = film.segments(OLD, NEW)
+        for t in (0.5, 10.0, 13.5, 18.0):
+            self.assertAlmostEqual(self.js(f'T.mapT({json.dumps(segs)},{t},30)'), film.map_time(segs, t), places=3)
+
+
+@unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
+class Notes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.old = store.HOME, store.REGISTRY, store.PROBE_FILE
+        store.HOME = self.tmp
+        store.REGISTRY, store.PROBE_FILE = os.path.join(self.tmp, 'p.json'), os.path.join(self.tmp, 'probe.json')
+        folder = os.path.join(self.tmp, 'films')
+        os.makedirs(folder)
+        self.mp4 = os.path.join(self.tmp, 'a.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=160x90:r=30:d=1', '-f', 'lavfi', '-i',
+                        'color=gray:s=160x90:r=30:d=2', '-filter_complex', '[0][1]concat', self.mp4], check=True)
+        shutil.copy(self.mp4, os.path.join(folder, 'f_v1.mp4'))
+        self.p = store.create_project('P', folder)
+        self.json = os.path.join(self.tmp, 'f.json')
+        with open(self.json, 'w') as fh:
+            json.dump({'shots': [[0, '1 Door'], [2, 'Pipe']], 'lines': [[0.5, 1.5]], 'texts': ['her line'], 'at': {}}, fh)
+        shutil.copy(self.json, os.path.join(folder, 'f_v1.film.json'))
+
+    def tearDown(self):
+        store.HOME, store.REGISTRY, store.PROBE_FILE = self.old
+        shutil.rmtree(self.tmp)
+
+    def add(self, **kw):
+        return store.add_note(self.p, 'f', **{'text': 'x', 'author': 'Ana', 't': (30 + 0.8) / 30, 'browser': 'b' * 22, **kw})
+
+    def test_frame_line_and_shot_are_saved(self):
+        n = self.add()
+        self.assertEqual((n['frame'], n['shot'], n['line']), (30, 'Door', 'her line'))
+
+    def test_only_your_own_can_be_changed_or_taken_back(self):
+        n = self.add()
+        with self.assertRaises(store.RetakeError):
+            store.edit_note(self.p, 'f', n['id'], browser='c' * 22, name='Ana', text='hacked')   # a name isn't enough
+        self.assertEqual(store.edit_note(self.p, 'f', n['id'], browser='b' * 22, text='better')['history'][0]['text'], 'x')
+        with self.assertRaises(store.RetakeError):
+            store.delete_note(self.p, 'f', n['id'], browser='c' * 22)
+        store.delete_note(self.p, 'f', n['id'], browser='b' * 22)
+
+    def test_brought_notes_belong_to_their_author(self):
+        note = {'imported': 'c_1', 'author': 'Ana'}
+        self.assertTrue(store.mine(note, 'b' * 22, 'Ana'))
+        self.assertFalse(store.mine(note, 'b' * 22, 'Bea'))
+
+    def test_publish_with_json_then_fixed_with_a_place_to_look(self):
+        n = self.add()
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(['publish', self.mp4, '--project', 'p', '--video', 'f', '--json', self.json])
+            cli.main(['take', 'p', 'f', str(n['id']), 'Agent'])
+            cli.main(['fixed', 'p', 'f', str(n['id']), 'moved the lamp', '--at', '0:01.5'])
+        got = store.read_notes(self.p, 'f')['notes'][0]
+        self.assertEqual((got['status'], got['fixed_in'], got['taken_by'], got['look']), ('fixed', 2, 'Agent', {'v': 2, 't': 1.5}))
+        self.assertTrue(os.path.isfile(os.path.join(self.p['folder'], 'f_v2.film.json')))
+        self.assertEqual([x for x in os.listdir(self.p['folder']) if x.startswith('.')], [])
+
+    def test_poster_is_not_black(self):
+        video = store.get_video(self.p, 'f')
+        media.make(self.p, 'f', video['versions'][0])
+        self.assertGreater(media.poster_time(self.p, 'f', video['versions'][0]), 0.9)
+        self.assertEqual(media.first_bright([16, 16, 30, 40, 50, 50, 90]), 4)
+
+
+class Waiting(unittest.TestCase):
+    LOG = "# x\n\n## Waiting for review\n\n1. **The logo** (`logo`): which one? [B3 | B4]\n1. ~~**Old** (`old`): done.~~\n2. **The music:** write it?\n\n## Log\n1. **No** (`logo`): not this.\n"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.env = dict(os.environ)
+        self.old = store.HOME, store.REGISTRY, store.PROBE_FILE, inbox.SETTLE
+        inbox.SETTLE = 0
+        store.HOME, store.REGISTRY, store.PROBE_FILE = self.tmp, os.path.join(self.tmp, 'p.json'), os.path.join(self.tmp, 'probe.json')
+        self.src, folder = os.path.join(self.tmp, 'in'), os.path.join(self.tmp, 'films')
+        os.makedirs(self.src)
+        os.makedirs(folder)
+        log = os.path.join(self.tmp, 'log.md')
+        with open(log, 'w') as fh:
+            fh.write(self.LOG)
+        os.environ.update(RETAKE_INBOX=self.src, RETAKE_LOG=log, RETAKE_ALIAS='render=trailer')
+        self.write('logo.png', b'one')
+        self.p = store.create_project('P', folder)
+
+    def tearDown(self):
+        store.HOME, store.REGISTRY, store.PROBE_FILE, inbox.SETTLE = self.old
+        os.environ.clear()
+        os.environ.update(self.env)
+        shutil.rmtree(self.tmp)
+
+    def write(self, name, data):
+        with open(os.path.join(self.src, name), 'wb') as fh:
+            fh.write(data)
+
+    def test_the_list(self):
+        got = inbox.parse(self.LOG, {'logo', 'old'})
+        self.assertEqual([(x['title'], x['stem'], x['done']) for x in got],
+                         [('The logo', 'logo', False), ('Old', 'old', True), ('The music', None, False)])
+        self.assertEqual((got[0]['choices'], got[0]['text']), (['B3', 'B4'], 'Which one?'))
+
+    def test_a_replaced_picture_is_a_new_version_and_the_old_stays(self):
+        inbox.listing(self.p)
+        inbox.listing(self.p)
+        self.write('logo.png', b'two!')
+        inbox.listing(self.p)
+        v = store.scan(self.p, with_probe=False)[0]
+        self.assertEqual([x['file'] for x in v['versions']], ['logo_v1.png', 'logo_v2.png'])
+
+    def test_a_sound_is_never_the_films_next_version(self):
+        self.assertEqual((inbox.vid_of('render'), inbox.vid_of('trailer')), ('trailer', 'trailer-other'))
+
+    def test_the_main_item_is_pinned_and_marked_in_the_list(self):
+        self.assertEqual(inbox.parse('## Waiting for review\n\n1. **Film** (`logo`) (main): look.\n', {'logo'})[0]['main'], True)
+        os.environ['RETAKE_MAIN'] = 'logo'
+        got = inbox.listing(self.p)
+        self.assertEqual((got['main']['id'], [r['id'] for r in got['items'] if r['id'] == 'logo']), ('logo', []))
+
+    def test_main_names_the_video_an_alias_feeds_not_a_file_of_the_same_name(self):
+        self.write('trailer.mp3', b'x')
+        self.write('render.png', b'y')
+        os.environ['RETAKE_MAIN'] = 'trailer'
+        self.assertEqual(inbox.listing(self.p)['main']['id'], 'trailer')
+
+    def test_answer_changes_until_taken(self):
+        with self.assertRaises(store.RetakeError):
+            inbox.answer(self.p, 'logo', 'B9', 'Ana')
+        inbox.answer(self.p, 'logo', 'B3', 'Ana')
+        self.assertEqual(inbox.answer(self.p, 'logo', 'B4', 'Ana')['history'][0]['choice'], 'B3')
+        inbox.take(self.p, 'logo')
+        with self.assertRaises(store.RetakeError):
+            inbox.answer(self.p, 'logo', 'B3', 'Ana')
+
+
+if __name__ == '__main__':
+    unittest.main()
