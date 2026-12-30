@@ -197,17 +197,17 @@ PROBE_FILE = os.path.join(HOME, 'cache', 'probe.json')
 
 def probe(path: str) -> dict:
     st = os.stat(path)
-    key = f'{path}|{st.st_size}|{int(st.st_mtime)}'
+    key = f'{path}|{st.st_size}|{int(st.st_mtime)}|langs'
     with _probe_lock:
         if not _probe_cache:
             _probe_cache.update(jload(PROBE_FILE, {}))
         if key in _probe_cache:
             return _probe_cache[key]
-    info = {'fps': 30.0, 'width': 0, 'height': 0, 'duration': 0.0, 'codec': '', 'audio': False}
+    info = {'fps': 30.0, 'width': 0, 'height': 0, 'duration': 0.0, 'codec': '', 'audio': False, 'langs': []}
     ffprobe = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
     try:
         out = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
-                              'stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate:format=duration',
+                              'stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate:stream_tags=language:format=duration',
                               '-of', 'json', path], capture_output=True, text=True, timeout=30)
         data = json.loads(out.stdout or '{}')
         for s in data.get('streams', []):
@@ -220,6 +220,7 @@ def probe(path: str) -> dict:
                         break
             elif s.get('codec_type') == 'audio':
                 info['audio'] = True
+                info['langs'].append((s.get('tags') or {}).get('language') or 'und')
         info['duration'] = round(float(data.get('format', {}).get('duration') or 0), 3)
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
@@ -400,7 +401,7 @@ def _jpeg(image_data_url) -> bytes | None:
 
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None) -> dict:
+             browser: str | None = None, lang=None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -428,6 +429,8 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
         if isinstance(pin, (list, tuple)) and len(pin) == 2:
             with contextlib.suppress(RetakeError):
                 note['pin'] = [_unit(pin[0]), _unit(pin[1])]
+        if lang in (ver.get('langs') or []):
+            note['lang'] = lang      # which sound the person was hearing
         if browser_hash(browser):
             note['browser'] = browser_hash(browser)
         if raw:

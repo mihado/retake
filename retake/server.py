@@ -362,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
             vids = store.scan(p)
             out = []
             for v in vids:
-                vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio')} |
+                vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
                         {'ready': media.playable(p, v['id'], x) is not None} for x in v['versions']]
                 for x in v['versions']:
                     media.thumb(p, v['id'], x)
@@ -374,6 +374,9 @@ class Handler(BaseHTTPRequestHandler):
             video = store.get_video(p, m.group(2))
             ver = store.version_of(video, int(m.group(3)))
             f = media.playable(p, video['id'], ver) if m.group(1) == 'media' else media.thumb(p, video['id'], ver)
+            a = (parse_qs(urlparse(self.path).query).get('a') or [''])[0]
+            if f and m.group(1) == 'media' and re.fullmatch(r'\d', a):
+                f = media.with_sound(p, video['id'], ver, f, int(a))
             return self.serve_file(f, p['folder'], cache='no-cache' if m.group(1) == 'media' else 'max-age=60')
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})', rest)
         if m:
@@ -400,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
-                               browser=data.get('browser'))
+                               browser=data.get('browser'), lang=data.get('lang'))
             return self.send_json({'note': n, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:

@@ -56,6 +56,31 @@ def playable(project: dict, vid: str, version: dict) -> str | None:
     return src
 
 
+_one = threading.Lock()
+
+
+def with_sound(project: dict, vid: str, version: dict, src: str, i: int) -> str | None:
+    """A copy of `src` with only audio track i (streams copied, so the picture is bit for bit the same).
+    Chrome cannot switch the audio tracks of one file, so each language gets its own file."""
+    if not 0 < i < len(version.get('langs') or []):
+        return src          # track 0 is what the browser plays anyway
+    out = os.path.join(media_dir(project), f'{vid}_v{version["v"]}_a{i}.mp4')
+    with _one:
+        if fresh(out, src):
+            return out
+        ff = ffmpeg()
+        if not ff:
+            return None
+        os.makedirs(media_dir(project), exist_ok=True)
+        tmp = out + '.tmp.mp4'
+        r = subprocess.run([ff, '-nostdin', '-v', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', f'0:a:{i}',
+                            '-c', 'copy', '-movflags', '+faststart', tmp], check=False, timeout=600)
+        if r.returncode:
+            return None
+        os.replace(tmp, out)
+    return out
+
+
 def thumb(project: dict, vid: str, version: dict) -> str | None:
     src = os.path.join(project['folder'], version['file'])
     out = thumb_path(project, vid, version['v'])
@@ -116,6 +141,7 @@ def make(project: dict, vid: str, version: dict):
         if not fresh(out, src):
             tmp = out + '.tmp.mp4'
             r = subprocess.run([ff, '-nostdin', '-v', 'error', '-y', '-i', src,
+                                '-map', '0:v:0', '-map', '0:a?',      # keep every language
                                 '-vf', "scale='if(gt(iw,ih),1280,-2)':'if(gt(iw,ih),-2,1280)':flags=lanczos",
                                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '3500k',
                                 '-bufsize', '7000k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k',

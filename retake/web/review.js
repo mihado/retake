@@ -118,7 +118,27 @@
     if (!r.ok) throw new Error(j.error || r.status);
     return j;
   }
-  const mediaUrl = (vid, n) => `${CFG.base}/media/${vid}/${n}`;
+  // which sound: the language code is remembered, the track number is looked up in each version
+  let lang = '';
+  try { lang = localStorage.getItem('retake-lang') || ''; } catch {}
+  const LANGS = { vie: 'Tiếng Việt', eng: 'English' };
+  const track = (vid, n) => Math.max(0, (project?.videos.find((x) => x.id === vid)?.versions.find((y) => y.v === n)?.langs || []).indexOf(lang));
+  const curLang = () => (ver.langs || [])[track(video.id, ver.v)];
+  const mediaUrl = (vid, n) => `${CFG.base}/media/${vid}/${n}` + (track(vid, n) ? `?a=${track(vid, n)}` : '');
+  let switching = false;
+  // the new file shows black until it has sought: hold the old picture, and take no drawing or note meanwhile
+  function setLang(l) {
+    if (switching || l === curLang()) return;
+    lang = l; try { localStorage.setItem('retake-lang', l); } catch {}
+    const t = v.currentTime, playing = !v.paused, rate = v.playbackRate, hold = document.createElement('canvas');
+    v.pause(); switching = true; $('add').disabled = true;
+    hold.width = v.videoWidth; hold.height = v.videoHeight; hold.getContext('2d').drawImage(v, 0, 0);
+    hold.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain';
+    stage.insertBefore(hold, ov); ov.style.pointerEvents = 'none';
+    const done = () => { switching = false; $('add').disabled = false; hold.remove(); ov.style.pointerEvents = ''; if (playing) v.play().catch(() => {}); };
+    v.addEventListener('loadedmetadata', () => { v.playbackRate = rate; v.addEventListener('seeked', () => requestAnimationFrame(done), { once: true }); v.currentTime = t; }, { once: true });
+    v.src = mediaUrl(video.id, ver.v); renderVers();
+  }
   const thumbUrl = (vid, n) => `${CFG.base}/thumb/${vid}/${n}`;
 
   async function loadProject() {
@@ -198,6 +218,15 @@
   }
   function renderVers() {
     const el = $('vers'); el.innerHTML = '';
+    if ((ver.langs || []).length > 1) {
+      const tabs = document.createElement('div'); tabs.className = 'tabs'; tabs.setAttribute('role', 'group');
+      for (const l of ver.langs) {
+        const b = document.createElement('button'), on = l === curLang(); b.textContent = LANGS[l] || l; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
+        b.onclick = () => setLang(l);
+        tabs.append(b);
+      }
+      el.append(tabs);
+    }
     if (video.versions.length > 1) {
       const tabs = document.createElement('div'); tabs.className = 'tabs'; tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', W.version);
       for (const y of video.versions) {
@@ -321,7 +350,7 @@
     if (v.videoWidth) setAspect(v.videoWidth, v.videoHeight);
     $('dur').textContent = `${fmt(v.duration)} · ${fps()} fps`; render();
   });
-  const toggle = () => { if (!v.src) return; v.paused ? v.play() : v.pause(); };
+  const toggle = () => { if (!v.src || switching) return; v.paused ? v.play() : v.pause(); };
   const seekTo = (t) => { v.pause(); v.currentTime = Math.max(0, Math.min(v.duration || 0, t)); };
   // step exactly one frame: land in the middle of the frame so browsers show the right one
   const stepFrames = (k) => { const f = Math.max(0, frameOf(v.currentTime) + k); seekTo((f + 0.5) / fps()); };
@@ -456,10 +485,10 @@
   // ---------------------------------------------------------------- add a note
   $('add').onclick = async () => {
     const s = txt.value.trim(); if (!s) { txt.focus(); toast(W.writeFirst); return; }
-    if (!video) return;
+    if (!video || switching) return;
     if (!author) { askName(() => $('add').click()); return; }
     if (range.a != null && Math.abs(v.currentTime - range.a) > 0.02) { v.currentTime = range.a; await new Promise((r) => v.addEventListener('seeked', r, { once: true })); }
-    const n = { version: ver.v, t: +(range.a ?? v.currentTime).toFixed(3), t2: range.b != null ? +range.b.toFixed(3) : null, text: s, author, browser: browserId,
+    const n = { version: ver.v, t: +(range.a ?? v.currentTime).toFixed(3), t2: range.b != null ? +range.b.toFixed(3) : null, text: s, author, browser: browserId, lang: curLang(),
       pin: draft.pin ? draft.pin.map((x) => +x.toFixed(4)) : null, drawing: draft.shapes };
     n.id = notes.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;   // best guess for the label on the picture
     n.image = snapshot(n);
