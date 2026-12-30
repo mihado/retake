@@ -314,6 +314,25 @@ try {
   assert.equal(wording().r13.own, 'Typed while the voice is away.');
   fs.rmSync(down);
   await page.locator('#sVoice').waitFor({ state: 'hidden', timeout: 30000 });
+  // a proposal put on a line nobody talked about: a dot, it is now to decide, change › stops there, nothing is chosen
+  run('propose', 'T', 'r', 'r15', '--wording', 'A better line fifteen.', '--why', 'It is shorter.', '--as', 'Writer');
+  run('propose', 'T', 'r', 'r17', '--pause-before', '1.5', '--why', 'Let it land.', '--as', 'Writer');
+  await page.reload();
+  await page.locator('.sl').first().waitFor();
+  await made();
+  assert.equal(await page.locator('.sl[data-id=r15] .sign.answered').count(), 1);
+  assert.equal(await count(), '3 of 5');
+  await line(13).click();
+  await page.locator('body').press('n');
+  assert.equal(await opened(), 'r15');
+  assert.equal(await page.locator('.ver.on').count(), 0, 'nothing is chosen for the reviewer');
+  assert.match(await page.locator('.vcard .why').first().innerText(), /It is shorter/);
+  await ver('Writer').locator('.isnt').click();
+  await page.waitForFunction(() => document.querySelector('.sl.opened')?.dataset.id === 'r17');
+  assert.equal(wording().r15.own, 'A better line fifteen.');
+  await page.locator('.ver', { hasText: 'pause 1.5 s' }).locator('.isnt').click();
+  await page.waitForFunction(() => document.getElementById('sCount').textContent === '5 of 5');
+  assert.equal(wording().r17.pause_before, 1.5);
   // parts lead to each other
   await page.goto(url + '#/t-1');
   await page.locator('.sl', { hasText: 'This is t-1.' }).waitFor();

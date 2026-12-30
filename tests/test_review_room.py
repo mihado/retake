@@ -281,3 +281,19 @@ class Pauses(unittest.TestCase):
         self.assertEqual(script.wording(p, 'i', d)['a']['pause_before'], 1.5)
         script.word(p, 'i', d, 'a', pause='')
         self.assertNotIn('pause_before', script.wording(p, 'i', d)['a'])
+
+    def test_a_proposal_replaces_the_earlier_one_and_touches_nothing_saved(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        d = {'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}
+        Path(tmp, 's_v1.wav').write_bytes(script.silence())
+        Path(tmp, 's_v1.script.json').write_text(json.dumps(d))
+        p = {'folder': tmp, 'id': 'p', 'title': 'P'}
+        script.word(p, 's', d, 'a', own='Mine.')
+        before = Path(script.wording_file(p)).read_text()
+        script.propose(p, 's', 'a', why='Because.', wording_='Twice.', author='W')
+        script.propose(p, 's', 'a', why='Better.', pause_before=1.5, author='W')
+        notes = store.read_notes(p, 's')['notes']
+        self.assertEqual([(n['text'], n.get('wording'), n.get('pause_before')) for n in notes], [('Better.', None, 1.5)])
+        self.assertEqual(Path(script.wording_file(p)).read_text(), before)
