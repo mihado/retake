@@ -4,10 +4,10 @@
   const $ = (id) => document.getElementById(id);
   const PT = (new URLSearchParams(location.search).get('lang') || navigator.language || 'en').toLowerCase().startsWith('pt');
   const W = PT ? {
-    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', old: 'manter o antigo', note: 'nota', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
+    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', old: 'manter o antigo', back: 'trazer de volta', earlier: '‹ mudança', later: 'mudança ›', note: 'nota', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
     looked: (a, b) => `${a} de ${b} vistas`, rest: (n) => `O resto está bom (${n})`, prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', taken: 'Já em andamento', loading: 'Carregando…',
   } : {
-    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', old: 'keep the old', note: 'note', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
+    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', old: 'keep the old', back: 'bring it back', earlier: '‹ change', later: 'change ›', note: 'note', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
     looked: (a, b) => `${a} of ${b} looked at`, rest: (n) => `All the rest is good (${n})`, prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', taken: 'Taken, being worked on', loading: 'Loading…',
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -37,10 +37,18 @@
     return p;
   }
 
+  // a name only where the voice changes, and never the narrator's (whoever speaks first)
+  function newSpeaker(x, i) {
+    if (x.kind !== 'say' || !x.speaker || x.speaker === data.lines.find((y) => y.speaker)?.speaker) return '';
+    const before = data.lines.slice(0, i).reverse().find((y) => y.kind === 'say');
+    return before?.speaker === x.speaker ? '' : x.speaker;
+  }
+
   function row(x, i) {
     const d = el('div', `sl ${x.kind}${changed(x) ? ' changed' : ''}`);
     d.dataset.i = i; d.dataset.id = x.id;
-    if (x.speaker) d.append(el('span', 'swho', x.speaker));
+    const who = newSpeaker(x, i);
+    if (who) d.append(el('span', 'swho', who));
     if (x.kind === 'cut') {
       const del = el('del', 'gone', x.text || (x.parts || []).filter(([k]) => k === '-').map(([, t]) => t).join(' '));
       d.append(el('span', 'stag', W.cut), del);
@@ -64,7 +72,7 @@
 
   function bar(x) {
     const b = el('div', 'verdict'), v = verdicts[x.id];
-    for (const [key, label] of [['good', W.good], ['old', W.old]]) {
+    for (const [key, label] of [['good', W.good], ['old', x.kind === 'cut' ? W.back : W.old]]) {
       const on = v?.verdict === key, k = el('button', on ? 'on' : '', label);
       k.dataset.v = key; k.setAttribute('aria-pressed', on); k.disabled = !!v?.taken; if (v?.taken) k.title = W.taken;
       k.onclick = (e) => { e.stopPropagation(); tap(x, on ? null : key); };
@@ -153,7 +161,7 @@
   function tick() {
     if (!data) return;
     const t = audio.currentTime, at = lineNow(t);
-    $('sTime').textContent = `${clock(t)} / ${clock(dur() || 0)}`;
+    $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur() || 0)}`));
     $('sPlay').classList.toggle('playing', !audio.paused); $('sPlay').setAttribute('aria-pressed', !audio.paused);
     let scene = ''; for (const s of data.scenes || []) if (s.t <= t + 0.02) scene = s.name;
     $('sNow').textContent = scene;
@@ -204,7 +212,7 @@
     c.addEventListener('pointermove', (e) => { if (down) { current = -1; seek(at(e)); } });
     c.addEventListener('pointerup', () => (down = false)); c.addEventListener('pointercancel', () => (down = false));
     $('sPlay').onclick = toggle; $('sPlay').title = W.play; $('sPlay').setAttribute('aria-label', W.play);
-    $('sPrev').onclick = () => jump(-1); $('sNext').onclick = () => jump(1); $('sPrev').title = W.prev; $('sNext').title = W.next;
+    $('sPrev').onclick = () => jump(-1); $('sNext').onclick = () => jump(1); $('sPrev').textContent = W.earlier; $('sNext').textContent = W.later; $('sPrev').title = W.prev; $('sNext').title = W.next;
     $('sSpeed').onchange = (e) => (audio.playbackRate = +e.target.value); $('sSpeed').title = W.speed;
     $('sChanges').textContent = W.changes; $('sClean').textContent = W.clean;
     const mode = (on) => { clean = on; try { localStorage.setItem('retake-clean', on ? '1' : ''); } catch {} modeShown(); render(); const r = rows.find((r) => r.line === data.lines[current]); if (r && follow) place(r.el); };
