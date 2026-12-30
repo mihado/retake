@@ -8,14 +8,14 @@
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
     fresh: 'resposta nova', settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
-    prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
+    pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
     fresh: 'new answer', settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
-    prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
+    pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -138,6 +138,37 @@
     render();
   }
 
+  // ---------------------------------------------------------------- pauses
+  let pauseAt = null, stopAt = null;
+  const pauseSet = (x) => own[x.id]?.[x.kind === 'pause' ? 'secs' : 'pause_before'];
+  const pauseNow = (x) => { if (pauseSet(x) != null) return pauseSet(x); if (x.kind === 'pause') return +x.secs || 1.5; const k = live.segs.findIndex((s) => s.line === x); return live.segs[k - 1]?.usual ?? 0.35; };
+  function retime() {      // the times of everything after the change move with it
+    live.retime(own);
+    data.lines.forEach((x, k) => { if (x.kind === 'cut') x.t0 = data.lines.slice(k + 1).find((y) => y.kind !== 'cut')?.t0 ?? x.t0; });
+    place_again(); draw();
+  }
+  async function setPause(x, secs) {
+    if (!server().author()) return server().askName(() => setPause(x, secs));
+    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100) })).wording;
+    retime(); redraw(x);
+  }
+  function showPause(x) { const before = pauseAt != null && lineOf(pauseAt); pauseAt = before === x ? null : x.id; if (before && before !== x) redraw(before); redraw(x); }
+  function joinPlay(x) {      // from the line before, over the pause, into this one
+    const before = [...data.lines.slice(0, data.lines.indexOf(x))].reverse().find((y) => y.kind === 'say');
+    follow = false; hush(); seek(before ? Math.max(before.t0, before.t1 - 4) : x.t0); stopAt = x.kind === 'pause' ? x.t1 + 2.5 : x.t0 + 2.5; play();
+  }
+  function pausePicker(x) {
+    const box = el('div', 'pausepick'), now = pauseNow(x);
+    box.onclick = (e) => e.stopPropagation();
+    box.append(el('small', null, W.pause));
+    for (const s of [0.5, 1, 1.5, 2]) box.append(button(now === s ? 'on' : '', `${s}`, () => setPause(x, s)));
+    const less = button('', '−', () => setPause(x, now - 0.1)), more = button('', '+', () => setPause(x, now + 0.1)), hear = button('', '▶', () => joinPlay(x));
+    hear.title = W.join; hear.setAttribute('aria-label', W.join);
+    box.append(less, el('b', null, `${Math.round(now * 100) / 100} s`), more, hear);
+    if (pauseSet(x) != null) { const k = button('', '×', () => setPause(x, '')); k.title = W.usual; k.setAttribute('aria-label', W.usual); box.append(k); }
+    return box;
+  }
+
   // ---------------------------------------------------------------- the voice
   async function make(req) {
     const r = await fetch(`${server().base}/api/voice/${vid}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: ver, ...req }) });
@@ -223,6 +254,14 @@
       play() { if (going || !segs.length) return Promise.resolve(); if (i === segs.length - 1 && off >= seg().dur) { i = 0; off = 0; } going = true; last = performance.now(); start(); timer = setInterval(step, 50); emit('play'); return Promise.resolve(); },
       pause() { if (!going) return; going = false; clearInterval(timer); hush(); emit('pause'); },
       addEventListener(name, f) { (on[name] ||= []).push(f); },
+      retime(set) {      // the reviewer's pauses: before a line, or the length of a pause
+        segs.forEach((s, k) => {
+          const next = segs[k + 1]?.line, before = next && set[next.id]?.pause_before;
+          s.gap = before ?? s.usual;
+          if (!s.say && s.line.kind === 'pause') s.dur = set[s.line.id]?.secs ?? (+s.line.secs || 1.5);
+        });
+        layout(); off = Math.min(off, (seg()?.dur || 0) + (seg()?.gap || 0)); emit('durationchange');
+      },
       load(lines) {
         p.pause(); i = 0; off = 0;
         segs = lines.filter((x) => x.kind !== 'cut').map((line, k, all) => {
@@ -230,6 +269,7 @@
           return { line, say, url: null, peaks: null, gap: !say ? 0 : next && next.scene !== line.scene ? 0.9 : 0.35,
             dur: say ? Math.max(1, (line.text || '').length / 14) : +line.secs || (line.kind === 'pause' ? 1.5 : 0.8) };
         });
+        segs.forEach((s) => (s.usual = s.gap));
         layout();
       },
       put(s, made) { Object.assign(s, made); layout(); if (s === seg() && going) { off = 0; last = performance.now(); start(); } emit('durationchange'); },
@@ -295,8 +335,14 @@
     if (x.kind !== 'cut') d.append(words(x));
     else if (verdicts[x.id]?.verdict === 'old') d.append(el('p', 'words', oldWords(x)));
     else if (!clean()) d.append(el('del', 'gone', oldWords(x)));
+    if (audio === live && !clean() && x.kind !== 'cut' && x.kind !== 'sound' && i > 0) {      // the silence before a line, or a pause's length
+      const set = pauseSet(x);
+      if (x.kind === 'say') d.append(button(`gapat${set != null ? ' set' : ''}`, set != null ? `${W.pause} ${set} s` : W.pause, () => showPause(x)));
+      if (pauseAt === x.id) d.append(pausePicker(x));
+    }
     d.onclick = () => {
       if (getSelection()?.toString()) return;
+      if (x.kind === 'pause' && audio === live && !clean()) return showPause(x);
       cursor = i;
       if (spokenLine(x) && !clean()) openLine(x, { hear: true }); else { follow = true; $('sFollow').hidden = true; hush(); seek(x.t0 ?? 0); play(); }
     };
@@ -447,6 +493,7 @@
   function tick() {
     if (!data) return;
     const t = audio.currentTime, at = lineNow(t);
+    if (stopAt != null && t >= stopAt) { stopAt = null; audio.pause(); }
     $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur() || 0)}`));
     $('sPlay').classList.toggle('playing', !audio.paused); $('sPlay').setAttribute('aria-pressed', !audio.paused);
     let scene = ''; for (const s of data.scenes || []) if (s.t <= t + 0.02) scene = s.name;
@@ -536,7 +583,7 @@
     c.addEventListener('pointerdown', (e) => { down = true; c.setPointerCapture(e.pointerId); shut(); follow = true; $('sFollow').hidden = true; cursor = -1; current = -1; seek(at(e)); });
     c.addEventListener('pointermove', (e) => { if (down) { current = -1; seek(at(e)); } });
     c.addEventListener('pointerup', () => (down = false)); c.addEventListener('pointercancel', () => (down = false));
-    const toggleAll = () => { shut(); toggle(); };
+    const toggleAll = () => { stopAt = null; shut(); toggle(); };
     $('sPlay').onclick = toggleAll; $('sPlay').title = W.play; $('sPlay').setAttribute('aria-label', W.play);
     $('sPrev').textContent = W.earlier; $('sNext').textContent = W.later; $('sPrev').title = W.prev; $('sNext').title = W.next;
     $('sPrev').onclick = () => jump(-1); $('sNext').onclick = () => jump(1);
@@ -559,7 +606,7 @@
       else if (k === 'n') { e.preventDefault(); jump(1); }
       else if (k === 'p') { e.preventDefault(); jump(-1); }
       else if (k === 's') server().fold();
-      else if (k === 'escape') shut();
+      else if (k === 'escape') { const p = pauseAt != null && lineOf(pauseAt); if (p) showPause(p); else shut(); }
       else if (/^[1-9]$/.test(k)) { const b = $('sVers').querySelectorAll('.ver .pl')[+k - 1]; if (b) { e.preventDefault(); b.click(); } }
       else if (e.key === 'Enter' && !e.target.closest('button,a')) { if (accept()) e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(audio.currentTime - (e.shiftKey ? 10 : 3)); }
@@ -568,7 +615,7 @@
     });
   }
   let wired = false;
-  function leaveAll() { audio.pause(); hush(); live.clear(); openId = null; boxFor = null; data = null; id = null; allOf.clear(); allTalk.clear(); for (const i of ['sBox', 'sVers']) $(i).hidden = true; }
+  function leaveAll() { audio.pause(); hush(); live.clear(); openId = null; pauseAt = stopAt = null; boxFor = null; data = null; id = null; allOf.clear(); allTalk.clear(); for (const i of ['sBox', 'sVers']) $(i).hidden = true; }
 
   window.SCRIPT = {
     async open(video, version) {
@@ -587,7 +634,7 @@
       $('sTxt').placeholder = W.box(helper()); $('sAskBtn').textContent = W.askWho(helper());
       const reading = !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
       if (reading) {
-        audio = live; live.load(data.lines);
+        audio = live; live.load(data.lines); live.retime(own);
         let t = 0; for (const x of data.lines) { if (x.kind === 'cut') x.t0 = t; else t = x.t1; }
         data.lines.forEach((x, k) => { if (x.kind === 'cut') x.t0 = data.lines.slice(k + 1).find((y) => y.kind !== 'cut')?.t0 ?? t; });
         place_again(); if (!voice) trouble(W.none);
@@ -605,6 +652,7 @@
       if (id !== key) return;
       const state_ = (x) => JSON.stringify([verdicts[x.id], own[x.id], talk(x)]), before = data.lines.map(state_), words_ = data.lines.map((x) => JSON.stringify(nowSaid(x)));
       verdicts = s.verdicts; notes = n.notes; own = s.wording || {};
+      if (audio === live) retime();
       data.lines.forEach((x, i) => {
         if (state_(x) === before[i]) return;
         if (JSON.stringify(nowSaid(x)) !== words_[i]) { live.stale(x); pump(); }

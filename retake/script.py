@@ -3,6 +3,8 @@
 A NAME.script.json with no sound beside it is read aloud as it is opened (voice.py); its lines need no times, and
 "pause" lines say how long in "secs". `say_as` on a line is how its text is to be said.
 `audio` names a recording that is played at that line instead of the voice: beside the script, or in RETAKE_AUDIO_DIR.
+A reviewer can set the silence before a line (`pause_before`, seconds) or the length of a pause line (`secs`); both
+are kept with their wording, by line id.
 Names ending -1, -2, … are parts of one thing and lead to each other.
 
 The json: {"title", "lang", "scenes": [{"id","name","t"}], "lines": [{"id","t0","t1","kind": "say"|"sound"|"pause"|"cut",
@@ -83,11 +85,17 @@ def _save_wording(project: dict, items: dict):
 
 def wording(project: dict, iid: str, d: dict) -> dict:
     got = all_wording(project).get(iid, {})
-    return {str(x['id']): got[str(x['id'])] for x in d['lines']
-            if str(x.get('id')) in got and got[str(x['id'])]['sig'] == sig(x)}
+    out = {}
+    for x in d['lines']:
+        r = got.get(str(x.get('id')))
+        if r and r['sig'] == sig(x):
+            out[str(x['id'])] = r
+        elif r:      # the words changed since: a pause still belongs to the line
+            out[str(x['id'])] = {k: r[k] for k in ('pause_before', 'secs') if k in r}
+    return out
 
 
-def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, by: str = '') -> dict:
+def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, pause=None, by: str = '') -> dict:
     """own: new words, '' to drop them, None to leave them. take_no: the take to keep, None to leave it."""
     x = line_of(d, line_id)
     if not x:
@@ -98,7 +106,15 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
         key = str(x['id'])
         r = mine.get(key)
         if not r or r['sig'] != sig(x):
-            r = {'own': '', 'take': 0, 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None}
+            r = {'own': '', 'take': 0, 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None} | \
+                {k: r[k] for k in ('pause_before', 'secs') if r and k in r}
+        if pause is not None:      # '' takes the reviewer's pause away again
+            name = 'secs' if x.get('kind') == 'pause' else 'pause_before'
+            if pause == '':
+                r.pop(name, None)
+            else:
+                r[name] = round(max(0.0, min(10.0, store._num(pause, 'pause'))), 2)
+            r['taken'] = None
         if own is not None:
             own = ' '.join(str(own).split())[:600]
             if own == (x.get('text') or ''):

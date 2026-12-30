@@ -263,3 +263,21 @@ class Voice(unittest.TestCase):
         inbox.open_item(p, 'tale')
         v = inbox.videos(p)['tale']
         self.assertEqual((v['latest'], script.load(p, v['versions'][-1])['lines'][0]['text']), (1, 'Twice.'))
+
+
+class Pauses(unittest.TestCase):
+    def test_a_pause_is_kept_by_line_and_outlives_the_words(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = {'folder': tmp}
+        d = {'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}, {'id': 'b', 'kind': 'pause', 'secs': 1}]}
+        script.word(p, 'i', d, 'a', pause=1.5)
+        script.word(p, 'i', d, 'b', pause=2)
+        self.assertEqual((script.wording(p, 'i', d)['a']['pause_before'], script.wording(p, 'i', d)['b']['secs']), (1.5, 2))
+        d['lines'][0]['text'] = 'Twice.'
+        self.assertEqual(script.wording(p, 'i', d)['a'], {'pause_before': 1.5})
+        script.word(p, 'i', d, 'a', own='Mine.')
+        self.assertEqual(script.wording(p, 'i', d)['a']['pause_before'], 1.5)
+        script.word(p, 'i', d, 'a', pause='')
+        self.assertNotIn('pause_before', script.wording(p, 'i', d)['a'])

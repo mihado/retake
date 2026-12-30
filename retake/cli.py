@@ -298,6 +298,9 @@ def main(argv=None):
                 print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
             for k, lines in script.all_wording(p).items():
                 for n, x in lines.items():
+                    for name in ('pause_before', 'secs'):
+                        if name in x:
+                            print(f'{k:<28} line {n:<6} {name:<14} {x[name]} s  {"taken" if x.get("taken") else "new"}  · {x.get("was", "")[:60]}')
                     if x.get('own'):
                         print(f'{k:<28} line {n:<6} own wording    {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}')
                         print(f'     was: {x["was"]}\n     now: {x["own"]}')

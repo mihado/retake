@@ -464,7 +464,7 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 raise store.RetakeError('This has no script.')
             if m.group(1) == 'wording':
-                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), by=str(data.get('author') or ''))
+                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), by=str(data.get('author') or ''))
                 return self.send_json({'wording': got})
             x = script.line_of(d, data.get('line'))
             if not x:
