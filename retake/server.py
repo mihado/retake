@@ -450,7 +450,15 @@ class Handler(BaseHTTPRequestHandler):
             who, name = self.who()
             notes = [{k: x for k, x in n.items() if k not in ('browser', 'history')} | {'mine': store.mine(n, who, name)}
                      for n in data['notes']]
+            taps = inbox.answers(p)
+            for n in notes:
+                n['replies'] = [r | {'chosen': taps.get(f'{m.group(1)}#{n["id"]}.{i}', {}).get('choice')} if r.get('choices') else r
+                                for i, r in enumerate(n.get('replies') or [])]
             return self.send_json({'notes': notes, 'mtime': store.notes_mtime(p, m.group(1))})
+        m = re.fullmatch(r'/attach/([a-z0-9-]{1,120})/([\w-]{1,60}\.[a-z0-9]{2,5})', rest)
+        if m:
+            return self.serve_file(os.path.join(p['folder'], 'review', m.group(1), 'attach', m.group(2)),
+                                   os.path.join(p['folder'], 'review'), cache='max-age=3600')
         m = re.fullmatch(r'/img/([a-z0-9-]{1,120})/(\d{1,6})\.jpg', rest)
         if m:
             return self.serve_file(os.path.join(p['folder'], store.image_rel(m.group(1), int(m.group(2)))),
@@ -481,7 +489,7 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 raise store.RetakeError('This has no script.')
             if m.group(1) == 'wording':
-                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), by=str(data.get('author') or ''))
+                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), say_as=data.get('say_as'), by=str(data.get('author') or ''))
                 return self.send_json({'wording': got})
             x = script.line_of(d, data.get('line'))
             if not x:
@@ -492,7 +500,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not f:
                     return self.fail(f"The recording {x['audio']} isn't there.", 404)
                 return self.send_bytes(voice.played(f), 'audio/wav')
-            text, exact = (' '.join(str(data.get('text') or '').split())[:600], False) if which == 'text' else script.spoken(x, which)
+            if which in ('text', 'say_as'):      # typed words; or how a line is to be said, spelled for the voice
+                text, exact = ' '.join(str(data.get('text') or '').split())[:600], which == 'say_as'
+            else:
+                text, exact = script.spoken(x, which)
+                mine = which == 'new' and script.wording(p, m.group(2), d).get(str(x.get('id')), {}).get('say_as')
+                if mine:
+                    text, exact = mine, True
             if not text:
                 raise store.RetakeError('Nothing to say.')
             seed, lang = 1 + max(0, min(99, int(data.get('take') or 0))), 'en' if d.get('lang') == 'en' else str(d.get('lang') or 'en')[:8]
@@ -505,6 +519,10 @@ class Handler(BaseHTTPRequestHandler):
                 except voice.Silent as e:
                     return self.fail(str(e), 503)
             return self.send_bytes(sound, 'audio/wav')
+        m = re.fullmatch(r'/api/choose/([a-z0-9-]{1,120})', rest)
+        if m:
+            got = inbox.choose(p, m.group(1), int(data.get('note') or 0), int(data.get('reply') or 0), str(data.get('choice') or ''), str(data.get('author') or ''))
+            return self.send_json({'answer': got})
         m = re.fullmatch(r'/api/answer/([a-z0-9-]{1,120})', rest)
         if m:
             a = inbox.answer(p, m.group(1), str(data.get('choice') or ''), str(data.get('author') or ''))

@@ -233,6 +233,25 @@ def take(project: dict, iid: str) -> dict:
     return a[iid]
 
 
+def choose(project: dict, vid: str, nid: int, ri: int, choice: str, by: str) -> dict:
+    """A tap on one of a reply's choices: kept with the list's answers, as <item>#<note>.<reply>."""
+    note = store._find(store.read_notes(project, vid), nid)
+    replies = note.get('replies') or []
+    if not (0 <= ri < len(replies)) or choice not in (replies[ri].get('choices') or []):
+        raise store.RetakeError('That choice is no longer there. Reload the page.')
+    key = f'{vid}#{nid}.{ri}'
+    with store.locked(answers_path(project)):
+        a = answers(project)
+        old = a.get(key)
+        if old and old.get('taken'):
+            raise store.RetakeError('This answer has already been taken.')
+        history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
+        a[key] = {'title': (replies[ri].get('text') or note.get('line') or note.get('text') or '')[:80], 'choice': choice,
+                  'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
+        _save_answers(project, a)
+    return a[key]
+
+
 def open_item(project: dict, iid: str) -> None:
     """Bring the file in (also an older one that is no longer listed) and remember it was seen."""
     found = files()

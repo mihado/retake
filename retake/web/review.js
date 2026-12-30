@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -907,6 +907,58 @@
     range = n.t2 != null ? { a: here(n), b: here(n) + n.t2 - n.t } : { a: null, b: null };
     refreshDraft(); render();
   }
+  // what a reply brings along: files to see or hear right there, choices to tap, a link to another item
+  const unfolded = new Set(), sounds = new Audio();
+  function big(a, url) {
+    const back = document.createElement('div'); back.className = 'lightbox';
+    const x = document.createElement(a.kind === 'film' ? 'video' : 'img'); x.src = url; if (a.kind === 'film') { x.controls = true; x.autoplay = true; }
+    const gone = () => { back.remove(); removeEventListener('keydown', esc, true); }, esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); gone(); } };
+    back.onclick = (e) => { if (e.target === back || x.tagName === 'IMG') gone(); };
+    addEventListener('keydown', esc, true); back.append(x); document.body.append(back);
+  }
+  async function chooseOn(r, choice) {
+    if (!author) return askName(() => chooseOn(r, choice));
+    await post(`/api/choose/${video.id}`, { note: r.nid, reply: r.ri, choice, author });
+    r.chosen = choice;
+    if (ver) loadNotes(true); else window.SCRIPT.refresh();
+  }
+  function carried(into, r, o) {
+    const rest = new Set(r.choices || []), box = document.createElement('div'); box.className = 'carried';
+    const tap = (label) => { const k = document.createElement('button'); k.className = `pick${r.chosen === label ? ' on' : ''}`; k.textContent = r.chosen === label ? `✓ ${label}` : label; k.setAttribute('aria-pressed', r.chosen === label); k.onclick = (e) => { e.stopPropagation(); chooseOn(r, label); }; return k; };
+    for (const a of r.attach || []) {
+      const row = document.createElement('div'), url = `${CFG.base}/attach/${video.id}/${a.file}`; row.className = `att ${a.kind}`;
+      const name = document.createElement('span'); name.textContent = a.label;
+      if (a.kind === 'sound') {
+        const k = document.createElement('button'); k.className = 'pl'; k.textContent = '▶'; k.setAttribute('aria-label', `${W.playOne} ${a.label}`);
+        k.onclick = (e) => { e.stopPropagation(); const same_ = sounds.dataset.url === url && !sounds.paused; sounds.pause(); if (same_) return; sounds.dataset.url = url; sounds.src = url; k.textContent = '❚❚'; sounds.onpause = sounds.onended = () => (k.textContent = '▶'); sounds.play().catch(() => {}); };
+        row.append(k, name);
+      } else {
+        const x = document.createElement(a.kind === 'film' ? 'video' : 'img'); x.src = a.kind === 'film' ? `${url}#t=0.1` : url; if (a.kind === 'film') { x.muted = true; x.preload = 'metadata'; } else x.alt = a.label;
+        x.onclick = (e) => { e.stopPropagation(); big(a, url); };
+        row.append(x, name);
+      }
+      if (rest.delete(a.label)) row.append(tap(a.label));
+      box.append(row);
+    }
+    if (rest.size) { const row = document.createElement('div'); row.className = 'picks'; row.append(...[...rest].map(tap)); box.append(row); }
+    if (r.see) {
+      const k = document.createElement('button'); k.className = 'see-item'; k.textContent = `→ ${rowOf(r.see)?.title || project.videos.find((x) => x.id === r.see)?.title || r.see}`;
+      k.onclick = (e) => { e.stopPropagation(); try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: o.line ?? null, item: r.see })); } catch {} location.hash = `#/${r.see}`; };
+      box.append(k);
+    }
+    const more = o.extra?.(r); if (more) box.append(more);
+    if (box.children.length) into.append(box);
+  }
+  // after following a link: the way back to where it was asked
+  function wayBack() {
+    let from = null; try { from = JSON.parse(sessionStorage.getItem('retake-back') || 'null'); } catch {}
+    $('backTo')?.remove();
+    if (!from || !location.hash.startsWith(`#/${from.item}`)) return;
+    const k = document.createElement('button'); k.id = 'backTo'; k.className = 'btn small primary backto'; k.textContent = W.backThere;
+    k.onclick = () => { try { sessionStorage.removeItem('retake-back'); } catch {} window.RT.goLine = from.line; k.remove(); location.hash = from.hash; };
+    document.body.append(k);
+  }
+  window.addEventListener('hashchange', wayBack);
   function noteCard(n, o = {}) {
       const go = o.go || (() => goNote(n));
       const d = document.createElement('div'); d.className = `note st-${n.status}` + (o.picked ?? n.id === selected ? ' picked' : '') + (n.t2 != null ? ' ranged' : ''); d.dataset.id = n.id; d.tabIndex = 0;
@@ -917,13 +969,17 @@
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
-      d.querySelector('.ntext').textContent = n.text + ((n.drawing || []).length ? '  ✎' : '');
+      d.querySelector('.ntext').textContent = (n.text || '') + ((n.drawing || []).length ? '  ✎' : '');
+      if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id }, o);
       const body = d.querySelector('.nbody');
-      const reps = (n.replies || []).filter((r) => r.text);
+      let reps = (n.replies || []).map((r, i) => ({ ...r, ri: r.ri ?? i, nid: r.nid ?? n.id })).filter((r) => r.text || r.attach || r.choices || r.see || r.say_as);
+      const long = !o.plain && reps.length > 2;      // a long talk opens at its last word
+      if (long) o = { ...o, earlier: { n: reps.length - 1, shown: unfolded.has(n.id), toggle: () => { unfolded.has(n.id) ? unfolded.delete(n.id) : unfolded.add(n.id); render(); } } };
+      if (long && !unfolded.has(n.id)) reps = reps.slice(-1);
       if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';
-        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text; e.querySelector('.when').textContent = ago(r.at); box.append(e); }
+        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = ago(r.at); carried(e, r, o); box.append(e); }
         body.append(box);
       }
       if (n.image) { const a = document.createElement('a'); a.href = `${CFG.base}/img/${video.id}/${n.id}.jpg`; a.target = '_blank'; a.rel = 'noopener'; const im = document.createElement('img'); im.className = 'nimg'; im.loading = 'lazy'; im.alt = ''; im.src = a.href + '?m=' + Math.round(notesMtime); a.append(im); body.append(a); }

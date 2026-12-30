@@ -119,6 +119,14 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
                     print(f'     ↳ {r["author"]}: {r["text"]}')
                 if r.get('wording'):
                     print(f'       proposed: {r["wording"]}')
+                if r.get('say_as'):
+                    print(f'       say it: {r["say_as"]}')
+                if r.get('attach'):
+                    print('       attached: ' + ', '.join(f'{x["label"]} ({x["kind"]})' for x in r['attach']))
+                if r.get('choices'):
+                    print('       choices: ' + ' | '.join(r['choices']))
+                if r.get('see'):
+                    print(f'       see: {r["see"]}')
     if as_json:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     elif not shown:
@@ -191,6 +199,10 @@ def main(argv=None):
     s.add_argument('text'); s.add_argument('--fixed', action='store_true'); s.add_argument('--version', type=int)
     s.add_argument('--as', dest='author', default='Agent')
     s.add_argument('--wording', default='', help='new words proposed for the line of a script; the reviewer can hear and use them')
+    s.add_argument('--attach', action='append', default=[], metavar='[LABEL=]FILE', help='a sound, picture or film to show in the reply; repeat for more')
+    s.add_argument('--choices', default='', help='"A | B | C": buttons under the reply; the tap lands in `retake answers`')
+    s.add_argument('--see', default='', help='an item to link to; the reviewer can come back to this spot')
+    s.add_argument('--say-as', default='', help='how the voice should say the line of a script; the written words stay')
     s = sub.add_parser('propose', help='suggest other words or a pause on a line of a script')
     s.add_argument('project'); s.add_argument('item', nargs='?'); s.add_argument('line', nargs='?')
     s.add_argument('--wording', default=''); s.add_argument('--pause-before', type=float); s.add_argument('--why', default='')
@@ -282,7 +294,7 @@ def main(argv=None):
             print_notes(p, vids, a.status, a.json)
         elif a.cmd == 'reply':
             p = store.get_project(a.project)
-            n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording)
+            n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording, attach=a.attach, choices=a.choices, see=a.see, say_as=a.say_as)
             print(f'Note #{n["id"]}: {n["status"]}' + (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else ''))
         elif a.cmd == 'propose':
             from . import inbox, script

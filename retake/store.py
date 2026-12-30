@@ -539,20 +539,50 @@ def _find(data: dict, nid: int) -> dict:
     raise RetakeError(f'No note {nid}.')
 
 
+MAX_ATTACH_BYTES = 200_000_000
+
+
+def keep_file(project: dict, vid: str, nid: int, given: str) -> dict:
+    """A copy of a sound, picture or film beside the notes, for a reply to show. "label=path" names it."""
+    label, sep, src = str(given).partition('=')
+    if not sep or os.path.isfile(given):
+        label, src = os.path.splitext(os.path.basename(given))[0], given
+    what = kind(src)
+    if not what or not os.path.isfile(src) or os.path.getsize(src) > MAX_ATTACH_BYTES:
+        raise RetakeError(f'Can\'t attach {src}: a sound, picture or film of at most 200 MB.')
+    name = f'n{nid}-{secrets.token_hex(6)}{os.path.splitext(src)[1].lower()}'
+    out = os.path.join(project['folder'], 'review', vid, 'attach', name)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    shutil.copy2(src, out)
+    return {'label': label.strip()[:60], 'file': name, 'kind': what}
+
+
 def reply_note(project: dict, vid: str, nid: int, *, text: str, author: str = 'Agent', fixed: bool = False,
-               fixed_in: int | None = None, kind: str = 'agent', wording: str = '') -> dict:
+               fixed_in: int | None = None, kind: str = 'agent', wording: str = '', attach=(), choices: str = '', see: str = '', say_as: str = '') -> dict:
     video = get_video(project, vid, with_probe=False)
     text = (text or '').strip()[:4000]
     wording = ' '.join(str(wording or '').split())[:600]
-    if not text and not wording and not fixed:
+    extra = {}
+    if wording:
+        extra['wording'] = wording
+    if say_as and say_as.strip():
+        extra['say_as'] = ' '.join(say_as.split())[:600]
+    picks = [c.strip()[:60] for c in str(choices or '').split('|') if c.strip()][:8]
+    if picks:
+        extra['choices'] = picks
+    if see:
+        get_video(project, see, with_probe=False)      # it must be there
+        extra['see'] = see
+    if not (text or extra or attach or fixed):
         raise RetakeError('The reply is empty.')
     with editing_notes(project, video['id'], video) as data:
         n = _find(data, nid)
-        if text or wording:
+        if text or extra or attach:
             if len(n['replies']) >= 200:
                 raise RetakeError('This note already has too many replies.')
-            n['replies'].append({'author': (author or 'Agent')[:60], 'text': text, 'at': now_iso(), 'kind': kind} |
-                                ({'wording': wording} if wording else {}))
+            if attach:
+                extra['attach'] = [keep_file(project, video['id'], nid, x) for x in list(attach)[:12]]
+            n['replies'].append({'author': (author or 'Agent')[:60], 'text': text, 'at': now_iso(), 'kind': kind} | extra)
         if fixed:
             n['status'] = 'fixed'
             n['fixed_in'] = int(fixed_in) if fixed_in is not None else video['latest']
