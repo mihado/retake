@@ -481,7 +481,7 @@ def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'A
 
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None, lang=None) -> dict:
+             browser: str | None = None, lang=None, line_id=None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -510,6 +510,13 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
             with contextlib.suppress(RetakeError):
                 note['pin'] = [_unit(pin[0]), _unit(pin[1])]
         note.update(film.moment(project, ver, t, lang))     # her line and the shot's name
+        from . import script
+        read = script.load(project, ver) if kind(ver['file']) == 'sound' else None
+        if read:      # the words go with the note
+            x = (script.line_of(read, line_id) if line_id is not None else None) or script.line_at(read, t)
+            if x:
+                note['line_id'] = x.get('id')
+                note['line'] = (x.get('text') or ' '.join(w for k, w in x.get('parts') or [] if k == '-'))[:500]
         if lang in (ver.get('langs') or []):
             note['lang'] = lang      # which sound the person was hearing
         if browser_hash(browser):

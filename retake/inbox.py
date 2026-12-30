@@ -24,7 +24,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import film, media, store
+from . import film, media, script, store
 
 SETTLE = 5.0      # seconds a file must have lain still
 _lock = threading.RLock()
@@ -130,7 +130,8 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
         vid, s = vid_of(stem), state(project)
         if time.time() - st.st_mtime < SETTLE:
             return      # still being written
-        js = [os.path.join(source(), stem + '.json'), os.path.join(source(), 'en', stem + '.json')]
+        read = os.path.join(source(), stem + script.SUFFIX)
+        js = [os.path.join(source(), stem + '.json'), os.path.join(source(), 'en', stem + '.json')] + ([read] if os.path.isfile(read) else [])
         sig = [name, st.st_size, st.st_mtime] + [os.path.getmtime(j) if os.path.isfile(j) else 0 for j in js]
         rec = s['files'].get(stem)
         v = (have or videos(project)).get(vid)
@@ -144,18 +145,21 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
             same = next((x for x in v['versions'] if digest(os.path.join(project['folder'], x['file'])) == d), None)
         side = {lang: j for lang, j in (('vi', os.path.join(source(), stem + '.json')), ('en', os.path.join(source(), 'en', stem + '.json')))
                 if store.kind(name) == 'film' and 'shots' in (store.jload(j, {}) or {})}
+        if store.kind(name) == 'sound' and 'lines' in (store.jload(read, {}) or {}):
+            side['script'] = read
+        suffix = {**film.LANGS, 'script': script.SUFFIX}
         if not same:
             n = v['latest'] + 1 if v else 1
             base = os.path.splitext(os.path.basename(v['versions'][-1]['file']))[0].rsplit('_v', 1)[0] if v else vid
             dest = os.path.join(project['folder'], f'{base}_v{n}{os.path.splitext(name)[1].lower()}')
             for lang, j in side.items():
-                shutil.copy2(j, os.path.splitext(dest)[0] + film.LANGS[lang])
+                shutil.copy2(j, os.path.splitext(dest)[0] + suffix[lang])
             tmp = os.path.join(project['folder'], '.' + os.path.basename(dest))
             shutil.copy2(src, tmp)
             os.replace(tmp, dest)
         else:
             for lang, j in side.items():     # the same picture, perhaps with its json now
-                out = os.path.join(project['folder'], os.path.splitext(same['file'])[0] + film.LANGS[lang])
+                out = os.path.join(project['folder'], os.path.splitext(same['file'])[0] + suffix[lang])
                 if same['v'] == v['latest']:
                     shutil.copy2(j, out)
         s = state(project)

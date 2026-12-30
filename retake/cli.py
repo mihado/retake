@@ -104,6 +104,8 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
             print(f'  #{n["id"]} [{when} · {fr} · on v{n["version"]}] {n["status"]}' +
                   (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else '') + f' · {n.get("author", "")}')
             print(f'     {n["text"]}')
+            if n.get('line_id') is not None:
+                print(f'     on line {n["line_id"]}: {n.get("line", "")}')
             if extra:
                 print(f'     ({"; ".join(extra)})')
             if n.get('image'):
@@ -284,10 +286,17 @@ def main(argv=None):
         elif a.cmd == 'answers':
             from . import inbox
             p = store.get_project(a.project)
+            from . import script
             if a.take:
-                inbox.take(p, a.take)
+                took = script.take(p, a.take)
+                if a.take in inbox.answers(p) or not took:
+                    inbox.take(p, a.take)
             for k, x in inbox.answers(p).items():
                 print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
+            for k, lines in script.everything(p).items():
+                for n, x in lines.items():
+                    if x.get('verdict'):
+                        print(f'{k:<28} line {n:<6} {"good" if x["verdict"] == "good" else "keep the old":<14} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["text"][:60]}')
         elif a.cmd == 'take':
             n = store.take_note(store.get_project(a.project), a.video, a.note, a.who)
             print(f'Note #{n["id"]}: {n.get("taken_by") or "nobody"} is fixing it')

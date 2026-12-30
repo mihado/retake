@@ -26,6 +26,7 @@ try {
   for (let i = 0; i < 50; i++) { try { await fetch(url + 'api/project'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
   await new Promise((r) => setTimeout(r, 2500));      // the poster is made in the background
   const page = await browser.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => localStorage.setItem('retake-author', 'T'));
   let slow = false;
   await page.route('**/media/**', async (route) => { if (slow) await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
@@ -164,7 +165,67 @@ try {
   await page.waitForTimeout(1000);
   await page.locator('.cmp').click();
   await page.locator('#other', { hasText: "Can't load v1" }).waitFor({ timeout: 10000 });
-  console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after');
+
+  // a sound with its script: the line being spoken is lit, taps are kept, a hand on the text stops the following
+  await page.unroute('**/media/c/1');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:d=80', path.join(films, 's_v1.mp3')]);
+  const lines = Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, t0: i * 2, t1: i * 2 + 1.8, kind: 'say', scene: i < 20 ? 'a' : 'b', speaker: 'Teller', text: `Made-up sentence number ${i} about a paper boat.` }));
+  Object.assign(lines[5], { text: 'The boat is green.', parts: [['=', 'The boat is'], ['-', 'red'], ['+', 'green'], ['=', '.']], why: 'Green reads better.' });
+  lines[9] = { id: 'l9', t0: 18, kind: 'cut', scene: 'a', parts: [['-', 'A line that went away.']], why: 'Said twice.' };
+  Object.assign(lines[30], { text: 'It sails on.', parts: [['=', 'It'], ['-', 'floats'], ['+', 'sails'], ['=', 'on.']] });
+  fs.writeFileSync(path.join(films, 's_v1.script.json'), JSON.stringify({ title: 'Boat', lang: 'en', scenes: [{ id: 'a', name: 'The pond', t: 0 }, { id: 'b', name: 'The river', t: 40 }], lines }));
+  await page.goto(url);
+  await page.reload();
+  await page.goto(url + '#/s');
+  await page.locator('.sl').first().waitFor();
+  const lit = () => page.locator('.sl.on').getAttribute('data-id');
+  const at = () => page.evaluate(() => +document.getElementById('sTime').textContent.split(/[:/ ]+/)[1]);
+  await page.locator('#sPlay').click();
+  await page.waitForTimeout(2600);
+  assert.equal(await lit(), 'l1', 'the line being spoken is lit');
+  await page.locator('.sl[data-id=l12] .words').click();
+  await page.waitForTimeout(1200);
+  assert.equal(await lit(), 'l12', 'a click on a line plays from there');
+  const third = () => page.evaluate(() => { const b = document.getElementById('sScroll').getBoundingClientRect(), r = document.querySelector('.sl.on').getBoundingClientRect(); return (r.top - b.top) / b.height; });
+  assert.ok(Math.abs((await third()) - 1 / 3) < 0.08, 'the spoken line stays a third down');
+  await page.locator('#sPlay').click();
+  await page.locator('#sNext').click();
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('.sl.at').getAttribute('data-id'), 'l30', 'next change');
+  await page.locator('body').press('p');
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('.sl.at').getAttribute('data-id'), 'l9', 'previous change, by key');
+  await page.locator('.sl[data-id=l5] [data-v=old]').click();
+  await page.locator('.sl[data-id=l5] [data-v=old].on').waitFor();
+  await page.locator('.sl[data-id=l9] [data-v=note]').click();
+  await page.locator('.write textarea').fill('bring it back');
+  await page.locator('.write .ok').click();
+  await page.locator('.sl[data-id=l9] .mine').waitFor();
+  assert.equal(await page.locator('#sCount').innerText(), '2 of 3 looked at');
+  await page.locator('#sRest').click();
+  await page.locator('#sCount', { hasText: '3 of 3' }).waitFor();
+  await page.reload();
+  await page.locator('.sl[data-id=l5] [data-v=old].on').waitFor();
+  assert.equal(await page.locator('.sl[data-id=l9] [data-v=good].on').count(), 0, 'a noted line is not marked good with the rest');
+  const run = (...a) => execFileSync('python3', ['-m', 'retake', ...a], { env }).toString();
+  assert.match(run('answers', 'T'), /line l5\s+keep the old/);
+  assert.match(run('notes', 'T'), /bring it back[\s\S]*on line l9: A line that went away\./);
+  await page.locator('#sClean').click();
+  assert.equal(await page.locator('.sl del, .sl.cut, .verdict').count(), 0, 'clean shows only the new words');
+  await page.locator('#sChanges').click();
+  await page.locator('#sPlay').click();
+  await page.waitForTimeout(500);
+  await page.locator('#sScroll').hover();
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(400);
+  const top = await page.evaluate(() => document.getElementById('sScroll').scrollTop);
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => document.getElementById('sScroll').scrollTop), top, 'a hand on the text stops the following');
+  await page.locator('#sFollow').click();
+  await page.waitForTimeout(900);
+  assert.ok(Math.abs((await third()) - 1 / 3) < 0.08, 'Follow brings it back');
+  assert.deepEqual(errors, []);
+  console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after, script');
 } finally {
   await browser.close();
   server.kill();
