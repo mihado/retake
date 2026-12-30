@@ -1354,7 +1354,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();

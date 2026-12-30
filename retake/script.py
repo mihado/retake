@@ -6,7 +6,8 @@ A NAME.script.json with no sound beside it is read aloud as it is opened (voice.
 A reviewer can set the silence before a line (`pause_before`, seconds) or the length of a pause line (`secs`); both
 are kept with their wording, by line id.
 Optional "shots": [{"id","title","images":[files beside the json],"secs","sound"}], and on a line "shots": [ids], makes it
-a storyboard read along with its words. "see" names an item to link back to.
+a storyboard read along with its words. "tracks": [{"id","title","lines"}] instead of "lines" sets versions of the voice one above the other.
+"replaces": {"tracks": item, "board": item} takes over those items' questions. "see" names an item to link back to.
 Names ending -1, -2, … are parts of one thing and lead to each other.
 
 The json: {"title", "lang", "scenes": [{"id","name","t"}], "lines": [{"id","t0","t1","kind": "say"|"sound"|"pause"|"cut",
@@ -54,6 +55,10 @@ def path(project: dict, version: dict) -> str:
 
 def load(project: dict, version: dict) -> dict | None:
     d = store.jload(path(project, version), None)
+    if isinstance(d, dict) and d.get('tracks'):
+        many = len(d['tracks']) > 1
+        d['lines'] = [x | {'id': f'{t["id"]}.{x["id"]}' if many else x['id'], 'track': str(t['id']), 'of': str(x['id'])}
+                      for t in d['tracks'] for x in t.get('lines') or []]
     return d if isinstance(d, dict) and isinstance(d.get('lines'), list) else None
 
 

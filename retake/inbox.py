@@ -139,7 +139,7 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
         live = name.endswith(script.SUFFIX)
         shown = [os.path.join(source(), f) for f in script.images(store.jload(read, {}) or {})]
         sig += [os.path.getmtime(f) for f in shown if os.path.isfile(f)]
-        if live and 'lines' not in (store.jload(src, {}) or {}):
+        if live and not {'lines', 'tracks'} & set(store.jload(src, {}) or {}):
             return
         kind = 'sound' if live else store.kind(name)
         rec = s['files'].get(stem)
@@ -154,7 +154,7 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
             same = next((x for x in v['versions'] if digest(os.path.join(project['folder'], x['file'])) == d), None)
         side = {lang: j for lang, j in (('vi', os.path.join(source(), stem + '.json')), ('en', os.path.join(source(), 'en', stem + '.json')))
                 if store.kind(name) == 'film' and 'shots' in (store.jload(j, {}) or {})}
-        if kind == 'sound' and 'lines' in (store.jload(read, {}) or {}):
+        if kind == 'sound' and {'lines', 'tracks'} & set(store.jload(read, {}) or {}):
             side['script'] = read
         suffix = {**film.LANGS, 'script': script.SUFFIX}
         if not same:
