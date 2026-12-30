@@ -476,7 +476,8 @@
     cmpVer = n && n !== ver.v ? n : null;
     if (cmpVer && isPic()) { pic2.src = `${CFG.base}/media/${video.id}/${cmpVer}`; cmp.solo = false; cmp.x = 0.5; }
     else if (cmpVer) {
-      v2.src = `${CFG.base}/media/${video.id}/${cmpVer}`;      // silent: no need for the other language v2.hidden = false; cmp.solo = false; cmp.x = 0.5;
+      v2.src = `${CFG.base}/media/${video.id}/${cmpVer}`;      // silent: no need for the other language
+      v2.hidden = false; cmp.solo = false; cmp.x = 0.5;
       v2.addEventListener('loadedmetadata', () => syncCmp(true), { once: true });
     } else { v2.hidden = true; v2.removeAttribute('src'); $('wrap2').hidden = true; pic2.removeAttribute('src'); }
     layoutCmp(); renderVers(); renderTour();
