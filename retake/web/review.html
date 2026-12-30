@@ -17,7 +17,8 @@
   <button class="iconbtn" id="back" hidden data-i18n-title="back" aria-label="Back">
     <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
   </button>
-  <span class="mark" aria-hidden="true"><img src="/static/icon.svg" alt=""></span>
+  <button class="mark" id="homeMark"><img src="/static/icon.svg" alt=""></button>
+  <button class="btn small" id="toMain" hidden></button>
   <div class="heading">
     <div class="eyebrow" id="eyebrow"><b>Retake</b></div>
     <h1 id="h1"></h1>
@@ -35,7 +36,9 @@
 <main id="listView" class="page">
   <p class="lead" id="lead"></p>
   <div class="grid" id="grid" hidden></div>
+  <div id="hero"></div>
   <div class="inbox" id="inbox"></div>
+  <div class="inbox answered" id="answered"></div>
   <details class="older" id="older" hidden><summary id="olderSum"></summary><div class="inbox" id="olderList"></div></details>
   <div class="empty" id="listEmpty" hidden>
     <div class="tile"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4-2.5z"/></svg></div>

@@ -21,6 +21,7 @@
       edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
       waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed, check`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Wheel or pinch zooms. Move: the Move tool, Space + drag, or two fingers.', soundHint: 'Tap for a moment, drag for a stretch.',
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
+      film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -47,6 +48,7 @@
       edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
       waiting: 'Esperando você', nothing: 'Nada esperando.', older: (n) => `Antigos (${n})`, openN: (n) => `${n} nota${n === 1 ? '' : 's'} aberta${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} corrigidas, confira`, isNew: 'novo', seen: 'visto', took: 'Já em andamento', saved1: 'Resposta salva', k_film: 'filme', k_picture: 'imagem', k_sound: 'som', k_question: 'pergunta', fit: 'Largura', show: 'Ver', tMove: 'Mover', picHint: 'Arraste para desenhar. Roda ou pinça dá zoom. Mover: ferramenta Mover, Espaço + arrastar ou dois dedos.', soundHint: 'Toque para um momento, arraste para um trecho.',
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
+      film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -237,10 +239,12 @@
     $('listView').hidden = false; $('reviewView').hidden = true; $('back').hidden = true; $('vers').hidden = true;
     $('h1').textContent = W.waiting; if (project) $('eyebrow').textContent = project.title;
     document.title = `${W.waiting} · Retake`;
-    listKey = ''; renderList(); loadInbox().then(async () => { project = await api('/api/project'); if (!video) { listKey = ''; renderList(); } }).catch(() => {});
+    const at = listAt;
+    listKey = ''; renderList(); showHome(); window.scrollTo(0, at);
+    loadInbox().then(async () => { project = await api('/api/project'); if (!video) { listKey = ''; renderList(); showHome(); window.scrollTo(0, at); } }).catch(() => {});
   }
   let inbox = null, listKey = '';
-  const rowOf = (id) => inbox && [...inbox.items, ...inbox.older].find((x) => x.id === id);
+  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older].find((x) => x.id === id);
   async function loadInbox() { inbox = await api('/api/list'); return inbox; }
   function choiceButtons(r) {
     const box = document.createElement('div'); box.className = 'choices';
@@ -257,7 +261,30 @@
   async function choose(r, c) {
     if (!author) { askName(() => choose(r, c)); return; }
     try { const x = await post(`/api/answer/${r.id}`, { choice: c, author }); r.answer = x.answer; toast(W.saved1); } catch { await loadInbox().catch(() => {}); }
-    listKey = ''; if (video) renderAsk(); else renderList();
+    listKey = ''; changing.delete(r.id); if (video) renderAsk(); else renderList();
+  }
+  // the main film: always on top, whatever is newer
+  function hero(r) {
+    const d = document.createElement('div'); d.className = 'hero'; d.dataset.id = r.id;
+    d.innerHTML = `<button class="pic0" tabindex="-1" aria-hidden="true"></button><div class="b"><div class="ti"></div><div class="me"></div><div class="nn"></div><button class="btn primary go"></button></div>`;
+    d.querySelector('.ti').textContent = r.title; d.querySelector('.me').textContent = [r.version && `v${r.version}`, r.text].filter(Boolean).join(' · ');
+    d.querySelector('.nn').textContent = r.total ? W.notesLine(r.total, r.open, r.fixed) : '';
+    const x = project.videos.find((y) => y.id === r.id), ver0 = x?.versions.find((y) => y.v === r.version);
+    if (ver0) d.querySelector('.pic0').style.backgroundImage = `url("${encodeURI(ver0.poster != null ? `${CFG.base}/poster/${r.id}/${r.version}` : thumbUrl(r.id, r.version))}")`;
+    d.querySelector('.go').textContent = x && x.kind !== 'film' ? W.open : W.openFilm;
+    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
+    d.querySelector('.go').onclick = d.querySelector('.pic0').onclick = () => { location.hash = `#/${r.id}`; };
+    return d;
+  }
+  // an answered item is one line: what, and what was said; a tap on the answer brings the buttons back
+  const changing = new Set();
+  function folded(r) {
+    const d = document.createElement('div'); d.className = 'done-i'; d.dataset.id = r.id;
+    const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.id}`;
+    const said = document.createElement('button'); said.className = 'said'; said.textContent = `${r.answer.choice}${r.answer.taken ? ' ✓' : ''}`; said.title = r.answer.taken ? W.took : W.change;
+    said.onclick = () => { changing.has(r.id) ? changing.delete(r.id) : changing.add(r.id); listKey = ''; renderList(); };
+    d.append(t, said); if (changing.has(r.id)) d.append(choiceButtons(r));
+    return d;
   }
   function renderList() {
     if (!inbox) return;
@@ -277,8 +304,11 @@
       else { d.querySelector('.li').style.whiteSpace = 'normal'; d.style.cursor = 'default'; }
       return d;
     };
-    $('lead').hidden = !!inbox.items.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
-    $('inbox').replaceChildren(...inbox.items.map(row));
+    const done = inbox.items.filter((r) => r.answer);
+    $('lead').hidden = !!inbox.items.length || !!inbox.main; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
+    $('hero').replaceChildren(...(inbox.main ? [hero(inbox.main)] : []));
+    $('inbox').replaceChildren(...inbox.items.filter((r) => !r.answer).map(row));
+    $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
     $('older').hidden = !inbox.older.length; $('olderSum').textContent = W.older(inbox.older.length);
     $('olderList').replaceChildren(...inbox.older.map(row));
   }
@@ -295,6 +325,16 @@
     el.replaceChildren(words, x);
     if (r.choices.length) el.append(choiceButtons(r));
   }
+  function showHome() {
+    const m = inbox && inbox.main;
+    $('toMain').hidden = !m || (video && video.id === m.id); $('toMain').textContent = W.film;
+    $('homeMark').title = m ? m.title : ''; $('homeMark').setAttribute('aria-label', m ? m.title : W.back);
+  }
+  $('toMain').onclick = $('homeMark').onclick = () => { if (inbox?.main) location.hash = `#/${inbox.main.id}`; else location.hash = ''; };
+  // Back returns to the same place in the list
+  let listAt = 0;
+  history.scrollRestoration = 'manual';
+  window.addEventListener('scroll', () => { if (!video && !$('listView').hidden) listAt = window.scrollY; }, { passive: true });
   setInterval(async () => {
     if (document.hidden || !project || video) return;
     try { const p = await api('/api/project'); project = p; await loadInbox(); renderList(); } catch {}
@@ -302,6 +342,7 @@
 
   // ---------------------------------------------------------------- one video
   function openVideo(x, n) {
+    if (!$('listView').hidden) listAt = window.scrollY;
     const changed = !video || video.id !== x.id;
     video = x;
     const target = x.versions.find((y) => y.v === n) || x.versions[x.versions.length - 1];
@@ -310,7 +351,8 @@
     $('h1').textContent = title; $('eyebrow').textContent = project.title;
     document.title = `${title} · Retake`;
     $('reviewView').className = `review kind-${x.kind}`;
-    document.body.classList.add('reviewing'); $('foldBtn').hidden = false;
+    document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome();
+    if (changed) window.scrollTo(0, 0);
     renderAsk();
     if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); }
     if (!changed && ver && ver.v === target.v && v.getAttribute('src')) return renderVers();      // already on it: don't load it again
