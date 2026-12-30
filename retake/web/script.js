@@ -6,14 +6,14 @@
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
-    fresh: 'resposta nova', which: 'Qual texto?', board: 'O quadro', shot: (n) => `plano ${n}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
+    fresh: 'resposta nova', oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
-    fresh: 'new answer', which: 'Which words?', board: 'The board', shot: (n) => `shot ${n}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
+    fresh: 'new answer', oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
@@ -628,8 +628,11 @@
     if (key !== stageKey) { if (!stageKey.startsWith(`${now.s.id}|`)) strokes = []; stageKey = key; $('bPic').src = shotUrl(files[k]); $('bPic').alt = `${W.shot(now.s.id)}: ${now.s.title || ''}`; } else ink();
     const x = Math.min(100, (t / total()) * 100); if ($('bHead')) $('bHead').style.left = `${x}%`;
     const box = $('bTime'); if (!audio.paused && box.scrollWidth > box.clientWidth) box.scrollLeft = (x / 100) * box.scrollWidth - box.clientWidth / 2;
-    const lit = pointed?.shot || (pointed?.shots && data.shots.find((s) => String(s.id) === String(pointed.shots[0]))) || (open?.kind === 'shot' ? open.shot : open?.shots ? data.shots.find((s) => String(s.id) === String(open.shots[0])) : a.s);
-    under(lit);
+    // which shots the words below are about: what is pointed at or open, else what is being said now
+    const about = pointed || (open || null), spoken = timing(track).find((r) => r.x.kind === 'say' && r.start <= t && t < r.end);
+    const ids = about ? (about.shot ? [String(about.shot.id)] : (about.shots || []).map(String)) : spoken?.x.shots?.length > 1 ? spoken.x.shots.map(String) : [String(a.s.id)];
+    under(ids.length ? ids : [String(a.s.id)]);
+    if (openId == null) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
   }
   // point at a line or a shot: what goes with it is lit, in both rows
@@ -643,11 +646,13 @@
   function point(x) { if (pointed === x) return; pointed = x; light(); screen(); }
   // the words whole, under the timeline: the lit shot's lines in every version, what differs marked
   let underKey = '';
-  function under(s) {
-    const box = $('bText'), sid = String(s.id), rows_ = tracks().map((t) => ({ t, list: linesOf(t.id).filter((x) => x.kind === 'say' && (x.shots || []).map(String).includes(sid)) }));
-    const key = JSON.stringify([sid, track, openId, rows_.map((r) => r.list.map((x) => [nowText(x), state(x)]))]);
+  const shotName = (ids) => (ids.length > 1 ? W.shots(ids) : W.shot(ids[0]));
+  function under(ids) {
+    const box = $('bText'), shots = data.shots.filter((s) => ids.includes(String(s.id)));
+    const rows_ = tracks().map((t) => ({ t, list: linesOf(t.id).filter((x) => x.kind === 'say' && (x.shots || []).map(String).some((i) => ids.includes(i))) }));
+    const key = JSON.stringify([ids, track, openId, rows_.map((r) => r.list.map((x) => [nowText(x), state(x)]))]);
     if (key === underKey) return; underKey = key;
-    box.replaceChildren(el('p', 'bcap', `${s.id} · ${s.title || ''}${s.sound ? ` · ${s.sound}` : ''}`));
+    box.replaceChildren(el('p', 'bcap', `${ids.join(' and ')} · ${shots.map((s) => s.title || '').join(' + ')}${shots.length === 1 && shots[0].sound ? ` · ${shots[0].sound}` : ''}`));
     for (const r of rows_) {
       const line = el('div', `btext${r.t.id === track ? ' on' : ''}`);
       if (tracks().length > 1) line.append(el('b', null, r.t.id));
@@ -658,9 +663,10 @@
         nowText(x).split(/\s+/).forEach((w, i) => { if (i) p.append(' '); const differs = others.size && bare(w)[0] && !others.has(bare(w)[0]); p.append(differs ? el('ins', null, w) : document.createTextNode(w)); });
         p.onclick = () => { if (r.t.id !== track) useTrack(r.t.id); openLine(x); }; words_.append(p);
       }
-      if (!r.list.length) words_.append(el('p', 'nowords', W.noWords(+s.secs || 0)));
+      if (!r.list.length) words_.append(el('p', 'nowords', W.noWords(+shots[0]?.secs || 0)));
       line.append(words_); box.append(line);
     }
+    box.querySelector('.btext.on')?.scrollIntoView({ block: 'nearest' });      // on a short screen the area scrolls to the lit version
   }
   const questions = () => [['tracks', data.replaces?.tracks], ['board', data.replaces?.board]].map(([what, item]) => ({ what, item, row: item && server().rowOf(item) })).filter((q) => q.row?.choices.length);
   function ask(q) {
@@ -701,11 +707,28 @@
       return row_;
     });
     const head = el('i', 'bhead'); head.id = 'bHead';
-    const scale = el('div', 'bscale'); scale.style.setProperty('--secs', whole); scale.append(strip, ...rowsEl, head);
+    const scale = el('div', 'bscale'); scale.style.setProperty('--secs', whole); scale.append(strip, ...rowsEl, ...shotsAt().slice(1).map((a) => { const i = el('i', 'bsep'); i.style.left = pct(a.t); return i; }), head);
     const at = $('bTime').scrollLeft; $('bTime').replaceChildren(scale); $('bTime').scrollLeft = at;
     const qs = questions(); $('bAsk').replaceChildren(...qs.map(ask));
     $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
-    underKey = ''; light(); screen();
+    narrowBlocks(); textRoom(); underKey = ''; light(); screen();
+  }
+  let ruler = null;
+  function narrowBlocks() {
+    ruler ||= el('canvas').getContext('2d');
+    $('bTime').querySelectorAll('.bline').forEach((b) => {
+      const span = b.querySelector('span'); ruler.font = getComputedStyle(span).font;
+      const longest = Math.max(...span.textContent.split(/\s+/).map((w) => ruler.measureText(w).width));
+      b.classList.toggle('bare', longest > b.clientWidth - 12);
+    });
+  }
+  // 3. the words under the rows are always whole: room for the longest shot, so nothing jumps either
+  function textRoom() {
+    const box = $('bText'); box.style.height = 'auto';
+    let most = 0; const all = shotsAt().map((a) => String(a.s.id));
+    for (const x of data.lines.filter((x) => x.shots?.length > 1)) { underKey = ''; under(x.shots.map(String)); most = Math.max(most, box.scrollHeight); }
+    for (const id of all) { underKey = ''; under([id]); most = Math.max(most, box.scrollHeight); }
+    box.style.height = `${most}px`;
   }
   // drawing on the picture, as on a film: the note goes to the shot on screen
   function tools() {
@@ -928,7 +951,10 @@
         $('sLines').textContent = ''; $('sRest').hidden = true; tools(); audio = live; useTrack(tracks()[0].id, 0); render(); loadBox(boxLine());
       } else { render(); loadBox(boxLine()); pump(); }
       $('sAsk').replaceChildren();
-      if (data.see) { const k = button('see-item', `→ ${server().titleOf(data.see)}`, () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item: data.see })); } catch {} location.hash = `#/${data.see}`; }); $('sAsk').append(k); }
+      for (const item of [data.see, data.replaces?.tracks, data.replaces?.board].filter(Boolean)) {
+        const k = button('see-item', W.oldNotes(server().titleOf(item), server().notesOf(item)), () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item })); } catch {} location.hash = `#/${item}`; });
+        $('sAsk').append(k);
+      }
       const back = server().goLine; server().goLine = null;
       if (back != null && lineOf(back)) openLine(lineOf(back), { scroll: true });
       toNote();

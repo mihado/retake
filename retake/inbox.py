@@ -46,9 +46,10 @@ def files() -> dict:
     if not d or not os.path.isdir(d):
         return out
     rank = {'film': 0, 'picture': 1, 'sound': 2}
+    boards = {f for n in os.listdir(d) if n.endswith(script.SUFFIX) for f in script.images(store.jload(os.path.join(d, n), {}) or {})}
     for f in sorted(os.listdir(d), key=lambda f: rank.get(store.kind(f), 9)):
         stem = os.path.splitext(f)[0]
-        if store.kind(f) and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
+        if store.kind(f) and f not in boards and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
             out.setdefault(stem, f)
             if out[stem] != f:
                 out[f'{stem} ({store.kind(f)})'] = f
@@ -200,7 +201,7 @@ def _save_answers(project: dict, a: dict):
 
 def item(project: dict, iid: str) -> dict | None:
     got = listing(project)
-    return next((x for x in got['items'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
+    return next((x for x in got['items'] + got['replaced'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
 
 
 def outdated(a: dict | None, version: int | None, changed: float) -> bool:
@@ -273,6 +274,29 @@ def open_item(project: dict, iid: str) -> None:
             store.jsave(state_path(project), s)
 
 
+def boards(project: dict, items: list, older: list) -> list:
+    """A storyboard that "replaces" older items stands for them: one row, their questions on it, their answers
+    still kept under their own ids. Returns the rows taken off the list."""
+    have, gone = videos(project), []
+    for row in items + older:
+        v = have.get(row['id'])
+        d = v and script.load(project, v['versions'][-1])
+        if not d or not d.get('shots'):
+            continue
+        first = next((f for s in d['shots'] for f in s.get('images') or []), None)
+        if first:
+            row['picture'] = f'shot/{row["id"]}/{v["versions"][-1]["v"]}/{first}'
+        over = d.get('replaces') or {}
+        for what in ('tracks', 'board'):
+            old = next((r for r in items + older if r['id'] == over.get(what)), None)
+            if old:
+                items[:] = [r for r in items if r is not old]
+                older[:] = [r for r in older if r is not old]
+                gone.append(old)
+                row.setdefault('questions', []).append({'what': what, 'id': old['id']})
+    return gone
+
+
 def waiting(project: dict, rows: list) -> list:
     """Notes where choices were offered and neither a tap nor a word has answered, whatever item they are on."""
     taps, out = answers(project), []
@@ -332,6 +356,15 @@ def listing(project: dict) -> dict:
     for iid, v in have.items():
         if iid not in used:
             older.append(row(iid, project.get('titles', {}).get(iid) or v['title'], '', None, []))
+    with _lock:      # a board must be in the project to be read
+        for stem, name in found.items():
+            if name.endswith(script.SUFFIX) and (store.jload(os.path.join(source(), name), {}) or {}).get('shots'):
+                sync(project, stem, name, have)
+    have = videos(project)
+    for r in items + older:
+        if r['id'] in have and r['version'] is None:
+            r['version'] = have[r['id']]['latest']
+    replaced = boards(project, items, older)
     for group in (items, older):
         group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
     # the one thing that is always on top
@@ -339,4 +372,4 @@ def listing(project: dict) -> dict:
     pinned = next((x['id'] for x in listed if x['main']), None) or (named if named in aliases().values() else vid_of(named) if named in found else named) or None
     main = next((r for r in items + older if r['id'] == pinned), None)
     return {'items': [r for r in items if r is not main], 'older': [r for r in older if r is not main], 'main': main,
-            'asks': waiting(project, items + older)}
+            'asks': waiting(project, items + older + replaced), 'replaced': replaced}
