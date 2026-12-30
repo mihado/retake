@@ -18,6 +18,7 @@
       rangeStart: 'Range start', rangeEnd: 'Range end', add: 'Add note', at: 'at', notes: 'Notes', fPending: 'To do', fFixed: 'Fixed', fAll: 'All',
       nameQ: 'What is your name?', nameWhy: 'It shows on your notes, so the editor knows who asked.', namePh: 'Your name', continue: 'Continue',
       helpTitle: 'How it works', frame: 'frame', range: 'range', drawing: 'drawing', drawings: 'drawings', point: 'point', remove: 'Remove',
+      edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -41,6 +42,7 @@
       rangeStart: 'Início do trecho', rangeEnd: 'Fim do trecho', add: 'Adicionar nota', at: 'em', notes: 'Notas', fPending: 'A fazer', fFixed: 'Corrigidas', fAll: 'Todas',
       nameQ: 'Qual é o seu nome?', nameWhy: 'Ele aparece nas suas notas, para quem edita saber quem pediu.', namePh: 'Seu nome', continue: 'Continuar',
       helpTitle: 'Como funciona', frame: 'quadro', range: 'trecho', drawing: 'desenho', drawings: 'desenhos', point: 'ponto', remove: 'Tirar',
+      edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -64,6 +66,7 @@
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => (el.placeholder = W[el.dataset.i18nPh]));
 
   // ---------------------------------------------------------------- state
+  const T = window.TIMING;
   const v = $('v'), v2 = $('v2'), stage = $('stage'), ov = $('ov'), tl = $('tl'), txt = $('txt');
   let project = null, video = null, ver = null, cmpVer = null;
   let notes = [], notesMtime = 0;
@@ -77,14 +80,6 @@
     browserId = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     try { localStorage.setItem('retake-browser', browserId); } catch {}
   }
-  let browserHash = '';
-  (async () => {
-    try {
-      const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('retake:' + browserId));
-      browserHash = [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
-      if (video) render();
-    } catch {}
-  })();
   let tool = 'pin', color = '#FF4D3A';
   let draft = { pin: null, shapes: [] }, live = null;
   let range = { a: null, b: null }, loopOn = false, selected = null;
@@ -95,7 +90,7 @@
   const fps = () => (ver && ver.fps) || 30;
   const pad = (x, n = 2) => String(x).padStart(n, '0');
   const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return `${pad(m)}:${pad(s.toFixed(2), 5)}`; };
-  const frameOf = (t) => Math.round((t || 0) * fps());
+  const frameOf = (t) => T.frameOf(t, fps());
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ago = (iso) => {
     const d = (Date.now() - new Date(iso).getTime()) / 1000; if (!isFinite(d)) return '';
@@ -112,7 +107,8 @@
 
   // ---------------------------------------------------------------- server
   async function api(path, body) {
-    const r = await fetch(CFG.base + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+    const who = { 'X-Retake-Browser': browserId, 'X-Retake-Name': encodeURIComponent(author) };
+    const r = await fetch(CFG.base + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store', headers: who });
     const j = await r.json().catch(() => ({}));
     if (r.status === 429) throw new Error(W.tooFast);
     if (!r.ok) throw new Error(j.error || r.status);
@@ -146,6 +142,52 @@
     $('eyebrow').innerHTML = '<b>Retake</b>';
     document.title = `${project.title} · Retake`;
     return project;
+  }
+
+  // ---------------------------------------------------------------- the film's shots and lines; the same moment in another version
+  const films = {}, maps = {};     // by "video/version" and "video/from/to"
+  const keyOf = (x) => project.videos.find((y) => y.id === video.id).versions.find((y) => y.v === x);
+  async function loadFilm() {
+    const vid = video.id, ids = video.versions.map((y) => y.v);
+    const want = ids.filter((n) => keyOf(n)?.film);
+    await Promise.all([
+      ...want.filter((n) => !films[`${vid}/${n}`]).map(async (n) => { films[`${vid}/${n}`] = await api(`/api/film/${vid}/${n}`); }),
+      ...want.flatMap((a) => want.filter((b) => a !== b && !maps[`${vid}/${a}/${b}`]).map(async (b) => { maps[`${vid}/${a}/${b}`] = (await api(`/api/map/${vid}/${a}/${b}`)).segments; })),
+    ]);
+  }
+  // the time of t (in version a) in version b; the same second when a version has no json; null when the shot is gone
+  function moved(t, a, b) {
+    if (a === b) return t;
+    const segs = video && maps[`${video.id}/${a}/${b}`];
+    return segs ? T.mapT(segs, t, fps()) : t;
+  }
+  // where a note is in the version on screen: where the fix was said to show, else the same moment
+  const here = (n) => (n.look && n.look.v === ver.v ? n.look.t : moved(n.t, n.version, ver.v) ?? n.t);
+  const posterUp = () => !$('poster').hidden;
+  function showPoster() {
+    const on = ver.poster != null;
+    $('poster').hidden = !on; if (on) $('poster').src = `${CFG.base}/poster/${video.id}/${ver.v}`;
+  }
+  const hidePoster = () => { $('poster').hidden = true; };
+  // a tap on the poster goes to that very picture, so what is drawn on is what gets saved
+  function leavePoster() { if (!posterUp()) return; const t = ver.poster; v.addEventListener('seeked', hidePoster, { once: true }); v.currentTime = t; }
+  v.addEventListener('play', hidePoster);
+  v.addEventListener('seeking', () => { if (posterUp() && Math.abs(v.currentTime - ver.poster) > 0.01) hidePoster(); });
+  function showNow() {
+    const code = curLang() === 'eng' ? 'en' : 'vi';
+    const f = video && ver && films[`${video.id}/${ver.v}`], d = f && (f[code] || f.vi);
+    $('now').hidden = !d; if (!d) return;
+    const t = posterUp() ? ver.poster : v.currentTime;
+    let shot = ''; for (const [s, name] of d.shots) if (s <= t + 0.001) shot = name.replace(/^\d+ /, '');
+    const k = d.lines.findIndex(([a, b]) => t >= a && t <= b + 0.3), line = k < 0 ? '' : d.texts[k];
+    if ($('nowShot').textContent !== shot) $('nowShot').textContent = shot;
+    if ($('nowLine').textContent !== line) $('nowLine').textContent = line;
+  }
+  // the picture can only be saved once the file has it: wait for loading and seeking to finish
+  async function settle() {
+    if (posterUp()) leavePoster();
+    for (let i = 0; i < 300; i++) { if (!switching && T.ready(v)) return true; await new Promise((r) => setTimeout(r, 100)); }
+    toast(W.stillLoading, { warn: true, ms: 5000 }); return false;
   }
 
   // ---------------------------------------------------------------- name
@@ -212,8 +254,10 @@
     $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = false;
     $('h1').textContent = x.title; $('eyebrow').textContent = project.title;
     document.title = `${x.title} · Retake`;
-    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; clearDraft(); }
+    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); }
+    if (!changed && ver && ver.v === target.v && v.getAttribute('src')) return renderVers();      // already on it: don't load it again
     setVersion(target.v, !changed);
+    loadFilm().then(() => render()).catch(() => {});
     if (changed) loadNotes(true);
   }
   function renderVers() {
@@ -245,12 +289,14 @@
     }
   }
   function setVersion(n, keepTime) {
-    const t = keepTime ? v.currentTime : 0;
+    const old = ver && ver.v, was = keepTime ? v.currentTime : 0;
     ver = video.versions.find((y) => y.v === n) || video.versions[video.versions.length - 1];
+    const t = old && was ? moved(was, old, ver.v) ?? was : was;      // stay on the same moment
     if (cmpVer === ver.v) cmpVer = null;
     setAspect(ver.width, ver.height);
     $('wait').hidden = ver.ready !== false;
     v.src = mediaUrl(video.id, ver.v);
+    if (t) hidePoster(); else showPoster();
     if (t) v.addEventListener('loadedmetadata', () => { v.currentTime = Math.min(t, v.duration || t); }, { once: true });
     renderVers(); layoutCmp(); if (cmpVer) setCompare(cmpVer);
     loadWave(mediaUrl(video.id, ver.v));
@@ -285,6 +331,8 @@
         const nv = p.videos.find((x) => x.id === video.id);
         if (nv) {
           const oldLatest = video.latest; video = nv; ver = nv.versions.find((y) => y.v === ver.v) || ver;
+          loadFilm().then(() => { showNow(); drawTL(); }).catch(() => {});
+          if (ver.poster != null && !v.currentTime && v.paused && !posterUp()) showPoster();
           if (nv.latest > oldLatest) toast(W.newVersion(nv.latest), { action: [W.open, () => { location.hash = `#/${nv.id}/v${nv.latest}`; }], ms: 10000 });
           if (ver.ready !== false && !$('wait').hidden) { $('wait').hidden = true; v.src = mediaUrl(video.id, ver.v); }
           renderVers();
@@ -307,7 +355,7 @@
   function setCompare(n) {
     cmpVer = n && n !== ver.v ? n : null;
     if (cmpVer) {
-      v2.src = mediaUrl(video.id, cmpVer); v2.hidden = false; cmp.solo = false; cmp.x = 0.5;
+      v2.src = `${CFG.base}/media/${video.id}/${cmpVer}`;      // silent: no need for the other language v2.hidden = false; cmp.solo = false; cmp.x = 0.5;
       v2.addEventListener('loadedmetadata', () => syncCmp(true), { once: true });
     } else { v2.hidden = true; v2.removeAttribute('src'); }
     layoutCmp(); renderVers(); renderTour();
@@ -322,10 +370,22 @@
     if (cmp.solo) v2.style.clipPath = 'none';
     else { v2.style.clipPath = `inset(0 0 0 ${cmp.x * 100}%)`; $('wipe').style.left = cmp.x * 100 + '%'; }
   }
-  const syncCmp = (force) => { if (!cmpVer || !v2.duration) return; if (force || Math.abs(v2.currentTime - v.currentTime) > 0.08) v2.currentTime = Math.min(v.currentTime, v2.duration); };
+  function otherTime(t) {
+    const n = selected != null && notes.find((x) => x.id === selected);
+    if (n && n.version === cmpVer && Math.abs(t - here(n)) < 0.6) return Math.max(0, n.t + (t - here(n)));     // "before" = the note's own picture
+    return moved(t, ver.v, cmpVer) ?? t;
+  }
+  const syncCmp = (force) => {
+    if (!cmpVer || !v2.duration) return;
+    const t = T.mid(Math.min(otherTime(v.currentTime), v2.duration), fps());
+    if (force || Math.abs(v2.currentTime - t) > 0.08) v2.currentTime = t;
+    const lost = moved(v.currentTime, ver.v, cmpVer) == null;
+    $('tagR').textContent = lost ? W.gone(cmpVer) : `${ver.v > cmpVer ? W.before : W.now} · v${cmpVer} · ${fmt(v2.currentTime)}`;
+  };
   v.addEventListener('play', () => { if (cmpVer) { syncCmp(true); v2.playbackRate = v.playbackRate; v2.play().catch(() => {}); } });
   v.addEventListener('pause', () => { if (cmpVer) { v2.pause(); syncCmp(true); } });
   v.addEventListener('seeked', () => syncCmp(true));
+  v2.addEventListener('seeked', () => { if (cmpVer) syncCmp(false); });
   {
     let drag = false; const w = $('wipe');
     w.addEventListener('pointerdown', (e) => { drag = true; w.setPointerCapture(e.pointerId); e.stopPropagation(); });
@@ -342,7 +402,7 @@
     $('addAt').textContent = `${W.at} ${fmt(range.a ?? t)}`;
     $('icPlay').hidden = !v.paused; $('icPause').hidden = v.paused;
     if (!v.paused) syncCmp(false);
-    drawOv(); drawTL(); markCurrent();
+    drawOv(); drawTL(); markCurrent(); showNow();
     if (!v.paused) requestAnimationFrame(tick);
   }
   ['play', 'pause', 'seeked', 'loadedmetadata', 'timeupdate'].forEach((ev) => v.addEventListener(ev, tick));
@@ -410,7 +470,7 @@
     g.lineWidth = Math.max(2, r * .16); g.strokeStyle = '#fff'; g.stroke();
     g.fillStyle = '#fff'; g.font = `600 ${Math.round(r * .9)}px ui-monospace,Menlo,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + 1);
   }
-  const nearNote = (n, t) => t >= n.t - 0.75 && t <= (n.t2 ?? n.t) + 0.75;
+  const nearNote = (n, t) => t >= here(n) - 0.75 && t <= here(n) + ((n.t2 ?? n.t) - n.t) + 0.75;
   function drawOv() {
     const dpr = window.devicePixelRatio || 1, Wd = stage.clientWidth, H = stage.clientHeight;
     if (ov.width !== Math.round(Wd * dpr) || ov.height !== Math.round(H * dpr)) { ov.width = Math.round(Wd * dpr); ov.height = Math.round(H * dpr); }
@@ -429,7 +489,7 @@
   }
   ov.addEventListener('pointerdown', (e) => {
     if (!video) return;
-    v.pause(); const p = toNorm(e);
+    v.pause(); leavePoster(); const p = toNorm(e);
     if (tool === 'pin') { draft.pin = p; refreshDraft(); drawOv(); return; }
     ov.setPointerCapture(e.pointerId);
     live = tool === 'pen' ? { type: 'pen', color, pts: [p] } : { type: tool, color, a: p, b: p };
@@ -454,7 +514,7 @@
   setTool(tool); setSwatch();
   const undoShape = () => { if (draft.shapes.length) draft.shapes.pop(); else if (draft.pin) draft.pin = null; refreshDraft(); drawOv(); };
   $('undo').onclick = undoShape;
-  function clearDraft() { draft = { pin: null, shapes: [] }; range = { a: null, b: null }; setLoop(false); refreshDraft(); drawOv(); drawTL(); }
+  function clearDraft() { stopEditing(); draft = { pin: null, shapes: [] }; range = { a: null, b: null }; setLoop(false); refreshDraft(); drawOv(); drawTL(); }
   function chip(el, label, onRemove) {
     el.hidden = false; el.innerHTML = ''; el.append(document.createTextNode(label));
     const b = document.createElement('button'); b.innerHTML = X_ICON; b.title = W.remove; b.setAttribute('aria-label', W.remove); b.onclick = onRemove; el.append(b);
@@ -465,6 +525,24 @@
     const bits = []; if (draft.pin) bits.push(W.point); if (draft.shapes.length) bits.push(draft.shapes.length === 1 ? `1 ${W.drawing}` : `${draft.shapes.length} ${W.drawings}`);
     if (bits.length) chip($('drawChip'), bits.join(' + '), () => { draft = { pin: null, shapes: [] }; refreshDraft(); drawOv(); });
     else $('drawChip').hidden = true;
+  }
+  // ---------------------------------------------------------------- change your own note: it comes back into the box
+  let editing = null;
+  function stopEditing() {
+    if (editing == null) return;
+    editing = null; txt.value = ''; $('editChip').hidden = true; $('addWord').textContent = W.add;
+  }
+  async function startEdit(n) {
+    tour = null; setCompare(null);
+    if (n.version !== ver.v) { location.hash = `#/${video.id}/v${n.version}`; setVersion(n.version, false); }
+    clearDraft(); editing = n.id; selected = null; hidePoster();
+    txt.value = n.text; draft = { pin: n.pin ? [...n.pin] : null, shapes: JSON.parse(JSON.stringify(n.drawing || [])) };
+    $('addWord').textContent = W.saveChange;
+    chip($('editChip'), W.changing(n.id), () => { clearDraft(); render(); });
+    refreshDraft();
+    const go = () => seekTo(T.mid(n.t, fps()));
+    if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+    render(); txt.focus(); stage.scrollIntoView({ block: 'nearest' });
   }
   const markA = () => { if (!video) return; range.a = +v.currentTime.toFixed(3); if (range.b != null && range.b <= range.a) range.b = null; refreshDraft(); drawTL(); tick(); };
   const markB = () => { if (!video) return; const t = +v.currentTime.toFixed(3); if (range.a == null || t <= range.a) { toast(W.startFirst); return; } range.b = t; refreshDraft(); drawTL(); };
@@ -487,13 +565,21 @@
     const s = txt.value.trim(); if (!s) { txt.focus(); toast(W.writeFirst); return; }
     if (!video || switching) return;
     if (!author) { askName(() => $('add').click()); return; }
-    if (range.a != null && Math.abs(v.currentTime - range.a) > 0.02) { v.currentTime = range.a; await new Promise((r) => v.addEventListener('seeked', r, { once: true })); }
-    const n = { version: ver.v, t: +(range.a ?? v.currentTime).toFixed(3), t2: range.b != null ? +range.b.toFixed(3) : null, text: s, author, browser: browserId, lang: curLang(),
+    $('add').disabled = true;
+    if (!(await settle())) { $('add').disabled = false; return; }
+    if (editing == null && range.a != null && Math.abs(v.currentTime - range.a) > 0.02) { v.currentTime = range.a; await new Promise((r) => v.addEventListener('seeked', r, { once: true })); }
+    const n = { version: ver.v, t: +(range.a ?? v.currentTime).toFixed(6), t2: range.b != null ? +range.b.toFixed(6) : null, text: s, author, browser: browserId, lang: curLang(),
       pin: draft.pin ? draft.pin.map((x) => +x.toFixed(4)) : null, drawing: draft.shapes };
     n.id = notes.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;   // best guess for the label on the picture
+    const id = editing;
+    if (id != null) n.id = id;
     n.image = snapshot(n);
-    $('add').disabled = true;
     try {
+      if (id != null) {
+        const old = notes.find((x) => x.id === id);
+        await act(old, { action: 'edit', text: s, drawing: n.drawing, pin: n.pin, image: n.image });
+        clearDraft(); render(); toast(W.saved); return;
+      }
       const r = await post(`/api/notes/${video.id}`, n);
       notes.push(r.note); notes.sort((a, b) => a.t - b.t || a.id - b.id);
       txt.value = ''; clearDraft(); selected = null; render(); toast(W.saved);
@@ -507,8 +593,8 @@
   document.querySelectorAll('#filt button').forEach((b) => (b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('#filt button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
   const when = (n) => (n.t2 != null ? `${fmt(n.t)} → ${fmt(n.t2)}` : fmt(n.t));
   function goNote(n) {
-    selected = n.id; seekTo(n.t);
-    range = n.t2 != null ? { a: n.t, b: n.t2 } : { a: null, b: null };
+    stopEditing(); selected = n.id; hidePoster(); seekTo(T.mid(here(n), fps()));
+    range = n.t2 != null ? { a: here(n), b: here(n) + n.t2 - n.t } : { a: null, b: null };
     refreshDraft(); render();
   }
   function render() {
@@ -517,10 +603,10 @@
     const shown = notes.filter(visible);
     for (const n of shown) {
       const d = document.createElement('div'); d.className = `note st-${n.status}` + (n.id === selected ? ' picked' : ''); d.dataset.id = n.id; d.tabIndex = 0;
-      const own = CFG.owner || (!!browserHash && n.browser === browserHash);
+      const own = CFG.owner || !!n.mine;
       d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(when(n))}</button><span class="author"></span><span>${esc(W.onV(n.version))}</span>
-        <span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span></div>
+        <span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>${n.taken_by && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
@@ -539,6 +625,7 @@
       else if (n.status === 'approved' || n.status === 'still_there') mk(W.reopen, () => act(n, { action: 'status', status: 'open' }), 'btn small ghost');
       // the owner (a human editor) closes the loop here; agents use the CLI / MCP
       if (CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => act(n, { action: 'fixed', version: video.latest }), 'btn small primary');
+      if (own && (n.status === 'open' || n.status === 'still_there')) mk(W.edit, () => startEdit(n), 'btn small ghost');
       mk(W.reply, () => openReply(n, body), 'btn small ghost');
       body.append(acts);
       d.querySelector('.t').onclick = (e) => { e.stopPropagation(); goNote(n); };
@@ -591,15 +678,16 @@
     const ids = notes.filter((n) => n.status === 'fixed').map((n) => n.id);
     if (!ids.length) return; tour = { ids, i: 0 }; showTourNote();
   }
-  function showTourNote() {
+  async function showTourNote() {
+    await loadFilm().catch(() => {});
     const n = tour && notes.find((x) => x.id === tour.ids[tour.i]);
     if (!n) { tour = null; render(); return; }
     // show the version that has the fix, next to the one the note was written on
     const fixedIn = n.fixed_in && video.versions.some((y) => y.v === n.fixed_in) ? n.fixed_in : video.latest;
     if (ver.v !== fixedIn) { location.hash = `#/${video.id}/v${fixedIn}`; setVersion(fixedIn, false); }
     if (n.version !== ver.v && video.versions.some((y) => y.v === n.version)) setCompare(n.version);
-    selected = n.id; range = n.t2 != null ? { a: n.t, b: n.t2 } : { a: null, b: null };
-    const go = () => { seekTo(Math.max(0, n.t2 != null ? n.t : n.t - 0.5)); if (n.t2 != null) setLoop(true); };
+    selected = n.id; hidePoster(); range = n.t2 != null ? { a: here(n), b: here(n) + n.t2 - n.t } : { a: null, b: null };
+    const go = () => { seekTo(T.mid(here(n), fps())); if (n.t2 != null) setLoop(true); };
     if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
     refreshDraft(); render();
   }
@@ -618,7 +706,7 @@
   }
   async function tourAct(a) {
     if (!tour) return; const n = notes.find((x) => x.id === tour.ids[tour.i]);
-    if (a === 'play') { seekTo(Math.max(0, n.t - 1)); v.play(); return; }
+    if (a === 'play') { seekTo(Math.max(0, here(n) - 1)); v.play(); return; }
     if (a === 'ab') { toggleAB(); return; }
     if (a === 'end') { tour = null; setLoop(false); range = { a: null, b: null }; refreshDraft(); render(); return; }
     if (a === 'ok' && n) { try { await act(n, { action: 'status', status: 'approved' }); } catch { return; } }
@@ -650,8 +738,8 @@
     const col = STCOL();
     for (const n of notes) {
       if (!visible(n) && n.id !== selected) continue;
-      const x = X(n.t); g.fillStyle = n.status === 'fixed' ? ink : col[n.status] || col.open;
-      if (n.t2 != null) { g.globalAlpha = .4; g.fillRect(x, 4, Math.max(2, X(n.t2) - x), 6); g.globalAlpha = 1; }
+      const x = X(here(n)); g.fillStyle = n.status === 'fixed' ? ink : col[n.status] || col.open;
+      if (n.t2 != null) { g.globalAlpha = .4; g.fillRect(x, 4, Math.max(2, X(here(n) + n.t2 - n.t) - x), 6); g.globalAlpha = 1; }
       g.beginPath(); g.arc(x, 7, n.id === selected ? 6 : 4.5, 0, Math.PI * 2); g.fill();
     }
     if (d) { g.fillStyle = acc; g.fillRect(px - 1, 14, 2, H - 14); }
@@ -661,7 +749,7 @@
     const tlT = (e) => { const r = tl.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * (v.duration || 0); };
     tl.addEventListener('pointerdown', (e) => {
       if (!v.duration) return; const r = tl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      if (y < 16) { const hit = notes.filter(visible).find((n) => Math.abs((n.t / v.duration) * r.width - x) < 9); if (hit) { goNote(hit); return; } }
+      if (y < 16) { const hit = notes.filter(visible).find((n) => Math.abs((here(n) / v.duration) * r.width - x) < 9); if (hit) { goNote(hit); return; } }
       scrub = true; tl.setPointerCapture(e.pointerId); seekTo(tlT(e));
     });
     tl.addEventListener('pointermove', (e) => { if (scrub) seekTo(tlT(e)); });
@@ -693,7 +781,7 @@
     if (K === 'o') return markB();
     if (k === ',' || k === '.') {
       const L = sortedNotes(), t = v.currentTime;
-      const n = k === '.' ? L.find((x) => x.t > t + 0.02) : [...L].reverse().find((x) => x.t < t - 0.02);
+      const n = k === '.' ? L.find((x) => here(x) > t + 0.05) : [...L].reverse().find((x) => here(x) < t - 0.05);
       if (n) goNote(n); return;
     }
     if (K === 'n') { e.preventDefault(); v.pause(); txt.focus(); return; }

@@ -211,3 +211,10 @@ h1 { margin: 0; font-size: var(--fs-title); font-weight: 600; letter-spacing: va
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .sheetcard .sign { color: var(--muted); font-size: var(--fs-caption); text-align: center; margin: 16px 0 0; }
 .sheetcard .sign a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* first bright picture until Play; her line and the shot under the film */
+.stage .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.stage .poster[hidden] { display: none; }
+.now { display: flex; flex-direction: column; gap: 2px; min-height: 66px; margin: 8px 2px 0; line-height: 1.4; }
+.now[hidden] { display: none; }
+.now b { font-size: var(--fs-caption); color: var(--muted); }

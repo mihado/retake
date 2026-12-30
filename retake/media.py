@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -54,6 +55,51 @@ def playable(project: dict, vid: str, version: dict) -> str | None:
         if (version.get('codec') or 'h264') not in WEB_CODECS:
             return None
     return src
+
+
+def poster_path(project, vid, n) -> str:
+    return os.path.join(media_dir(project), f'{vid}_v{n}.poster.jpg')
+
+
+def poster_time(project: dict, vid: str, version: dict) -> float | None:
+    """Seconds of the first bright picture (the poster), or None while it is being made."""
+    out = poster_path(project, vid, version['v'])
+    if fresh(out, os.path.join(project['folder'], version['file'])):
+        try:
+            with open(out[:-4] + '.txt') as fh:
+                return float(fh.read())
+        except (OSError, ValueError):
+            return None
+    request(project, vid, version)
+    return None
+
+
+def first_bright(levels: list) -> int:
+    """Index of the first picture that is out of the black, once its fade-in has stopped rising."""
+    i = next((k for k, y in enumerate(levels) if y >= 24), max(range(len(levels)), key=levels.__getitem__))
+    while i + 1 < len(levels) and levels[i + 1] > levels[i] * 1.03:
+        i += 1
+    return i
+
+
+def make_poster(ff: str, project: dict, vid: str, version: dict):
+    src = os.path.join(project['folder'], version['file'])
+    out = poster_path(project, vid, version['v'])
+    r = subprocess.run([ff, '-nostdin', '-v', 'error', '-t', '12', '-i', src, '-an', '-vf',
+                        'fps=4:round=down,scale=160:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+                        '-f', 'null', '-'], capture_output=True, text=True, timeout=300)
+    levels = [float(x) for x in re.findall(r'YAVG=([0-9.]+)', r.stdout)]
+    if not levels:
+        return
+    fps = version.get('fps') or 30
+    n = round(first_bright(levels) / 4 * fps)
+    tmp = out + '.tmp.jpg'
+    subprocess.run([ff, '-nostdin', '-v', 'error', '-y', '-ss', f'{n / fps:.4f}', '-i', src, '-frames:v', '1',
+                    '-q:v', '3', tmp], check=False, timeout=120)
+    if os.path.isfile(tmp):
+        with open(out[:-4] + '.txt', 'w') as fh:
+            fh.write(f'{(n + 0.5) / fps:.6f}')
+        os.replace(tmp, out)
 
 
 _one = threading.Lock()
@@ -136,6 +182,8 @@ def make(project: dict, vid: str, version: dict):
                        check=False, timeout=120)
         if os.path.isfile(tmp):
             os.replace(tmp, th)
+    if not fresh(poster_path(project, vid, version['v']), src):
+        make_poster(ff, project, vid, version)
     if needs_proxy(version):
         out = proxy_path(project, vid, version['v'])
         if not fresh(out, src):
