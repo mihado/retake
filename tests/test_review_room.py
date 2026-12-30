@@ -164,6 +164,12 @@ class Waiting(unittest.TestCase):
         got = inbox.listing(self.p)
         self.assertEqual((got['main']['id'], [r['id'] for r in got['items'] if r['id'] == 'logo']), ('logo', []))
 
+    def test_main_names_the_video_an_alias_feeds_not_a_file_of_the_same_name(self):
+        self.write('trailer.mp3', b'x')
+        self.write('render.png', b'y')
+        os.environ['RETAKE_MAIN'] = 'trailer'
+        self.assertEqual(inbox.listing(self.p)['main']['id'], 'trailer')
+
     def test_answer_changes_until_taken(self):
         with self.assertRaises(store.RetakeError):
             inbox.answer(self.p, 'logo', 'B9', 'Ana')
