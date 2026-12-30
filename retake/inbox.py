@@ -262,6 +262,6 @@ def listing(project: dict) -> dict:
         group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
     # the one thing that is always on top
     named = os.environ.get('RETAKE_MAIN', '')
-    pinned = next((x['id'] for x in listed if x['main']), None) or (vid_of(named) if named in found else named) or None
+    pinned = next((x['id'] for x in listed if x['main']), None) or (named if named in aliases().values() else vid_of(named) if named in found else named) or None
     main = next((r for r in items + older if r['id'] == pinned), None)
     return {'items': [r for r in items if r is not main], 'older': [r for r in older if r is not main], 'main': main}
