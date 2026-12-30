@@ -162,6 +162,7 @@ RETAKE_INBOX=~/renders RETAKE_LOG=~/project/notes.md retake serve
 - The name in backticks is the file's name without its ending: mp4 and other videos, png, jpg, webp, mp3, wav.
 - When a file is overwritten, it becomes the next version of that item. Notes stay on the version they were made on.
 - Words in square brackets become buttons. `retake answers <project>` shows what was tapped, `--take <item>` closes it.
+- `(main)` after an item's file name, or `RETAKE_MAIN=<name>`, pins that item as a big card above the list.
 - `RETAKE_LOG_HEADING` changes the heading that is looked for. `RETAKE_ALIAS="final-render=trailer"` adds a file as the next version of a video with another name.
 
 **The same moment in a re-edited film.** A video can bring a json with its shots and lines:

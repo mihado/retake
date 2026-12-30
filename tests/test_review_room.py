@@ -158,6 +158,12 @@ class Waiting(unittest.TestCase):
     def test_a_sound_is_never_the_films_next_version(self):
         self.assertEqual((inbox.vid_of('render'), inbox.vid_of('trailer')), ('trailer', 'trailer-other'))
 
+    def test_the_main_item_is_pinned_and_marked_in_the_list(self):
+        self.assertEqual(inbox.parse('## Waiting for review\n\n1. **Film** (`logo`) (main): look.\n', {'logo'})[0]['main'], True)
+        os.environ['RETAKE_MAIN'] = 'logo'
+        got = inbox.listing(self.p)
+        self.assertEqual((got['main']['id'], [r['id'] for r in got['items'] if r['id'] == 'logo']), ('logo', []))
+
     def test_answer_changes_until_taken(self):
         with self.assertRaises(store.RetakeError):
             inbox.answer(self.p, 'logo', 'B9', 'Ana')

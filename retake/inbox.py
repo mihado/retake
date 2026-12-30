@@ -4,7 +4,9 @@ The files live in a folder somebody else writes (RETAKE_INBOX) and may be overwr
 list under a "## Waiting for review" heading (RETAKE_LOG_HEADING changes the words) in a markdown file (RETAKE_LOG), one
 item a line:
 
-    1. **Title** (`file name without ending`): what to look at. [A | B | C]
+    1. **Title** (`file name without ending`) (main): what to look at. [A | B | C]
+
+(main) pins that item above everything else; RETAKE_MAIN=<name> does the same.
 
 Whenever an item is listed or opened, a file whose content changed is copied into the project as its next version,
 so a note always stays on the very file it was made on.
@@ -72,6 +74,8 @@ def parse(text: str, stems) -> list:
         if c:
             choices = [x.strip()[:60] for x in c[1].split('|') if x.strip()][:8]
             line = line[:c.start()]
+        main = bool(re.search(r'\(main\)', line))
+        line = re.sub(r'\s*\(main\)', '', line)
         h = re.match(r'\*\*(.+?)[,:.]?\*\*\s*(.*)', line)
         if not h:
             continue
@@ -79,7 +83,7 @@ def parse(text: str, stems) -> list:
         stem = next((os.path.splitext(x)[0] for x in re.findall(r'`([^`]+)`', line) if os.path.splitext(x)[0] in stems), None)
         rest = re.sub(r'^[\s:.,]+', '', re.sub(r'\(`[^`]+`\)', '', rest)).replace('*', '').replace('`', '')
         out.append({'id': vid_of(stem) if stem else 'q-' + store.slugify(title)[:60], 'stem': stem, 'title': title,
-                    'text': rest[:1].upper() + rest[1:], 'choices': choices, 'done': done})
+                    'text': rest[:1].upper() + rest[1:], 'choices': choices, 'done': done, 'main': main})
     return out
 
 
@@ -172,7 +176,8 @@ def _save_answers(project: dict, a: dict):
 
 
 def item(project: dict, iid: str) -> dict | None:
-    return next((x for x in listing(project)['items'] if x['id'] == iid), None)
+    got = listing(project)
+    return next((x for x in got['items'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
 
 
 def answer(project: dict, iid: str, choice: str, by: str) -> dict:
@@ -236,7 +241,8 @@ def listing(project: dict) -> dict:
             last = v['versions'][-1]
             thumb = media.thumb(project, iid, last | store.probe(os.path.join(project['folder'], last['file']))) is not None
         return {'thumb': thumb, 'id': iid, 'title': title, 'text': text, 'kind': kind, 'time': t, 'choices': choices,
-                'answer': ans.get(iid), 'open': notes['pending'] if notes else 0, 'fixed': notes['fixed'] if notes else 0,
+                'answer': ans.get(iid) if (ans.get(iid) or {}).get('choice') in choices else None,
+                'total': notes['total'] if notes else 0, 'open': notes['pending'] if notes else 0, 'fixed': notes['fixed'] if notes else 0,
                 'version': v['latest'] if v else (1 if stem else None),
                 'seen': bool(v) and s['seen'].get(iid) == v['latest']}
     for x in listed:
@@ -254,4 +260,8 @@ def listing(project: dict) -> dict:
             older.append(row(iid, v['title'], '', None, []))
     for group in (items, older):
         group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
-    return {'items': items, 'older': older}
+    # the one thing that is always on top
+    named = os.environ.get('RETAKE_MAIN', '')
+    pinned = next((x['id'] for x in listed if x['main']), None) or (vid_of(named) if named in found else named) or None
+    main = next((r for r in items + older if r['id'] == pinned), None)
+    return {'items': [r for r in items if r is not main], 'older': [r for r in older if r is not main], 'main': main}
