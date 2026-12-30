@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -285,6 +285,12 @@
     try { set((await post(`/api/answer/${r.id}`, { choice: c, author })).answer); toast(W.saved1); } catch { set(was); await loadInbox().catch(() => {}); }
     draw();
   }
+  async function answerAsk(a, choice, row) {
+    if (!author) return askName(() => answerAsk(a, choice, row));
+    row.querySelectorAll('.choices button').forEach((k) => { k.disabled = true; k.classList.toggle('on', k.textContent === choice); });
+    try { await post(`/api/choose/${a.id}`, { note: a.note, reply: a.reply, choice, author }); toast(W.saved1); } catch {}
+    await loadInbox().catch(() => {}); listKey = ''; renderList();
+  }
   // the main film: always on top, whatever is newer
   function hero(r) {
     const d = document.createElement('div'); d.className = 'hero'; d.dataset.id = r.id;
@@ -328,11 +334,14 @@
     };
     const done = inbox.items.filter((r) => r.answer);
     const asks = inbox.asks || [];
-    $('asks').replaceChildren(...asks.map((a) => {
-      const d = document.createElement('div'); d.className = 'row-i question ask-i'; d.tabIndex = 0; d.setAttribute('role', 'link');
-      d.innerHTML = '<div class="th" aria-hidden="true">?</div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div></div>';
-      d.querySelector('.ti').textContent = a.title; d.querySelector('.li').textContent = a.question; d.querySelector('.me').textContent = W.noteNo(a.note);
-      d.onclick = () => { location.hash = `#/${a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter') d.onclick(); };
+    $('asks').replaceChildren(...asks.map((a) => {      // a question inside a note, answerable where it is listed
+      const d = document.createElement('div'); d.className = `row-i ${a.kind || ''} ask-i`; d.tabIndex = 0; d.setAttribute('role', 'link');
+      d.innerHTML = '<div class="th" aria-hidden="true"></div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div><div class="choices"></div></div>';
+      d.querySelector('.ti').textContent = a.title; d.querySelector('.li').textContent = a.question;
+      d.querySelector('.me').textContent = (a.kind === 'film' || a.kind === 'sound') && a.t != null ? W.atTime(`${Math.floor(a.t / 60)}:${pad(Math.floor(a.t % 60))}`) : W.noteNo(a.note);
+      if (a.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(a.id, a.version))}")`;
+      d.querySelector('.choices').append(...a.choices.map((c) => { const k = document.createElement('button'); k.className = 'btn small'; k.textContent = c; k.onclick = (e) => { e.stopPropagation(); answerAsk(a, c, d); }; return k; }));
+      d.onclick = () => { location.hash = `#/${a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); };
       return d;
     }));
     $('lead').hidden = !!inbox.items.length || !!inbox.main || !!asks.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;

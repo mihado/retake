@@ -414,12 +414,19 @@ try {
   // an offer in a note is not lost: the folded card shows it, the list asks, a link opens it
   run('take', 'T', 'f', '1', 'Writer');
   run('reply', 'T', 'f', '1', 'Which one?', '--attach', `one=${path.join(films, 'knock.wav')}`, '--choices', 'one | two', '--as', 'Writer');
-  const link = run('reply', 'T', 'f', '1', 'Something else, later.', '--as', 'Writer').match(/http\S+#\/f\/note\/1/);
-  assert.ok(link, 'reply prints a link to the note');
+  const ask = page.locator('.ask-i', { hasText: 'Which one?' });
   await page.goto(url);
   await page.reload();
-  const ask = page.locator('.ask-i', { hasText: 'Which one?' });
   await ask.waitFor();
+  assert.deepEqual(await ask.locator('.choices button').allInnerTexts(), ['one', 'two']);
+  assert.match(await ask.locator('.me').innerText(), /^at \d+:\d\d$/);
+  assert.match(await ask.locator('.th').getAttribute('style'), /thumb/);
+  const link = run('reply', 'T', 'f', '1', 'Something else, later.', '--as', 'Writer').match(/http\S+#\/f\/note\/1/);
+  assert.ok(link, 'reply prints a link to the note');
+  await page.reload();
+  await page.locator('#inbox').waitFor({ state: 'attached' });
+  await page.waitForTimeout(1500);
+  assert.equal(await ask.count(), 0, 'a newer reply without choices settles it');
   await page.goto(url + '#/f');
   const card = page.locator('.note[data-id="1"]');
   await card.locator('.peek .att.sound .pl').waitFor();
@@ -428,7 +435,7 @@ try {
   assert.equal(await card.locator('.peek .pick').count(), 2);
   assert.equal(await card.evaluate((e) => e.classList.contains('picked')), false, 'shown without being opened');
   await page.goto(url);
-  await ask.click();
+  await page.goto(url + '#/f/note/1');
   await page.locator('.note[data-id="1"].picked').waitFor();
   assert.equal(await card.locator('.reply').count(), 2, 'folded to the last word and the waiting offer');
   assert.doesNotMatch(await card.innerText(), /new answer/);
@@ -439,6 +446,22 @@ try {
   await page.locator('#olderList, #inbox, #hero').first().waitFor({ state: 'attached' });
   await page.waitForTimeout(1500);
   assert.equal(await ask.count(), 0, 'answered: no longer asked');
+  // answered on the list itself; and a note fixed or approved asks nothing
+  run('reply', 'T', 'f', '1', 'And now?', '--choices', 'left | right', '--as', 'Writer');
+  const now = page.locator('.ask-i', { hasText: 'And now?' });
+  await page.reload();
+  await now.locator('button', { hasText: 'left' }).click();
+  await now.waitFor({ state: 'detached' });
+  assert.match(run('answers', 'T'), /f#1\.\d\s+left/);
+  run('reply', 'T', 'f', '1', 'One more?', '--choices', 'up | down', '--as', 'Writer');
+  const more = page.locator('.ask-i', { hasText: 'One more?' });
+  await page.reload();
+  await more.waitFor();
+  run('status', 'T', 'f', '1', 'approved');
+  await page.reload();
+  await page.locator('#inbox').waitFor({ state: 'attached' });
+  await page.waitForTimeout(1500);
+  assert.equal(await more.count(), 0);
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });

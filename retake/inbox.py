@@ -269,17 +269,19 @@ def open_item(project: dict, iid: str) -> None:
 def waiting(project: dict, rows: list) -> list:
     """Notes where choices were offered and neither a tap nor a word has answered, whatever item they are on."""
     taps, out = answers(project), []
-    titles = {r['id']: r['title'] for r in rows}
+    known = {r['id']: r for r in rows}
     for iid, v in videos(project).items():
         for n in store.read_notes(project, iid)['notes']:
             replies = n.get('replies') or []
             i = next((i for i in range(len(replies) - 1, -1, -1) if replies[i].get('choices')), None)
-            if i is None or n.get('status') == 'approved' or f'{iid}#{n["id"]}.{i}' in taps:
+            if i is None or n.get('status') in ('fixed', 'approved') or f'{iid}#{n["id"]}.{i}' in taps:
                 continue
-            if any(r.get('kind') != 'agent' and r.get('text') for r in replies[i + 1:]):
-                continue
-            out.append({'id': iid, 'note': n['id'], 'title': titles.get(iid) or v['title'], 'question': replies[i].get('text') or ' | '.join(replies[i]['choices']),
-                        'at': replies[i].get('at', '')})
+            if any(r.get('kind') != 'status' and (r.get('text') or r.get('attach')) for r in replies[i + 1:]):
+                continue      # answered in words, or the talk has moved on
+            r = known.get(iid, {})
+            out.append({'id': iid, 'note': n['id'], 'reply': i, 'choices': replies[i]['choices'], 'title': r.get('title') or v['title'],
+                        'question': replies[i].get('text') or ' | '.join(replies[i]['choices']), 'at': replies[i].get('at', ''),
+                        'kind': r.get('kind'), 'version': r.get('version'), 'thumb': r.get('thumb', False), 't': n.get('t')})
     return sorted(out, key=lambda a: a['at'], reverse=True)
 
 
