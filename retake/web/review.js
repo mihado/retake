@@ -198,7 +198,7 @@
     $('nameForm').onsubmit = (e) => {
       e.preventDefault(); const n = $('nameIn').value.trim(); if (!n) return;
       author = n; try { localStorage.setItem('retake-author', n); } catch {}
-      $('nameSheet').close(); showWho(); if (then) then();
+      $('nameSheet').close(); showWho(); if (video) loadNotes(true); if (then) then();      // notes brought over are yours by name
     };
   }
   function showWho() { const b = $('whoBtn'); b.hidden = !author; b.textContent = author; b.title = W.nameQ; }
@@ -380,6 +380,7 @@
     const t = T.mid(Math.min(otherTime(v.currentTime), v2.duration), fps());
     if (force || Math.abs(v2.currentTime - t) > 0.08) v2.currentTime = t;
     const lost = moved(v.currentTime, ver.v, cmpVer) == null;
+    $('tagL').textContent = `${ver.v > cmpVer ? W.now : W.before} · v${ver.v} · ${fmt(v.currentTime)}`;
     $('tagR').textContent = lost ? W.gone(cmpVer) : `${ver.v > cmpVer ? W.before : W.now} · v${cmpVer} · ${fmt(v2.currentTime)}`;
   };
   v.addEventListener('play', () => { if (cmpVer) { syncCmp(true); v2.playbackRate = v.playbackRate; v2.play().catch(() => {}); } });
@@ -649,7 +650,7 @@
     $('nonotes').textContent = notes.length ? W.noneHere : W.noNotes;
     const pend = notes.filter((n) => n.status === 'open' || n.status === 'still_there').length;
     $('count').textContent = notes.length ? W.pendingOf(pend, notes.length) : '';
-    renderTour(); drawOv(); drawTL(); markCurrent();
+    renderTour(); drawOv(); drawTL(); markCurrent(); showNow();
   }
   let replying = null;
   function openReply(n, body, focus = true) {
@@ -696,6 +697,9 @@
     const n = tour && notes.find((x) => x.id === tour.ids[tour.i]);
     if (!n) { el.hidden = true; return; }
     el.hidden = false;
+    // on a phone the card goes right under the film, so the line and Approve are on one screen
+    const phone = matchMedia('(max-width: 800px)').matches, place = phone ? $('now') : document.querySelector('.side .compose');
+    if (place.nextElementSibling !== el) { place.after(el); if (phone) stage.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     const lastReply = [...(n.replies || [])].reverse().find((r) => r.text && r.kind === 'agent') || [...(n.replies || [])].reverse().find((r) => r.text);
     el.innerHTML = `<div class="h"></div><div class="what"></div><div class="ans"></div>
       <div class="row"><button class="btn small primary" data-a="ok">${esc(W.approve)} (Y)</button><button class="btn small" data-a="again">${esc(W.stillThere)}</button><button class="btn small" data-a="play">${esc(W.playHere)}</button>${cmpVer ? `<button class="btn small" data-a="ab">${esc(W.compareAB)} (B)</button>` : ''}<button class="btn small ghost" data-a="skip">${esc(W.skip)}</button><button class="btn small ghost" data-a="end">${esc(W.stop)}</button></div>`;
@@ -708,11 +712,11 @@
     if (!tour) return; const n = notes.find((x) => x.id === tour.ids[tour.i]);
     if (a === 'play') { seekTo(Math.max(0, here(n) - 1)); v.play(); return; }
     if (a === 'ab') { toggleAB(); return; }
-    if (a === 'end') { tour = null; setLoop(false); range = { a: null, b: null }; refreshDraft(); render(); return; }
+    if (a === 'end') { tour = null; setCompare(null); setLoop(false); range = { a: null, b: null }; refreshDraft(); render(); return; }
     if (a === 'ok' && n) { try { await act(n, { action: 'status', status: 'approved' }); } catch { return; } }
     if (a === 'again' && n) { try { await act(n, { action: 'status', status: 'still_there' }); } catch { return; } }
     tour.i++;
-    if (tour.i >= tour.ids.length) { tour = null; setLoop(false); range = { a: null, b: null }; refreshDraft(); toast(W.allChecked); render(); return; }
+    if (tour.i >= tour.ids.length) { tour = null; setCompare(null); setLoop(false); range = { a: null, b: null }; refreshDraft(); toast(W.allChecked); render(); return; }
     showTourNote();
   }
   $('tourBtn').onclick = startTour;
