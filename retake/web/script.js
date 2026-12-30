@@ -4,10 +4,10 @@
   const $ = (id) => document.getElementById(id);
   const PT = (new URLSearchParams(location.search).get('lang') || navigator.language || 'en').toLowerCase().startsWith('pt');
   const W = PT ? {
-    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', hearOld: '▶ antiga', hearNew: '▶ nova', hearCut: '▶ ouvir', edit: 'editar', hear: 'ouvir', again: 'dizer de novo', prevTake: 'a anterior', yours: 'suas palavras', undo: 'desfazer', making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto e os botões continuam funcionando.', none: 'Aqui não há voz. O texto e os botões funcionam.', old: 'manter o antigo', back: 'trazer de volta', earlier: '‹ mudança', later: 'mudança ›', note: 'nota', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
+    changes: 'Mudanças', clean: 'Limpo', follow: 'Seguir', good: 'bom', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', hearOld: '▶ antiga', hearNew: '▶ nova', hearCut: '▶ ouvir', edit: 'editar', hear: 'ouvir', again: 'dizer de novo', prevTake: 'a anterior', yours: 'suas palavras', undo: 'desfazer', making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto e os botões continuam funcionando.', none: 'Aqui não há voz. O texto e os botões funcionam.', old: 'manter o antigo', back: 'trazer de volta', earlier: '‹ mudança', later: 'mudança ›', note: 'nota', discuss: 'conversar', send: 'Enviar', say: 'Escreva uma pergunta ou o que mudar', settle: 'resolvido', settled: 'resolvido', use: 'usar esta', chosen: '✓ escolhida', more: 'mais', ask: 'Isso é uma pergunta? Mandar para a conversa', why: 'por quê', cut: 'cortada', save: 'Salvar', cancel: 'Cancelar', remove: 'Apagar', what: 'O que mudar nesta linha?',
     looked: (a, b) => `${a} de ${b} vistas`, rest: (n) => `O resto está bom (${n})`, prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', taken: 'Já em andamento', loading: 'Carregando…',
   } : {
-    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', prevPart: '‹ Previous part', nextPart: 'Next part ›', hearOld: '▶ old', hearNew: '▶ new', hearCut: '▶ hear it', edit: 'edit', hear: 'hear it', again: 'say it again', prevTake: 'previous take', yours: 'your words', undo: 'undo', making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text and buttons still work.", none: 'No voice here. The text and buttons work.', old: 'keep the old', back: 'bring it back', earlier: '‹ change', later: 'change ›', note: 'note', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
+    changes: 'Changes', clean: 'Clean', follow: 'Follow', good: 'good', prevPart: '‹ Previous part', nextPart: 'Next part ›', hearOld: '▶ old', hearNew: '▶ new', hearCut: '▶ hear it', edit: 'edit', hear: 'hear it', again: 'say it again', prevTake: 'previous take', yours: 'your words', undo: 'undo', making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text and buttons still work.", none: 'No voice here. The text and buttons work.', old: 'keep the old', back: 'bring it back', earlier: '‹ change', later: 'change ›', note: 'note', discuss: 'discuss', send: 'Send', say: 'Ask a question, or say what should change', settle: 'settled', settled: 'settled', use: 'use this', chosen: '✓ chosen', more: 'more', ask: 'Is this a question? Send it to the discussion instead', why: 'why', cut: 'cut', save: 'Save', cancel: 'Cancel', remove: 'Remove', what: 'What should change in this line?',
     looked: (a, b) => `${a} of ${b} looked at`, rest: (n) => `All the rest is good (${n})`, prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', taken: 'Taken, being worked on', loading: 'Loading…',
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -24,8 +24,22 @@
   const changed = (x) => x.kind === 'cut' || !!(x.parts && x.parts.length);
   const changes = () => data.lines.filter(changed);
   const mineNow = (x) => own[x.id]?.own || '';
-  const noted = (x) => notes.some((n) => String(n.line_id) === String(x.id));
-  const looked = (x) => !!verdicts[x.id]?.verdict || noted(x) || !!mineNow(x);
+  const talk = (x) => notes.filter((n) => String(n.line_id) === String(x.id)).sort((a, b) => a.id - b.id);
+  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, first: true }, ...(n.replies || []).filter((r) => r.text || r.wording).map((r) => ({ ...r, note: n }))]);
+  const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
+  const open = (x) => talk(x).some((n) => n.status !== 'approved');
+  const looked = (x) => !!verdicts[x.id]?.verdict || !!mineNow(x);      // talking about a line doesn't decide it
+  let seen = {};
+  function read(x) {
+    if (seen[x.id] === answers(x)) return;
+    seen[x.id] = answers(x);
+    try { localStorage.setItem(`retake-seen-${vid}`, JSON.stringify(seen)); } catch {}
+  }
+  // what stays on a line while it is redrawn: what is open, and the boxes being typed in
+  const talking = new Set(), whys = new Set(), dots = new Set(), composers = new Map(), editors = new Map();
+  const BRACKETS = /\[([^\]]*)\]/g;
+  const asked = (t) => [...t.matchAll(BRACKETS)].map((m) => m[1].trim()).filter(Boolean).join(' ');
+  const unasked = (t) => t.replace(BRACKETS, ' ').replace(/\s+/g, ' ').trim();
 
   // ---------------------------------------------------------------- words
   function words(x) {
@@ -52,26 +66,28 @@
     d.dataset.i = i; d.dataset.id = x.id;
     const who = newSpeaker(x, i);
     if (who) d.append(el('span', 'swho', who));
+    let text;
     if (x.kind === 'cut') {
-      const del = el('del', 'gone', x.text || (x.parts || []).filter(([k]) => k === '-').map(([, t]) => t).join(' '));
-      d.append(el('span', 'stag', W.cut), del);
-    } else d.append(mineNow(x) ? el('p', 'words yours', mineNow(x)) : words(x));
-    if (changed(x) && !clean) d.append(bar(x));
-    if (x.kind === 'say' || x.kind === 'cut') {
-      const t = tools(x), row = d.querySelector('.verdict');
-      if (row) row.prepend(...t.querySelectorAll('.hear'));
-      d.append(t);
+      text = el('del', 'gone', x.text || (x.parts || []).filter(([k]) => k === '-').map(([, t]) => t).join(' '));
+      d.append(el('span', 'stag', W.cut), text);
+    } else d.append((text = mineNow(x) ? el('p', 'words yours', mineNow(x)) : words(x)));
+    if (talk(x).length) {
+      const n = said(x).length, b = el('button', `bubble${answers(x) > (seen[x.id] || 0) ? ' new' : ''}${open(x) ? '' : ' done'}`, String(n));
+      b.title = W.discuss; b.setAttribute('aria-label', `${W.discuss}: ${n}`); b.onclick = (e) => { e.stopPropagation(); discuss(x); };
+      if (x.kind === 'cut') d.append(b); else text.append(' ', b);
     }
+    if (whys.has(x.id) && x.why) d.append(el('div', 'why-text', x.why));
+    if (x.kind === 'say' || x.kind === 'cut') d.append(acts(x));
     if (mineNow(x)) d.classList.add('edited');
-    for (const n of notes.filter((n) => String(n.line_id) === String(x.id))) {
-      const m = el('div', 'mine');
-      m.append(el('span', null, n.text));
-      for (const r of (n.replies || []).filter((r) => r.text)) m.append(el('span', 'reply', `${r.author}: ${r.text}`));
-      if (n.mine) { const b = el('button', 'x', '×'); b.title = W.remove; b.onclick = (e) => { e.stopPropagation(); takeBack(n); }; m.append(b); }
-      d.append(m);
+    if (voice && asked(mineNow(x))) {      // a question typed into the wording, saved before we could ask
+      const q = el('button', 'askit', W.ask);
+      q.onclick = async (e) => { e.stopPropagation(); if (await send(x, asked(mineNow(x)))) saveWording(x, { own: unasked(mineNow(x)) }); };
+      d.append(q);
     }
+    if (talking.has(x.id)) d.append(thread(x));
+    if (editors.has(x.id)) d.append(editors.get(x.id));
     d.onclick = (e) => {
-      if (e.target.closest('button,textarea,.why-text')) return;
+      if (e.target.closest('button,textarea,.why-text,.talk,.write')) return;
       if (getSelection()?.toString()) return;
       if (x.kind === 'cut' && !d.classList.contains('open')) d.classList.add('open');
       select(x); follow = true; $('sFollow').hidden = true; cursor = i; side.pause(); seek(x.t0 ?? 0); play();
@@ -81,37 +97,94 @@
 
   let selected = null;
   function select(x) { selected = x.id; rows.forEach((r) => r.el.classList.toggle('sel', r.line === x)); }
-  // hear it, change it, say it again: on changed lines the two voices are always there, the rest shows on the tapped line
-  function tools(x) {
-    const b = el('div', 'ltools'), button = (cls, label, go) => { const k = el('button', cls, label); k.onclick = (e) => { e.stopPropagation(); go(); }; b.append(k); return k; };
+
+  // one row of buttons: the two voices | keep which | talk, change | the rest
+  function acts(x) {
+    const b = el('div', `acts${changed(x) ? ' always' : ''}${dots.has(x.id) ? ' open' : ''}`), v = verdicts[x.id];
+    const button = (name, label, go, cls = '') => { const k = el('button', cls, label); k.dataset.v = name; k.onclick = (e) => { e.stopPropagation(); go(); }; b.append(k); return k; };
+    const gap = () => b.lastChild && b.append(el('span', 'gap'));
     if (voice && changed(x)) {
-      if (x.kind === 'cut') button('hear', W.hearCut, () => hear(x, 'old'));
-      else { button('hear', W.hearOld, () => hear(x, 'old')).dataset.w = 'old'; button('hear', W.hearNew, () => hear(x, 'new')).dataset.w = 'new'; }
+      if (x.kind === 'cut') button('hear', W.hearCut, () => hear(x, 'old'), 'hear');
+      else { button('hear', W.hearOld, () => hear(x, 'old'), 'hear').dataset.w = 'old'; button('hear', W.hearNew, () => hear(x, 'new'), 'hear').dataset.w = 'new'; }
     }
-    if (x.kind === 'say') {
-      button('more', W.edit, () => edit(x, b.parentElement)).dataset.v = 'edit';
-      if (voice && audio === live) button('more', W.again, () => again(x, 1)).dataset.v = 'again';
-      if (voice && audio === live && own[x.id]?.take) button('more', W.prevTake, () => again(x, -1)).dataset.v = 'prev';
-      if (mineNow(x)) { b.append(el('span', 'tag-own', W.yours)); button('', W.undo, () => saveWording(x, { own: '' })).dataset.v = 'undo'; }
+    if (changed(x) && !clean) {
+      gap();
+      for (const [key, label] of [['good', W.good], ['old', x.kind === 'cut' ? W.back : W.old]]) {
+        const on = v?.verdict === key, k = button(key, label, () => tap(x, on ? null : key), on ? 'on' : '');
+        k.setAttribute('aria-pressed', on); k.disabled = !!v?.taken; if (v?.taken) k.title = W.taken;
+      }
     }
+    gap();
+    button('discuss', W.discuss, () => discuss(x));
+    if (x.kind === 'say') button('edit', W.edit, () => edit(x));
+    gap();
+    if (x.why && !clean) button('why', W.why, () => { whys.has(x.id) ? whys.delete(x.id) : whys.add(x.id); redraw(x); }, 'extra');
+    if (x.kind === 'say' && voice && audio === live) {
+      button('again', W.again, () => again(x, 1), 'extra');
+      if (own[x.id]?.take) button('prev', W.prevTake, () => again(x, -1), 'extra');
+    }
+    if (mineNow(x)) { b.append(el('span', 'tag-own', W.yours)); button('undo', W.undo, () => saveWording(x, { own: '' })); }
+    if (b.querySelector('.extra')) { const m = button('more', '…', () => { dots.has(x.id) ? dots.delete(x.id) : dots.add(x.id); redraw(x); }, 'dots'); m.title = W.more; m.setAttribute('aria-label', W.more); }
     return b;
   }
 
-  function bar(x) {
-    const b = el('div', 'verdict'), v = verdicts[x.id];
-    for (const [key, label] of [['good', W.good], ['old', x.kind === 'cut' ? W.back : W.old]]) {
-      const on = v?.verdict === key, k = el('button', on ? 'on' : '', label);
-      k.dataset.v = key; k.setAttribute('aria-pressed', on); k.disabled = !!v?.taken; if (v?.taken) k.title = W.taken;
-      k.onclick = (e) => { e.stopPropagation(); tap(x, on ? null : key); };
-      b.append(k);
+  // ---------------------------------------------------------------- talking about a line
+  function discuss(x) {
+    if (talking.has(x.id)) { talking.delete(x.id); redraw(x); return; }
+    talking.add(x.id); read(x); redraw(x);
+    if (!matchMedia('(hover: none)').matches || !talk(x).length) composers.get(x.id)?.querySelector('textarea').focus({ preventScroll: true });
+    unfollow();
+  }
+  function thread(x) {
+    const d = el('div', 'talk');
+    d.onpointerdown = () => { if (answers(x) > (seen[x.id] || 0)) { read(x); setTimeout(() => redraw(x), 300); } };
+    for (const m of said(x)) {
+      const one = el('div', `msg${m.kind === 'agent' ? ' them' : ''}`);
+      one.append(el('b', null, m.author));
+      if (m.text) one.append(el('span', null, m.text));
+      if (m.first && m.note.mine && !(m.note.replies || []).length) { const k = el('button', 'x', '×'); k.title = W.remove; k.onclick = () => takeBack(m.note); one.append(k); }
+      if (m.wording) {
+        const p = el('div', 'prop'), use = el('button', 'use', nowText(x) === m.wording ? W.chosen : W.use);
+        p.append(el('span', 'words', m.wording));
+        if (voice) { const h = el('button', 'hear', `▶ ${W.hear}`); h.onclick = () => playSide([{ line: x.id, which: 'text', text: m.wording }]); p.append(h); }
+        use.disabled = nowText(x) === m.wording;
+        use.onclick = () => (changed(x) && m.wording === x.text ? tap(x, 'good') : saveWording(x, { own: m.wording }));
+        if (x.kind === 'say') p.append(use);
+        one.append(p);
+      }
+      d.append(one);
     }
-    const nb = el('button', '', W.note); nb.dataset.v = 'note'; nb.onclick = (e) => { e.stopPropagation(); writeNote(x, b.parentElement); }; b.append(nb);
-    if (x.why) {
-      const w = el('button', 'why', W.why);
-      w.onclick = (e) => { e.stopPropagation(); const d = b.parentElement, have = d.querySelector('.why-text'); if (have) have.remove(); else b.before(el('div', 'why-text', x.why)); };
-      b.append(w);
+    if (!composers.has(x.id)) {
+      const f = el('div', 'write'), t = el('textarea'), ok = el('button', 'ok send', W.send);
+      t.rows = 2; t.placeholder = W.say;
+      ok.onclick = async () => { const text = t.value.trim(); if (!text) return t.focus(); ok.disabled = true; if (await send(x, text)) t.value = ''; ok.disabled = false; };
+      t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ok.onclick(); if (e.key === 'Escape') { talking.delete(x.id); redraw(x); } };
+      f.append(t, ok); composers.set(x.id, f);
     }
-    return b;
+    d.append(composers.get(x.id));
+    if (open(x)) { const s = el('button', 'settle', `✓ ${W.settle}`); s.onclick = () => settle(x); composers.get(x.id).querySelector('.settle')?.remove(); composers.get(x.id).append(s); }
+    else { composers.get(x.id).querySelector('.settle')?.remove(); if (talk(x).length) d.append(el('span', 'settled', `✓ ${W.settled}`)); }
+    return d;
+  }
+  const nowText = (x) => mineNow(x) || x.text || '';
+  async function send(x, text) {
+    if (!server().author()) { server().askName(() => send(x, text)); return false; }
+    const who = { author: server().author(), browser: server().browser }, last = talk(x).filter((n) => n.status !== 'approved').at(-1);
+    try {
+      if (last) {
+        const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
+        notes = notes.map((n) => (n.id === last.id ? { ...r.note, mine: n.mine } : n));
+      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.t0 ?? 0, text, line_id: x.id, ...who })).note);
+    } catch { return false; }
+    talking.add(x.id); redraw(x); return true;
+  }
+  async function settle(x) {
+    if (!server().author()) return server().askName(() => settle(x));
+    for (const n of talk(x).filter((n) => n.status !== 'approved')) {
+      const r = await server().post(`/api/notes/${vid}/${n.id}`, { action: 'status', status: 'approved', author: server().author() });
+      notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
+    }
+    redraw(x);
   }
 
   // ---------------------------------------------------------------- saving
@@ -123,26 +196,8 @@
   }
   async function rest() {
     if (!server().author()) return server().askName(rest);
-    const r = await server().post(`/api/verdict/${vid}`, { version: ver, all: true, author: server().author(), skip: changes().filter(noted).map((x) => String(x.id)) });
+    const r = await server().post(`/api/verdict/${vid}`, { version: ver, all: true, author: server().author(), skip: changes().filter(open).map((x) => String(x.id)) });
     verdicts = r.verdicts; render();
-  }
-  function writeNote(x, d) {
-    if (!server().author()) return server().askName(() => writeNote(x, d));
-    if (d.querySelector('.write')) return d.querySelector('textarea').focus();
-    audio.pause();
-    const f = el('div', 'write'), t = el('textarea'), ok = el('button', 'ok', W.save), no = el('button', '', W.cancel);
-    t.rows = 2; t.placeholder = W.what;
-    ok.onclick = async () => {
-      const text = t.value.trim(); if (!text) return t.focus();
-      ok.disabled = true;
-      try {
-        const r = await server().post(`/api/notes/${vid}`, { version: ver, t: x.t0 ?? 0, text, author: server().author(), browser: server().browser, line_id: x.id });
-        notes.push(r.note); redraw(x);
-      } catch { ok.disabled = false; }
-    };
-    no.onclick = () => f.remove();
-    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ok.onclick(); if (e.key === 'Escape') f.remove(); };
-    f.append(t, ok, no); d.append(f); t.focus();
   }
   async function takeBack(n) {
     await server().post(`/api/notes/${vid}/${n.id}`, { action: 'delete', author: server().author(), browser: server().browser });
@@ -191,17 +246,25 @@
     await saveWording(x, { take: Math.max(0, (own[x.id]?.take || 0) + dir) });
     playSide([nowSaid(x)]);
   }
-  function edit(x, d) {
-    if (d.querySelector('.write')) return d.querySelector('textarea').focus();
-    audio.pause();
-    const f = el('div', 'write'), t = el('textarea'), hearIt = el('button', '', W.hear), ok = el('button', 'ok', W.save), no = el('button', '', W.cancel);
-    t.rows = 3; t.value = mineNow(x) || x.text || ''; hearIt.dataset.v = 'hear'; hearIt.hidden = !voice;
+  function edit(x) {
+    if (editors.has(x.id)) return editors.get(x.id).querySelector('textarea').focus();
+    audio.pause(); unfollow();
+    const f = el('div', 'write'), t = el('textarea'), hearIt = el('button', '', W.hear), ok = el('button', 'ok', W.save), no = el('button', '', W.cancel), ask = el('button', 'askit', W.ask);
+    t.rows = 3; t.value = nowText(x); hearIt.dataset.v = 'hear'; hearIt.hidden = !voice;
+    const close = () => { side.pause(); editors.delete(x.id); f.remove(); };
     const after = data.lines.slice(data.lines.indexOf(x) + 1).find((y) => y.kind === 'say');
     hearIt.onclick = () => t.value.trim() && playSide([{ line: x.id, which: 'text', text: t.value }, ...(after ? [nowSaid(after)] : [])]);
-    ok.onclick = () => { ok.disabled = true; side.pause(); saveWording(x, { own: t.value }).catch(() => (ok.disabled = false)); };
-    no.onclick = () => { side.pause(); f.remove(); };
-    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ok.onclick(); if (e.key === 'Escape') no.onclick(); };
-    f.append(t, hearIt, ok, no); d.append(f); t.focus();
+    ok.onclick = () => { ok.disabled = true; side.pause(); editors.delete(x.id); saveWording(x, { own: t.value }).then(() => f.remove(), () => { editors.set(x.id, f); ok.disabled = false; }); };
+    no.onclick = close;
+    ask.hidden = !asked(t.value);
+    t.oninput = () => (ask.hidden = !asked(t.value));
+    ask.onclick = async () => {
+      if (!(await send(x, asked(t.value)))) return;
+      t.value = unasked(t.value); ask.hidden = true;
+      if (!t.value || t.value === nowText(x)) close();
+    };
+    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ok.onclick(); if (e.key === 'Escape') close(); };
+    f.append(t, ask, hearIt, ok, no); editors.set(x.id, f); redraw(x); t.focus({ preventScroll: true });
   }
 
   // A reading made line by line, played as if it were one recording. A line not yet made has an estimated length.
@@ -297,12 +360,13 @@
   function counts() {
     const all = changes(), done = all.filter(looked).length;
     $('sCount').textContent = all.length ? W.looked(done, all.length) : '';
-    const b = $('sRest'); b.hidden = !all.length || done === all.length || clean; b.textContent = W.rest(all.length - done);
+    const rest_ = all.filter((x) => !looked(x) && !open(x)).length, b = $('sRest'); b.hidden = !rest_ || clean; b.textContent = W.rest(rest_);
   }
   function redraw(x) {
     const r = rows.find((r) => r.line === x); if (!r) return render();
     const d = row(x, +r.el.dataset.i); for (const c of ['on', 'open', 'sel', 'at']) d.classList.toggle(c, r.el.classList.contains(c));
-    r.el.replaceWith(d); r.el = d; counts(); draw();
+    const typing = r.el.contains(document.activeElement) && document.activeElement.matches('textarea') ? document.activeElement : null;
+    r.el.replaceWith(d); r.el = d; typing?.focus({ preventScroll: true }); counts(); draw();
   }
   function render() {
     const list = $('sLines'), keep = $('sScroll').scrollTop; list.innerHTML = ''; rows.length = 0;
@@ -431,9 +495,10 @@
       $('scriptView').hidden = false;
       const key = `${video.id}/${version.v}`;
       if (key === id) return;
-      audio.pause(); side.pause(); live.clear(); audio = recorded; own = {}; voice = false; selected = null; trouble(''); $('sMade').textContent = '';
+      audio.pause(); side.pause(); live.clear(); audio = recorded; own = {}; voice = false; selected = null; [talking, whys, dots, composers, editors].forEach((m) => m.clear()); trouble(''); $('sMade').textContent = '';
       id = key; vid = video.id; ver = version.v; data = null; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; modeShown();
+      seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${vid}`) || '{}'); } catch {}
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
       data = s.script; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
@@ -451,12 +516,16 @@
     close() { if (id === null) return; audio.pause(); side.pause(); live.clear(); id = null; data = null; $('scriptView').hidden = true; },
     intro(node) { $('sAsk').replaceChildren(...(node ? [node] : [])); },
     async refresh() {      // replies and taps made elsewhere
-      if (!data || document.querySelector('.write')) return;
+      if (!data) return;
       const key = id, [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
-      const before = JSON.stringify([verdicts, notes, own]);
+      const state = (x) => JSON.stringify([verdicts[x.id], own[x.id], talk(x)]), before = data.lines.map(state), words_ = data.lines.map((x) => mineNow(x) + (own[x.id]?.take || 0));
       verdicts = s.verdicts; notes = n.notes; own = s.wording || {};
-      if (JSON.stringify([verdicts, notes, own]) !== before) render();
+      data.lines.forEach((x, i) => {
+        if (state(x) === before[i]) return;
+        if (mineNow(x) + (own[x.id]?.take || 0) !== words_[i]) { live.stale(x); pump(); }
+        redraw(x);
+      });
     },
   };
 })();

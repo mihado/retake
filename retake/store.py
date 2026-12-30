@@ -540,17 +540,19 @@ def _find(data: dict, nid: int) -> dict:
 
 
 def reply_note(project: dict, vid: str, nid: int, *, text: str, author: str = 'Agent', fixed: bool = False,
-               fixed_in: int | None = None, kind: str = 'agent') -> dict:
+               fixed_in: int | None = None, kind: str = 'agent', wording: str = '') -> dict:
     video = get_video(project, vid, with_probe=False)
     text = (text or '').strip()[:4000]
-    if not text and not fixed:
+    wording = ' '.join(str(wording or '').split())[:600]
+    if not text and not wording and not fixed:
         raise RetakeError('The reply is empty.')
     with editing_notes(project, video['id'], video) as data:
         n = _find(data, nid)
-        if text:
+        if text or wording:
             if len(n['replies']) >= 200:
                 raise RetakeError('This note already has too many replies.')
-            n['replies'].append({'author': (author or 'Agent')[:60], 'text': text, 'at': now_iso(), 'kind': kind})
+            n['replies'].append({'author': (author or 'Agent')[:60], 'text': text, 'at': now_iso(), 'kind': kind} |
+                                ({'wording': wording} if wording else {}))
         if fixed:
             n['status'] = 'fixed'
             n['fixed_in'] = int(fixed_in) if fixed_in is not None else video['latest']

@@ -455,13 +455,14 @@
       }
     } catch {}
   }
-  setInterval(() => { if (!document.hidden && video) loadNotes(false); }, 3000);
+  setInterval(() => { if (!document.hidden && video && ver) loadNotes(false); }, 3000);
   // new versions or videos: check every 15 s
   setInterval(async () => {
     if (document.hidden || !project) return;
     try {
       const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p;
-      if (video) {
+      if (video && !ver) video = p.videos.find((x) => x.id === video.id) || video;      // a script page
+      else if (video) {
         const nv = p.videos.find((x) => x.id === video.id);
         if (nv) {
           const oldLatest = video.latest; video = nv; ver = nv.versions.find((y) => y.v === ver.v) || ver;
@@ -1180,7 +1181,7 @@
     if (document.querySelector('dialog[open]')) { if (k === '?') $('helpSheet').close(); return; }
     if (k === 'Escape') { clearDraft(); return; }
     if (k === '?') { $('helpSheet').showModal(); return; }
-    if (!video) return;
+    if (!video || !ver) return;      // (a script page has its own keys)
     if (e.code === 'Space' && !isPic() && lens.z > 1.001) spaceDown = true;
     if (isPic() && !e.metaKey && !e.ctrlKey) {
       if (e.code === 'Space') { e.preventDefault(); spaceDown = true; return; }
@@ -1221,7 +1222,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base };
-  setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 8000);
+  setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(route).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
