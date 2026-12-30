@@ -4,6 +4,7 @@
 #   rt publish FILM [JSON [JSON_EN]]        next version; the json defaults to FILM's .json and en/ beside it
 #   rt fixed ID "what changed" [1:09.5]     mark fixed, say what, where to look in the newest version
 #   rt take ID NAME                         who is fixing it
+#   rt answers [ID]                         the choices Minh tapped; with an ID: taken, can't be changed any more
 #   rt lampo                                bring over anything new written in Lampo
 H=ollamaus
 D=${RT_DIR:-Work/samu/_scratch/retake}
@@ -19,6 +20,7 @@ case "$1" in
     ssh $H "set -e; mkdir -p $D/outbox/in; cp $(q "$f") $D/outbox/in/night1.mp4; cp $(q "$j") $D/outbox/in/night1.json; cp $(q "$e") $D/outbox/in/night1.en.json
       $R publish /outbox/in/night1.mp4 --project night-one --video night1 --json /outbox/in/night1.json --json-en /outbox/in/night1.en.json
       rm $D/outbox/in/night1.mp4 $D/outbox/in/night1.json $D/outbox/in/night1.en.json" ;;
+  answers) ssh $H "$R answers night-one${2:+ --take $(q "$2")}" ;;
   lampo) ssh $H "python3 $D/ours/from_lampo.py $D/app \"\$(ls -d \$HOME/Work/samu/_scratch/lampo/data/data/__*/ | head -1)\" \$HOME/$D/project" ;;
-  *) sed -n '2,7p' "$0" ;;
+  *) sed -n '2,8p' "$0" ;;
 esac

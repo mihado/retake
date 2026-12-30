@@ -12,6 +12,11 @@ docker start retake-trial`. Notes live in `project/review/`, not in `app/`.
 **Notes:** `project/review/night1.json`, rewritten (new file renamed over it, so watch the modification time or the
 folder) on every add, change, take-back, reply, approval, "fixed" and "take". Taken-back notes: `project/review/_deleted/`.
 
+**What waits for Minh:** the list comes from "Waiting for Minh" in `spirited-wanderer/review-log.md` (on ollamaus) and
+the files at the top of `_scratch/review` (both mounted read-only). A file that changes there becomes the next version
+by itself, once it has lain still for 5 seconds. Choices: end an item with `[A | B | C]`; the answers are in
+`project/answers.json` (`rt answers`). Every item's notes: `project/review/<id>.json`; `night1-lit` is `night1`.
+
 **A film's json** sits beside it: `night1_v3.film.json` and `night1_v3.film.en.json`. Without them a note is found
 on the new version by the second, not by the moment.
 
