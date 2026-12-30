@@ -35,6 +35,9 @@ try {
   await page.goto(url + '#/f');
   await page.locator('#poster:not([hidden])').waitFor();
 
+  // the drawing colours show their colours
+  assert.deepEqual(await page.locator('#tools .sw').evaluateAll((x) => x.map((e) => getComputedStyle(e).backgroundColor)), ['rgb(255, 77, 58)', 'rgb(255, 210, 63)', 'rgb(58, 209, 255)']);
+
   // late in frame 40 the label says 40
   await page.evaluate(() => { document.getElementById('v').currentTime = 40.8 / 30; });
   await page.waitForTimeout(500);
