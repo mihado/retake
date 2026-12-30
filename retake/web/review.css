@@ -479,7 +479,11 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .sl .swho ~ .sign { top: 36px; }
 #sRest, .spart { margin-top: 16px; width: 100%; }
 .spart[hidden] { display: none; }
-.sfollow { position: absolute; right: 16px; bottom: 16px; z-index: 5; box-shadow: var(--shadow-float); }
+.sfollow { flex: none; min-height: 22px; height: 22px; padding: 0 10px; font-size: 13px; }
+.sfollow[hidden] { display: none; }
+.splayer .now .sfollow { margin-left: 0; }
+/* the page was updated while open */
+.newapp { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-float); font-size: 14px; white-space: nowrap; }
 /* the silence before a line: nothing at rest; a set one stays as a quiet mark */
 .gapat { position: absolute; right: 8px; top: -9px; z-index: 2; display: none; border: 1px solid var(--hairline); background: var(--surface); border-radius: var(--r-pill); padding: 0 8px; font: 500 11px/18px var(--font); color: var(--muted); cursor: pointer; }
 .gapat.set { display: block; border: 0; background: none; }
@@ -492,8 +496,8 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 @media (max-width: 900px) { .pausepick { flex-wrap: wrap; justify-content: flex-end; white-space: normal; border-radius: 16px; left: 0; } .pausepick button { min-width: 40px; height: 40px; } }
 /* in the side: what is being written, the versions of the open line, then the talks (the film's note cards) */
 #sBox textarea { font-size: 16px; height: auto; min-height: 44px; field-sizing: content; max-height: 30vh; }
-#sBox .moment { cursor: default; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); }
-#sBox .foot { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
+#sBox .moment { display: inline-flex; align-items: center; cursor: default; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font); }
+#sBox .foot { flex: none; display: flex; gap: 6px; align-items: center; }
 #sBox .foot[hidden], #sBox .foot .btn[hidden], #sBox[hidden], .vcard[hidden] { display: none; }
 .vcard { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
 body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
@@ -509,9 +513,10 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .ver .say { font: 16px/1.45 ui-serif, "New York", "Noto Serif", Georgia, serif; border-radius: 4px; outline: none; cursor: text; }
 .ver .say:focus { background: var(--surface); box-shadow: 0 0 0 2px var(--accent); }
 .ver.iscut .say { text-decoration: line-through; color: var(--muted); }
-.ver .mark2 { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; }
-.ver .is, .ver .isnt { padding: 0; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--hairline); font: 600 12px/18px var(--font); text-align: center; background: var(--surface); }
-.ver .is { background: #1F8A45; border-color: #1F8A45; color: #fff; }
+.ver .mark2 { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; }
+.ver .is, .ver .isnt { padding: 0; cursor: pointer; min-width: 22px; height: 22px; border-radius: 11px; border-radius: 50%; border: 1.5px solid var(--hairline); font: 600 12px/18px var(--font); text-align: center; background: var(--surface); }
+.ver .isnt { padding: 0 6px; color: var(--text); font-weight: 600; }
+.ver .is { width: 22px; background: #1F8A45; border-color: #1F8A45; color: #fff; }
 .ver .redo { border: 0; background: none; color: var(--muted); font-size: 16px; min-height: 24px; width: 24px; cursor: pointer; }
 .review.kind-script .side .note .nmeta .t { font-family: var(--font); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review.kind-script .side .note:not(.picked) .nbody { padding-right: 0; }
@@ -538,6 +543,8 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .splayer .tc .of { display: none; }
   .splayer .scrub { padding: 0 8px 8px; }
   .scrub #sWave { height: 44px; }
+  .splayer .now { height: auto; min-height: 36px; }
+  .sfollow { min-height: 32px; height: 32px; }
   .scol { padding: 8px 14px 40vh; }
   .sl { font-size: 19px; padding: 2px 8px; }
   .sign { left: -10px; }
@@ -545,7 +552,8 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .ver .pl { width: 44px; height: 44px; margin-top: 0; }
   .ver .redo { min-height: 40px; }
   .ver .mark2 { width: 40px; gap: 0; padding-top: 2px; }
-  .ver .is, .ver .isnt { width: 36px; height: 36px; line-height: 32px; }
+  .ver .is, .ver .isnt { min-width: 36px; height: 36px; line-height: 32px; border-radius: 18px; }
+  .ver .is { width: 36px; }
   .review.kind-script.has-line .side .ask { display: none; }
   .ver .say { font-size: 18px; }
   #sBox .foot .btn { min-height: 40px; }

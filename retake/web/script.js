@@ -30,6 +30,8 @@
   let openId = null, heardLast = null, playing = null;
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
   const narrow = matchMedia('(max-width: 900px)');
+  const keepEdits = () => { try { edits.size ? localStorage.setItem(`retake-edits-${vid}`, JSON.stringify([...edits])) : localStorage.removeItem(`retake-edits-${vid}`); } catch {} };
+  const dropEdit = (key) => { edits.delete(key); keepEdits(); };
 
   // the hidden side is the clean page to read: only the words as they are heard
   const clean = () => document.body.classList.contains('folded');
@@ -57,6 +59,12 @@
   const joined = (x, without) => (x.parts || []).filter(([k]) => k !== without).map(([, t]) => t).join(' ');
   const oldWords = (x) => (x.kind === 'cut' ? x.text || joined(x, '+') : x.parts?.length ? joined(x, '+') : x.text || '');
   const bare = (t) => same(t).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean);
+  // nine words in ten the same: the same sentence, give or take
+  function alike(a, b) {
+    const left = bare(a), right = bare(b), longest = Math.max(left.length, right.length);
+    let hit = 0; for (const w of right) { const k = left.indexOf(w); if (k >= 0) { hit++; left.splice(k, 1); } }
+    return longest > 0 && hit >= longest * 0.9;
+  }
   // what the reviewer typed is a wording if most of its words are the line's, or it is in the line's language and asks nothing
   function isWording(x, t) {
     if (/\?|\[/.test(t)) return false;
@@ -77,9 +85,14 @@
       const who = theirs ? m.author : W.vYou; n[who] = (n[who] || 0) + 1;
       put(words, `${who} ${n[who]}`, 'own');
     }
-    for (const words of own[x.id]?.earlier || []) put(words, W.vYou, 'own');
+    for (const words of own[x.id]?.earlier || []) if (words !== own[x.id].say_as) put(words, W.vYou, 'own');      // (how to say it is not other words)
     if (mineNow(x)) put(mineNow(x), W.vYou, 'own');
     for (const v of out) { const who = v.name.replace(/ \d+$/, ''); if (who !== v.name && n[who] === 1) v.name = who; }      // a number only when there are several
+    const now = mineNow(x) && out.find((v) => same(v.words) === same(mineNow(x)));
+    if (now && said(x).some((m) => m.kind !== 'agent' && alike(m.text || '', now.words))) {
+      for (const v of out) if (v !== now && v.name === W.vYou) v.name = `${W.vYou} 1`;
+      now.name = W.vYou;
+    }
     return out;
   }
   function chosen(x, v) {
@@ -398,26 +411,26 @@
       const key = `${x.id}|${v.name}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
         if (!altered()) return hearVersion(x, v);
-        unlock(); const words = value(); await keep(x, words); edits.delete(key); versionsCard(true);
+        unlock(); const words = value(); await keep(x, words); dropEdit(key); versionsCard(true);
         const made = versions(x).find((m) => same(m.words) === words); if (made) hearVersion(x, made);
       });
       h.dataset.say = v.name; h.dataset.idle = '▶'; h.title = `${W.hear} (${n + 1})`; h.setAttribute('aria-label', `${W.hear}: ${v.name}`);
       const use = async () => {
         if (!altered()) return choose(x, v);
-        const words = value(); edits.delete(key); document.activeElement?.blur();
+        const words = value(); dropEdit(key); document.activeElement?.blur();
         await choose(x, versions(x).find((m) => same(m.words) === words) || { words, key: 'own', name: W.vYou });
       };
       const t = el('div', 'txt'), said_ = el('div', 'say', edits.get(key) ?? v.words);
       t.append(el('small', null, v.name), said_);
       if (x.kind === 'say') {      // the words are changed where they stand
         said_.contentEditable = 'plaintext-only'; said_.spellcheck = false; said_.title = W.edit; said_.setAttribute('role', 'textbox'); said_.setAttribute('aria-label', `${v.name}: ${W.edit}`);
-        said_.oninput = () => edits.set(key, said_.textContent);
+        said_.oninput = () => { edits.set(key, said_.textContent); keepEdits(); };
         said_.onkeydown = (e) => {
           if (e.key === 'Enter') { e.preventDefault(); use(); }
-          if (e.key === 'Escape') { e.preventDefault(); edits.delete(key); said_.textContent = v.words; said_.blur(); }
+          if (e.key === 'Escape') { e.preventDefault(); dropEdit(key); said_.textContent = v.words; said_.blur(); }
         };
       }
-      const tail = el('span', 'mark2'), mark = button(on ? 'is' : 'isnt', on ? '✓' : '', use);
+      const tail = el('span', 'mark2'), mark = button(on ? 'is' : 'isnt', on ? '✓' : W.choose, use);
       mark.title = W.choose; mark.setAttribute('aria-label', `${W.choose}: ${v.name}`); mark.setAttribute('aria-pressed', on);
       tail.append(mark);
       if (v === pick && voice && audio === live && x.kind === 'say') { const a = button('redo', '↻', () => saveTake(x, 1)); a.title = W.again; a.setAttribute('aria-label', W.again); tail.append(a); }
@@ -608,7 +621,8 @@
       else if (k === 's') server().fold();
       else if (k === 'escape') { const p = pauseAt != null && lineOf(pauseAt); if (p) showPause(p); else shut(); }
       else if (/^[1-9]$/.test(k)) { const b = $('sVers').querySelectorAll('.ver .pl')[+k - 1]; if (b) { e.preventDefault(); b.click(); } }
-      else if (e.key === 'Enter' && !e.target.closest('button,a')) { if (accept()) e.preventDefault(); }
+      // Enter keeps the version heard last, also with the player's buttons or a version's ▶ still focused
+      else if (e.key === 'Enter' && (!e.target.closest('button,a') || e.target.closest('.splayer, .ver .pl'))) { if (accept()) e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(audio.currentTime - (e.shiftKey ? 10 : 3)); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); seek(audio.currentTime + (e.shiftKey ? 10 : 3)); }
       else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) unfollow();
@@ -627,6 +641,7 @@
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
+      edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${vid}`) || '[]')) edits.set(k, t); } catch {}
       seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${vid}`) || '{}'); } catch {}
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;

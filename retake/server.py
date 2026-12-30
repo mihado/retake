@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import collections
 import hmac
+import hashlib
 import json
 import mimetypes
 import os
@@ -59,6 +60,22 @@ class RateLimit:
 
 
 RATE = RateLimit()
+
+
+_app: list = [None, '']
+
+
+def app_version() -> str:
+    """Changes when the page's own files do, so an open page can say so."""
+    files = [os.path.join(WEB, f) for f in sorted(os.listdir(WEB))]
+    stamp = tuple(os.path.getmtime(f) for f in files)
+    if _app[0] != stamp:
+        h = hashlib.sha1()
+        for f in files:
+            with open(f, 'rb') as fh:
+                h.update(fh.read())
+        _app[:] = [stamp, h.hexdigest()[:12]]
+    return _app[1]
 
 
 def project_payload(p: dict, outside: str | None) -> dict:
@@ -379,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                     media.thumb(p, v['id'], x)
                 out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
                             'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
-            return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner()})
+            return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner(), 'app': app_version()})
         if rest == '/api/list':
             return self.send_json(inbox.listing(p))
         m = re.fullmatch(r'/api/open/([a-z0-9-]{1,120})', rest)

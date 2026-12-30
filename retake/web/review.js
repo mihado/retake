@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -378,7 +378,7 @@
     document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome();
     if (changed) window.scrollTo(0, 0);
     renderAsk();
-    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); }
+    if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); try { txt.value = localStorage.getItem(`retake-note-${x.id}`) || ''; } catch {} }
     if (!changed && ver && ver.v === target.v && v.getAttribute('src')) return renderVers();      // already on it: don't load it again
     setVersion(target.v, !changed);
     loadFilm().then(() => render()).catch(() => {});
@@ -460,11 +460,20 @@
     } catch {}
   }
   setInterval(() => { if (!document.hidden && video && ver) loadNotes(false); }, 3000);
+  // the page itself changed on the server: say so, and let the reader choose the moment
+  let appSeen = null;
+  function seenApp(p) {
+    if (!p?.app) return;
+    if (!appSeen) { appSeen = p.app; return; }
+    if (p.app === appSeen || $('newApp')) return;
+    const bar = document.createElement('div'); bar.id = 'newApp'; bar.className = 'newapp'; bar.setAttribute('role', 'status'); bar.append(document.createTextNode(W.newApp));
+    const b = document.createElement('button'); b.className = 'btn small primary'; b.textContent = W.reload; b.onclick = () => location.reload(); bar.append(b); document.body.append(bar);
+  }
   // new versions or videos: check every 15 s
   setInterval(async () => {
     if (document.hidden || !project) return;
     try {
-      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p;
+      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p; seenApp(p);
       if (video && !ver) video = p.videos.find((x) => x.id === video.id) || video;      // a script page
       else if (video) {
         const nv = p.videos.find((x) => x.id === video.id);
@@ -880,10 +889,12 @@
       }
       const r = await post(`/api/notes/${video.id}`, n);
       notes.push(r.note); notes.sort((a, b) => a.t - b.t || a.id - b.id);
-      txt.value = ''; clearDraft(); grow(); selected = null; render(); toast(W.saved);
+      txt.value = ''; keepNote(); clearDraft(); grow(); selected = null; render(); toast(W.saved);
       if (n.image && !r.note.image) toast(W.imageFailed, { warn: true });
     } catch {} finally { adding = false; updateAdd(); }
   };
+  const keepNote = () => { if (!video || editing) return; try { txt.value ? localStorage.setItem(`retake-note-${video.id}`, txt.value) : localStorage.removeItem(`retake-note-${video.id}`); } catch {} };
+  txt.addEventListener('input', keepNote);
   txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') $('add').click(); if (e.key === 'Escape') txt.blur(); });
 
   // ---------------------------------------------------------------- list of notes
@@ -1237,6 +1248,6 @@
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
     noteCard, toast, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(route).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
