@@ -556,6 +556,8 @@ def set_status(project: dict, vid: str, nid: int, status: str, *, author: str = 
     video = get_video(project, vid, with_probe=False)
     with editing_notes(project, video['id'], video) as data:
         n = _find(data, nid)
+        if status == 'approved' and n['status'] != 'fixed':
+            n['fixed_in'] = video['latest']       # closed by the reviewer without a fix to check: in today's version
         n['status'] = status
         if status == 'open':
             n['fixed_in'] = None
