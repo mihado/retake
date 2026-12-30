@@ -117,7 +117,54 @@ try {
   const s = Math.min(st.width / 320, st.height / 180), k = after.width / st.width;
   const px = (mark.a[0] * 320 * s + (st.width - 320 * s) / 2) * k + after.x;
   assert.ok(Math.abs(px - (st.x + st.width / 2)) < 3, `the mark is where the hand was: ${px}`);
-  console.log('ok: frame number, poster, picture while loading, zoomed sheet and film');
+  // before and after: two versions of different colours and frame rates, sampled from what is on the screen
+  const film = (name, colour, rate) => execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=${colour}:s=320x180:r=${rate}:d=6`, '-pix_fmt', 'yuv420p', path.join(films, name)]);
+  film('c_v1.mp4', 'red', 30);
+  film('c_v2.mp4', 'blue', 60);
+  const eye = await browser.newPage();
+  const sides = async () => {
+    const shot = (await page.locator('#stage').screenshot()).toString('base64');
+    return eye.evaluate(async (data) => {
+      const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode();
+      const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      return [0.25, 0.75].map((x) => { const [r, , b] = g.getImageData(Math.round(i.width * x), Math.round(i.height * 0.4), 1, 1).data; return r > 150 && b < 100 ? 'red' : b > 150 && r < 100 ? 'blue' : 'other'; });
+    }, shot);
+  };
+  let held = true, broken = false;
+  await page.route('**/media/c/1', async (route) => {
+    if (broken) return route.abort();
+    while (held) await new Promise((r) => setTimeout(r, 100));
+    await route.continue();
+  });
+  await page.goto(url);
+  await page.reload();
+  await page.goto(url + '#/c/v2');
+  await page.locator('.cmp').waitFor();
+  await page.waitForTimeout(1500);
+  await page.locator('.cmp').click();
+  await page.waitForTimeout(500);
+  assert.match(await page.locator('#other').innerText(), /Loading v1/);
+  assert.notEqual((await sides())[1], 'blue', 'never the newer picture on the older side');
+  held = false;
+  await page.locator('#other').waitFor({ state: 'hidden', timeout: 20000 });
+  await page.waitForTimeout(500);
+  assert.deepEqual(await sides(), ['blue', 'red'], 'paused');
+  await page.locator('#play').click();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await sides(), ['blue', 'red'], 'playing');
+  await page.locator('#play').click();
+  await page.waitForTimeout(500);
+  assert.deepEqual(await sides(), ['blue', 'red'], 'paused after playing');
+  await page.locator('body').press('b');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await sides(), ['red', 'red'], 'B shows the older one alone');
+  broken = true;
+  await page.reload();
+  await page.locator('.cmp').waitFor();
+  await page.waitForTimeout(1000);
+  await page.locator('.cmp').click();
+  await page.locator('#other', { hasText: "Can't load v1" }).waitFor({ timeout: 10000 });
+  console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after');
 } finally {
   await browser.close();
   server.kill();
