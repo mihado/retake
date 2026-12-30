@@ -466,27 +466,28 @@ try {
   for (const [n, c] of [['a', 'red'], ['b', 'blue'], ['c', 'green'], ['d', 'gray']]) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=${c}:s=640x290`, '-frames:v', '1', path.join(films, `${n}.png`)]);
   fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'b_v1.wav'));
   fs.writeFileSync(path.join(films, 'b_v1.script.json'), JSON.stringify({ lang: 'en',
-    shots: [{ id: '1', title: 'Red', images: ['a.png'], secs: 1 }, { id: '2', title: 'Blue', images: ['b.png', 'c.png'], secs: 30 }, { id: '3', title: 'Silent', images: ['d.png'], secs: 2.1 }],
-    lines: [{ id: 'b1', kind: 'say', text: 'A sentence that goes on for quite a long while over the red picture.', shots: ['1'] }, { id: 'b2', kind: 'say', text: 'This one runs from red into blue.', shots: ['1', '2'] }, { id: 'b3', kind: 'say', text: 'Blue now.', shots: ['2'] }] }));
+    shots: [{ id: '1', title: 'Red', images: ['a.png'], secs: 1 }, { id: '0', title: 'Only run into', images: ['d.png'], secs: 1 }, { id: '2', title: 'Blue', images: ['b.png', 'c.png'], secs: 30 }, { id: '3', title: 'Silent', images: ['d.png'], secs: 2.1 }],
+    lines: [{ id: 'b1', kind: 'say', text: 'A sentence that goes on for quite a long while over the red picture.', shots: ['1'] }, { id: 'b2', kind: 'say', text: 'This one runs from red into blue.', shots: ['1', '0', '2'] }, { id: 'b3', kind: 'say', text: 'Blue now.', shots: ['2'] }] }));
   await page.goto(url + '#/b');
   await page.reload();
-  await page.locator('.shotband').nth(2).waitFor();
+  await page.locator('.shotband').nth(3).waitFor();
   await made();
   const board = (n) => page.locator(`.board[data-shot="${n}"]`);
-  assert.equal(await page.locator('.shotband').count(), 3);
+  assert.equal(await page.locator('.shotband').count(), 4, 'every shot has its band');
   assert.equal(await board(2).locator('img').count(), 2);
-  assert.match(await page.locator('.shotband').nth(2).innerText(), /no words, 2\.1 s/);
+  assert.match(await page.locator('.shotband').last().innerText(), /no words, 2\.1 s/);
   assert.match(await board(1).locator('.over').innerText(), /longer than the picture/);
   assert.equal(await board(2).locator('.over').innerText(), '');
   assert.equal(await page.locator('#sScreen:visible').count(), 0, 'nothing more at rest');
   await page.locator('.sl[data-id=b2]').hover();
-  assert.equal(await page.locator('.board.lit').count(), 2);
+  assert.equal(await page.locator('.board.lit').count(), 3);
   await board(2).hover();
   assert.deepEqual(await page.locator('.sl.lit').evaluateAll((x) => x.map((e) => e.dataset.id)), ['b2', 'b3']);
   await page.locator('#sPlay').click();
   await page.locator('#sScreen img').waitFor();
   assert.match(await page.locator('#sScreen img').getAttribute('src'), /a\.png/);
-  assert.equal(await page.locator('.board.now').getAttribute('data-shot'), '1');
+  assert.equal(await page.locator('.board.current').getAttribute('data-shot'), '1');
+  assert.ok((await board(1).boundingBox()).height > 100, 'the playing shot keeps its shape');
   await page.locator('#sPlay').click();
   await board(2).click();
   assert.equal(await page.locator('#sAt').innerText(), 'shot 2');

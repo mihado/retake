@@ -376,7 +376,7 @@
       if (x.kind === 'say') d.append(button(`gapat${set != null ? ' set' : ''}`, set != null ? `${W.pause} ${set} s` : W.pause, () => showPause(x)));
       if (pauseAt === x.id) d.append(pausePicker(x));
     }
-    if (data.shots?.length) { d.onpointermove = () => point(x); d.onpointerleave = () => point(null); if (x.shots?.length > 1) d.append(el('small', 'spans', x.shots.join('–'))); }
+    if (data.shots?.length) { if (x.shots?.length > 1) d.append(el('small', 'spans', x.shots.join('–'))); }
     d.onclick = () => {
       if (getSelection()?.toString()) return;
       if (x.kind === 'pause' && !x.gap && audio === live && !clean()) return showPause(x);
@@ -555,7 +555,6 @@
     f.append(strip, cap); if (s.sound) f.append(el('small', 'snd', s.sound)); f.append(el('small', 'over'));
     const x = pics.find((p) => String(p.shot.id) === String(s.id));
     f.onclick = () => openLine(x); f.onkeydown = (e) => { if (e.key === 'Enter') { e.stopPropagation(); openLine(x); } };
-    f.onpointermove = () => point(x); f.onpointerleave = () => point(null);
     box.append(col, f); list.append(box); return col;
   }
   // point at a line or a picture: it and what goes with it stay, the rest steps back
@@ -618,7 +617,7 @@
     box.hidden = !s; if (!s) { screenKey = ''; return; }
     const files = s.images || [], k = now ? Math.min(files.length - 1, Math.floor(((audio.currentTime - now.t) / Math.max(0.1, now.end - now.t)) * files.length)) : +box.dataset.k || 0;
     const name = files[Math.max(0, Math.min(files.length - 1, k))], key = `${s.id}|${name}|${!!shot}`;
-    $('scriptView').querySelectorAll('figure.board').forEach((f) => f.classList.toggle('now', !!now && f.dataset.shot === String(s.id)));
+    $('scriptView').querySelectorAll('figure.board').forEach((f) => f.classList.toggle('current', !!now && f.dataset.shot === String(s.id)));
     if (key === screenKey) return;
     if (!screenKey.startsWith(`${s.id}|`)) strokes = [];
     screenKey = key; box.classList.toggle('drawable', !!shot); box.replaceChildren();
@@ -643,6 +642,7 @@
     if (!data) return;
     const list = $('sLines'), keep = $('sScroll').scrollTop; list.replaceChildren(); rows.length = 0;
     let scene = null, into = list, shown = null;
+    const over = new Set();      // shots only run into
     $('scriptView').classList.toggle('boarded', !!data.shots?.length);
     data.lines.forEach((x, i) => {
       const at = data.shots?.length ? x.shots?.[0] ?? shown : null;
@@ -653,6 +653,9 @@
       }
       if (clean() && x.kind === 'cut' && verdicts[x.id]?.verdict !== 'old') return;
       const d = row(x, i); rows.push({ line: x, el: d }); into.append(d);
+      for (const id of (data.shots?.length && x.shots?.slice(1)) || []) if (!data.lines.some((y) => y.shots?.[0] === id)) over.add(id);
+      const next = data.lines.slice(i + 1).find((y) => y.shots?.length);
+      if (over.size && next?.shots[0] !== shown) { over.forEach((id) => band(list, id, true)); over.clear(); }      // after the last words of this shot
     });
     for (const [box, way] of [[$('sPrevPart'), 'prev'], [$('sNextPart'), 'next']]) {
       box.hidden = !parts[way]; box.textContent = way === 'prev' ? W.prevPart : W.nextPart;
@@ -780,6 +783,12 @@
     ask.onclick = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
     t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ask.onclick(); if (e.key === 'Escape') { t.blur(); shut(); } };
     const box = $('sScroll');      // a hand on the text stops the following
+    box.addEventListener('pointermove', (e) => {
+      if (!data?.shots?.length || e.pointerType !== 'mouse') return;
+      const f = e.target.closest('.board'), row_ = e.target.closest('.sl');
+      point(f ? pics.find((p) => String(p.shot.id) === f.dataset.shot) : row_ ? data.lines[+row_.dataset.i] : null);
+    });
+    box.addEventListener('pointerleave', () => point(null));
     box.addEventListener('wheel', unfollow, { passive: true }); box.addEventListener('touchmove', unfollow, { passive: true });
     box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button,.board')) shut(); });
     new ResizeObserver(draw).observe(c);
