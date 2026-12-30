@@ -1,0 +1,19 @@
+# Our copy of Retake
+
+Upstream: https://github.com/rafabittt/retake, MIT, by Rafael Bittencourt (LICENSE kept). We start from commit
+`502685f` (tag `upstream-502685f`) and keep our own copy; nothing is pushed.
+
+**Running:** on ollamaus, `~/Work/samu/_scratch/retake/` holds `app/` (this repo's retake/, tests/, bin/), `ours/`,
+`project/` (films and notes), `data/` (the link's secret), `proxy.py`, `run.sh`. Container `retake-trial`, port 8772.
+
+**Update it:** copy to a new folder beside `app/`, then `docker stop retake-trial; mv app app-old; mv app-new app;
+docker start retake-trial`. Notes live in `project/review/`, not in `app/`.
+
+**Notes:** `project/review/night1.json`, rewritten (new file renamed over it, so watch the modification time or the
+folder) on every add, change, take-back, reply, approval, "fixed" and "take". Taken-back notes: `project/review/_deleted/`.
+
+**A film's json** sits beside it: `night1_v3.film.json` and `night1_v3.film.en.json`. Without them a note is found
+on the new version by the second, not by the moment.
+
+**Director:** `ours/rt` (see its first lines). **Tests:** `python3 -m unittest discover -s tests`, and
+`PLAYWRIGHT=.../playwright-core/index.mjs node ours/browser_test.mjs`.
