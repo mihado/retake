@@ -422,3 +422,14 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .done-i .choices { flex: 1 0 100%; margin: 0 0 4px; }
 .older { max-width: none; }
 @media (max-width: 700px) { .inbox { grid-template-columns: minmax(0, 1fr); } .hero { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; } .hero .b { padding: 0 4px 4px; } .hero .go { align-self: stretch; } .row-i .choices .btn, .done-i .choices .btn { min-height: 40px; } }
+.hero { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; padding: 8px; margin-bottom: 8px; }
+.hero .b { gap: 4px; }
+.hero .me { -webkit-line-clamp: 2; }
+.row-i { padding: 6px 8px 6px 6px; line-height: 1.4; }
+.row-i .b { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-content: center; }
+.row-i .ti { grid-column: 1; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-i .me { grid-column: 2; grid-row: 1; margin: 0; align-items: center; flex-wrap: nowrap; }
+.row-i .li, .row-i .choices { grid-column: 1 / -1; }
+.row-i .choices .btn, .done-i .choices .btn { min-height: 28px; padding: 0 10px; font-size: 13px; }
+.row-i.question .li { white-space: nowrap; }
+@media (max-width: 700px) { .hero { grid-template-columns: minmax(0, 1fr); } .row-i .b { display: flex; } .row-i .ti { white-space: normal; } .row-i .choices .btn, .done-i .choices .btn { min-height: 40px; } }
