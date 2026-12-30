@@ -22,6 +22,7 @@
       waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed, check`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Scroll to move, pinch or ⌘ + scroll to zoom. On a phone: one finger moves until you pick a tool; two fingers move and zoom.', soundHint: 'Tap for a moment, drag for a stretch.',
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
+      loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -49,6 +50,7 @@
       waiting: 'Esperando você', nothing: 'Nada esperando.', older: (n) => `Antigos (${n})`, openN: (n) => `${n} nota${n === 1 ? '' : 's'} aberta${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} corrigidas, confira`, isNew: 'novo', seen: 'visto', took: 'Já em andamento', saved1: 'Resposta salva', k_film: 'filme', k_picture: 'imagem', k_sound: 'som', k_question: 'pergunta', fit: 'Largura', show: 'Ver', tMove: 'Mover', picHint: 'Arraste para desenhar. Role para mover, pinça ou ⌘ + rolar para zoom. No celular: um dedo move até escolher uma ferramenta; dois dedos movem e dão zoom.', soundHint: 'Toque para um momento, arraste para um trecho.',
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
+      loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -485,6 +487,7 @@
   function layoutCmp() {
     const on = !!cmpVer;
     $('wrap2').hidden = !on || !isPic();
+    cover();
     if (on && isPic()) $('wrap2').style.clipPath = cmp.solo ? 'none' : `inset(0 0 0 ${cmp.x * 100}%)`;
     $('wipe').hidden = !on || cmp.solo; $('tagL').hidden = !on || cmp.solo; $('tagR').hidden = !on;
     if (!on) return;
@@ -492,6 +495,7 @@
     const newer = ver.v > cmpVer;     // the newer version is "now", whichever side it is on
     $('tagL').textContent = `${newer ? W.now : W.before} · v${ver.v}`;
     $('tagR').textContent = `${newer ? W.before : W.now} · v${cmpVer}`;
+    cover();
     if (cmp.solo) v2.style.clipPath = 'none';
     else { v2.style.clipPath = `inset(0 0 0 ${((cmp.x * stage.clientWidth - lens.x) / lens.z / stage.clientWidth) * 100}%)`; $('wipe').style.left = cmp.x * 100 + '%'; }
   }
@@ -500,10 +504,26 @@
     if (n && n.version === cmpVer && Math.abs(t - here(n)) < 0.6) return Math.max(0, n.t + (t - here(n)));     // "before" = the note's own picture
     return moved(t, ver.v, cmpVer) ?? t;
   }
+  // the older side never shows the newer picture in its place: until its own picture is there, say so
+  let otherBad = false;
+  function cover() {
+    const on = !!cmpVer && !isPic(), el = $('other');
+    const lost = on && moved(v.currentTime, ver.v, cmpVer) == null;
+    const say = !on ? '' : otherBad ? W.failedV(cmpVer) : v2.readyState < 2 ? W.loadingV(cmpVer) : lost ? W.gone(cmpVer) : '';
+    el.hidden = !say; if (!say) return;
+    el.firstChild.textContent = say;
+    el.style.left = cmp.solo ? '0' : `${cmp.x * 100}%`;
+  }
+  ['loadstart', 'emptied', 'loadeddata', 'canplay', 'seeked', 'waiting'].forEach((e) => v2.addEventListener(e, cover));
+  v2.addEventListener('error', () => { otherBad = true; cover(); });
+  v2.addEventListener('loadstart', () => { otherBad = false; cover(); });
+  v2.addEventListener('loadeddata', () => syncCmp(true));
   const syncCmp = (force) => {
-    if (!cmpVer || !v2.duration) return;
-    const t = T.mid(Math.min(otherTime(v.currentTime), v2.duration), fps());
-    if (force || Math.abs(v2.currentTime - t) > 0.08) v2.currentTime = t;
+    if (!cmpVer || !v2.duration) return cover();
+    const t = T.mid(Math.min(otherTime(v.currentTime), v2.duration), keyOf(cmpVer)?.fps || fps());
+    if (force || (!v2.seeking && Math.abs(v2.currentTime - t) > 0.08)) v2.currentTime = t;
+    if (!v.paused && v2.paused && v2.readyState >= 2) v2.play().catch(() => {});
+    cover();
     const lost = moved(v.currentTime, ver.v, cmpVer) == null;
     $('tagL').textContent = `${ver.v > cmpVer ? W.now : W.before} · v${ver.v} · ${fmt(v.currentTime)}`;
     $('tagR').textContent = lost ? W.gone(cmpVer) : `${ver.v > cmpVer ? W.before : W.now} · v${cmpVer} · ${fmt(v2.currentTime)}`;
