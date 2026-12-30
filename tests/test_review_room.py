@@ -90,18 +90,18 @@ class Notes(unittest.TestCase):
         store.delete_note(self.p, 'f', n['id'], browser='b' * 22)
 
     def test_brought_notes_belong_to_their_author(self):
-        note = {'lampo': 'c_1', 'author': 'Minh'}
-        self.assertTrue(store.mine(note, 'b' * 22, 'Minh'))
-        self.assertFalse(store.mine(note, 'b' * 22, 'Ana'))
+        note = {'imported': 'c_1', 'author': 'Ana'}
+        self.assertTrue(store.mine(note, 'b' * 22, 'Ana'))
+        self.assertFalse(store.mine(note, 'b' * 22, 'Bea'))
 
     def test_publish_with_json_then_fixed_with_a_place_to_look(self):
         n = self.add()
         with contextlib.redirect_stdout(io.StringIO()):
             cli.main(['publish', self.mp4, '--project', 'p', '--video', 'f', '--json', self.json])
-            cli.main(['take', 'p', 'f', str(n['id']), 'Anya'])
+            cli.main(['take', 'p', 'f', str(n['id']), 'Agent'])
             cli.main(['fixed', 'p', 'f', str(n['id']), 'moved the lamp', '--at', '0:01.5'])
         got = store.read_notes(self.p, 'f')['notes'][0]
-        self.assertEqual((got['status'], got['fixed_in'], got['taken_by'], got['look']), ('fixed', 2, 'Anya', {'v': 2, 't': 1.5}))
+        self.assertEqual((got['status'], got['fixed_in'], got['taken_by'], got['look']), ('fixed', 2, 'Agent', {'v': 2, 't': 1.5}))
         self.assertTrue(os.path.isfile(os.path.join(self.p['folder'], 'f_v2.film.json')))
         self.assertEqual([x for x in os.listdir(self.p['folder']) if x.startswith('.')], [])
 
@@ -113,7 +113,7 @@ class Notes(unittest.TestCase):
 
 
 class Waiting(unittest.TestCase):
-    LOG = "# x\n\n## Waiting for Minh\n\n1. **Her hair** (`hair`): which one? [B3 | B4]\n1. ~~**Old** (`old`): done.~~\n2. **The bowl:** write it?\n\n## Log\n1. **No** (`hair`): not this.\n"
+    LOG = "# x\n\n## Waiting for review\n\n1. **The logo** (`logo`): which one? [B3 | B4]\n1. ~~**Old** (`old`): done.~~\n2. **The music:** write it?\n\n## Log\n1. **No** (`logo`): not this.\n"
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -127,8 +127,8 @@ class Waiting(unittest.TestCase):
         log = os.path.join(self.tmp, 'log.md')
         with open(log, 'w') as fh:
             fh.write(self.LOG)
-        os.environ.update(RETAKE_INBOX=self.src, RETAKE_LOG=log, RETAKE_ALIAS='lit=night1')
-        self.write('hair.png', b'one')
+        os.environ.update(RETAKE_INBOX=self.src, RETAKE_LOG=log, RETAKE_ALIAS='render=trailer')
+        self.write('logo.png', b'one')
         self.p = store.create_project('P', folder)
 
     def tearDown(self):
@@ -142,30 +142,30 @@ class Waiting(unittest.TestCase):
             fh.write(data)
 
     def test_the_list(self):
-        got = inbox.parse(self.LOG, {'hair', 'old'})
+        got = inbox.parse(self.LOG, {'logo', 'old'})
         self.assertEqual([(x['title'], x['stem'], x['done']) for x in got],
-                         [('Her hair', 'hair', False), ('Old', 'old', True), ('The bowl', None, False)])
+                         [('The logo', 'logo', False), ('Old', 'old', True), ('The music', None, False)])
         self.assertEqual((got[0]['choices'], got[0]['text']), (['B3', 'B4'], 'Which one?'))
 
     def test_a_replaced_picture_is_a_new_version_and_the_old_stays(self):
         inbox.listing(self.p)
         inbox.listing(self.p)
-        self.write('hair.png', b'two!')
+        self.write('logo.png', b'two!')
         inbox.listing(self.p)
         v = store.scan(self.p, with_probe=False)[0]
-        self.assertEqual([x['file'] for x in v['versions']], ['hair_v1.png', 'hair_v2.png'])
+        self.assertEqual([x['file'] for x in v['versions']], ['logo_v1.png', 'logo_v2.png'])
 
     def test_a_sound_is_never_the_films_next_version(self):
-        self.assertEqual((inbox.vid_of('lit'), inbox.vid_of('night1')), ('night1', 'night1-other'))
+        self.assertEqual((inbox.vid_of('render'), inbox.vid_of('trailer')), ('trailer', 'trailer-other'))
 
     def test_answer_changes_until_taken(self):
         with self.assertRaises(store.RetakeError):
-            inbox.answer(self.p, 'hair', 'B9', 'Minh')
-        inbox.answer(self.p, 'hair', 'B3', 'Minh')
-        self.assertEqual(inbox.answer(self.p, 'hair', 'B4', 'Minh')['history'][0]['choice'], 'B3')
-        inbox.take(self.p, 'hair')
+            inbox.answer(self.p, 'logo', 'B9', 'Ana')
+        inbox.answer(self.p, 'logo', 'B3', 'Ana')
+        self.assertEqual(inbox.answer(self.p, 'logo', 'B4', 'Ana')['history'][0]['choice'], 'B3')
+        inbox.take(self.p, 'logo')
         with self.assertRaises(store.RetakeError):
-            inbox.answer(self.p, 'hair', 'B3', 'Minh')
+            inbox.answer(self.p, 'logo', 'B3', 'Ana')
 
 
 if __name__ == '__main__':

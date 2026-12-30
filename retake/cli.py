@@ -190,7 +190,7 @@ def main(argv=None):
     s = sub.add_parser('fixed', help='mark a note fixed, say what changed and where to look')
     s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int); s.add_argument('text')
     s.add_argument('--at', help='where to look in the fixed version, e.g. 1:09.5'); s.add_argument('--version', type=int)
-    s.add_argument('--as', dest='author', default='Anya')
+    s.add_argument('--as', dest='author', default='Agent')
     s = sub.add_parser('answers', help='the choices tapped on the page'); s.add_argument('project'); s.add_argument('--take', help='item id: acted on, it can no longer be changed')
     s = sub.add_parser('take', help="say who is fixing a note ('' to clear)")
     s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int); s.add_argument('who')

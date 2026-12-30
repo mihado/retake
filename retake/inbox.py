@@ -1,7 +1,8 @@
 """One list of everything that waits for the reviewer: films, pictures and sounds.
 
 The files live in a folder somebody else writes (RETAKE_INBOX) and may be overwritten there. The words come from the
-list under "## Waiting for Minh" in a markdown log (RETAKE_LOG), one item a line:
+list under a "## Waiting for review" heading (RETAKE_LOG_HEADING changes the words) in a markdown file (RETAKE_LOG), one
+item a line:
 
     1. **Title** (`file name without ending`): what to look at. [A | B | C]
 
@@ -31,7 +32,7 @@ def source() -> str:
 
 
 def aliases() -> dict:
-    """RETAKE_ALIAS="night1-lit=night1": the file goes on as the next version of a video that has another name."""
+    """RETAKE_ALIAS="final-render=trailer": the file goes on as the next version of a video that has another name."""
     return dict(x.split('=', 1) for x in os.environ.get('RETAKE_ALIAS', '').split(',') if '=' in x)
 
 
@@ -56,12 +57,12 @@ def vid_of(stem: str) -> str:
     if stem in to:
         return to[stem]
     slug = store.slugify(stem)
-    return f'{slug}-other' if slug in to.values() else slug      # night1.mp3 is not the film called night1
+    return f'{slug}-other' if slug in to.values() else slug      # trailer.mp3 is not the film called trailer
 
 
 def parse(text: str, stems) -> list:
     """The items of the list, in the order written."""
-    m = re.search(r'^## Waiting for Minh[^\n]*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    m = re.search(r'^## ' + re.escape(os.environ.get('RETAKE_LOG_HEADING', 'Waiting for review')) + r'[^\n]*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     out = []
     for line in re.findall(r'^\d+\. (.*)$', m[1], re.M) if m else []:
         done = line.startswith('~~') or bool(re.search(r'(✓|\(done\)|\bDONE\b)', line))

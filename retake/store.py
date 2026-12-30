@@ -416,13 +416,13 @@ def frame_of(t: float, fps: float) -> int:
 
 
 def mine(note: dict, browser, name: str = '') -> bool:
-    """Did this visitor write the note? By the browser's id; a note brought from Lampo has none, so by name."""
+    """Did this visitor write the note? By the browser's id; a note brought over from another tool has none, so by name."""
     if browser is OWNER:
         return True
     h = browser_hash(browser)
     if h and note.get('browser') and hmac.compare_digest(note['browser'], h):
         return True
-    return bool(note.get('lampo')) and bool(name) and name == note.get('author')
+    return bool(note.get('imported') or note.get('lampo')) and bool(name) and name == note.get('author')
 
 
 def edit_note(project: dict, vid: str, nid: int, *, browser, name: str = '', text: str, drawing=None, pin=None,
@@ -467,14 +467,14 @@ def take_note(project: dict, vid: str, nid: int, who: str) -> dict:
     return n
 
 
-def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'Anya', version: int | None = None,
+def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'Agent', version: int | None = None,
                at: float | None = None) -> dict:
     """Mark fixed, say what changed, and optionally where to look in the fixed version."""
     n = reply_note(project, vid, nid, text=text, author=author, fixed=True, fixed_in=version)
     video = get_video(project, vid, with_probe=False)
     with editing_notes(project, video['id'], video) as data:
         m = _find(data, nid)
-        m['taken_by'] = (author or 'Anya')[:40]
+        m['taken_by'] = (author or 'Agent')[:40]
         m['look'] = {'v': n['fixed_in'], 't': round(at, 3)} if at is not None else None
     return m
 

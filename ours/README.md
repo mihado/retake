@@ -21,4 +21,4 @@ by itself, once it has lain still for 5 seconds. Choices: end an item with `[A |
 on the new version by the second, not by the moment.
 
 **Director:** `ours/rt` (see its first lines). **Tests:** `python3 -m unittest discover -s tests`, and
-`PLAYWRIGHT=.../playwright-core/index.mjs node ours/browser_test.mjs`.
+`PLAYWRIGHT=.../playwright-core/index.mjs node tests/browser_test.mjs`.

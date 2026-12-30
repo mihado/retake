@@ -14,7 +14,7 @@ R="docker exec $BOX python3 -m retake"
 case "$1" in
   notes) ssh $H "$R notes night-one --status $(q "${2:-todo}")" ;;
   take) ssh $H "$R take night-one night1 $(q "$2") $(q "$3")" ;;
-  fixed) ssh $H "$R fixed night-one night1 $(q "$2") $(q "$3")${4:+ --at $(q "$4")}" ;;
+  fixed) ssh $H "$R fixed night-one night1 $(q "$2") $(q "$3") --as Anya${4:+ --at $(q "$4")}" ;;
   publish)
     f=$2; j=${3:-${f%.*}.json}; e=${4:-$(dirname "$f")/en/$(basename "${f%.*}").json}
     ssh $H "set -e; mkdir -p $D/outbox/in; cp $(q "$f") $D/outbox/in/night1.mp4; cp $(q "$j") $D/outbox/in/night1.json; cp $(q "$e") $D/outbox/in/night1.en.json

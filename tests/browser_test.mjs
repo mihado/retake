@@ -1,6 +1,6 @@
 // In a real Chrome: the frame number is the picture on screen, the first picture isn't black, and a note added
 // while the film is still loading never saves a black picture.
-//   PLAYWRIGHT=/path/to/playwright-core/index.mjs node ours/browser_test.mjs
+//   PLAYWRIGHT=/path/to/playwright-core/index.mjs node tests/browser_test.mjs
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
