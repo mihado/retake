@@ -290,6 +290,9 @@ def boards(project: dict, items: list, older: list) -> list:
         for what in ('tracks', 'board'):
             old = next((r for r in items + older if r['id'] == over.get(what)), None)
             if old:
+                if old in items and row not in items:      # what was waiting still waits, on the board
+                    older[:] = [r for r in older if r is not row]
+                    items.append(row)
                 items[:] = [r for r in items if r is not old]
                 older[:] = [r for r in older if r is not old]
                 gone.append(old)

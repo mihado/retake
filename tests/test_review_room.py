@@ -329,6 +329,8 @@ class Boards(unittest.TestCase):
         row = got['items'][0]
         self.assertEqual([q['id'] for q in row['questions']], ['voice', 'flat'])
         self.assertEqual(row['picture'], 'shot/tale-board/1/a.png')
+        log.write_text('## Waiting for review\n\n2. **Words** (`voice`): by ear. [1 | 2]\n3. **Board** (`flat`): see. [yes | no]\n')
+        self.assertEqual([r['id'] for r in inbox.listing(p)['items']], ['tale-board'], 'waiting even with no line of its own')
         inbox.answer(p, 'voice', '2', 'T')
         inbox.answer(p, 'flat', 'yes', 'T')
         self.assertEqual({k: v['choice'] for k, v in inbox.answers(p).items()}, {'voice': '2', 'flat': 'yes'})
