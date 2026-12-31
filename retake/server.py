@@ -581,6 +581,13 @@ class Handler(BaseHTTPRequestHandler):
                 if os.path.isfile(f):
                     return self.serve_file(f, root, cache='public, max-age=31536000, immutable')
             return self.not_found()
+        m = re.fullmatch(r'/small/([0-9a-f]{8,40})(?:/.*)?', rest)
+        if m:
+            for root in media.preview_dirs(p):
+                f = os.path.join(root, 'smalls', m.group(1) + '.webp')
+                if os.path.isfile(f):
+                    return self.serve_file(f, os.path.join(root, 'smalls'), cache='public, max-age=31536000, immutable')
+            return self.not_found()
         if rest == '/api/list':
             by = self.who()[1]; key = (p['id'], p.get('folder'), by)
             with _lists_guard:
@@ -612,6 +619,31 @@ class Handler(BaseHTTPRequestHandler):
                     filmmap.at_scenes(p, got['asks'])
                     self.ask_pictures(p, got['asks'], by)
                     got['film'] = _overview(p, by)
+                    scene_of = {}
+                    for part in got['film'].get('parts') or []:
+                        for sc in part.get('scenes') or []:
+                            ids = {str(sc.get('script')), str(sc.get('id')), filmmap.vid(str(sc.get('id')))} | set(sc.get('boards') or [])
+                            for x in ids:
+                                if x:
+                                    scene_of.setdefault(x, sc)
+                    for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []):
+                        if r.get('small') or not r.get('picture'):
+                            continue
+                        hit = scene_of.get(r.get('id'))
+                        if hit and hit.get('small'):
+                            r['small'] = hit['small']
+                            continue
+                        mm = re.fullmatch(r'shot/([a-z0-9-]{1,120})/(\d{1,4})/(.+)', str(r['picture']))
+                        if mm and not mm.group(1).startswith('scene-'):
+                            try:
+                                ver = store.version_of(store.get_video(p, mm.group(1)), int(mm.group(2)))
+                                path = script.picture(p, mm.group(1), ver, unquote(mm.group(3)))
+                                if path and os.path.isfile(path):
+                                    h, y = media.small_for(p, path)
+                                    if h and (y >= media.DARK_YAVG or not (hit and hit.get('small'))):
+                                        r['small'] = h
+                            except store.RetakeError:
+                                pass
                     if len(_lists) > 100:
                         _lists.clear()
                     _lists[key] = (time.time(), age, got, stamp)
@@ -708,6 +740,42 @@ class Handler(BaseHTTPRequestHandler):
                                    os.path.join(p['folder'], 'review'), cache='max-age=30')
         return self.not_found()
 
+    def scene_picture_small(self, p, sc, cell, k):
+        """Hash of the small clean thumb for a shot picture; if it is black, the first bright picture of the scene."""
+        def cell_path(c, j):
+            imgs = c.get('images') or []
+            cleans = c.get('cleans') or []
+            if not imgs:
+                return None
+            j = max(0, min(len(imgs) - 1, j))
+            tok = cleans[j] if (cleans and (len(cleans) == len(imgs) or len(cleans) == 1)) else imgs[j]
+            path = self.picture_file(p, tok)
+            if path and os.path.isfile(path):
+                return path
+            name = os.path.basename(str(tok).split('~')[-1])
+            return media.find_picture(p, name)
+        path = cell_path(cell, k) if cell else None
+        first_h = ''
+        if path:
+            h, y = media.small_for(p, path)
+            if h:
+                first_h = h
+                if y >= media.DARK_YAVG:
+                    return h
+        for c in sc['doc'].get('shots') or []:
+            if c is cell:
+                continue
+            for j in range(max(1, len(c.get('images') or []))):
+                cp = cell_path(c, j)
+                if not cp:
+                    continue
+                h, y = media.small_for(p, cp)
+                if h and not first_h:
+                    first_h = h
+                if h and y >= media.DARK_YAVG:
+                    return h
+        return first_h
+
     def ask_pictures(self, p, asks, by=''):
         """A question without a picture of its own gets the picture of its shot's place in the board."""
         for a in asks:
@@ -732,12 +800,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not cell:
                     cell = next((c for c in cells if c.get('images')), None)
                 if cell and cell.get('images'):
-                    img = pic if pic and any(str(f).split('~')[-1] == pic for f in cell['images']) else None
-                    if img:
-                        img = next(str(f) for f in cell['images'] if str(f).split('~')[-1] == pic)
-                    else:
-                        img = str(cell['images'][0])
+                    k = next((i for i, f in enumerate(cell['images']) if pic and str(f).split('~')[-1] == pic), 0)
+                    img = str(cell['images'][k])
                     a['picture'] = f'shot/{page}/1/{quote(img, safe="")}'
+                    h = self.scene_picture_small(p, sc, cell, k)
+                    if h:
+                        a['small'] = h
             except store.RetakeError:
                 pass
 
@@ -913,14 +981,44 @@ class Handler(BaseHTTPRequestHandler):
             return
         items = {iid}
         scenes = set()
-        if iid.startswith('scene-'):
-            scenes.add(iid)
+        def add_scene(sid):
+            scenes.add(sid); items.add(sid)
             try:
-                sc = _build(p, iid)
+                sc = _build(p, sid)
                 items.update(sc.get('items') or [])
                 items.update(b['item'] for b in sc.get('boards') or [])
             except store.RetakeError:
                 pass
+        if iid.startswith('scene-'):
+            add_scene(iid)
+        # a question on one item of a scene takes that scene's waiting notes with it
+        try:
+            over = _overview(p, '')
+            for part in over.get('parts') or []:
+                for sc in part.get('scenes') or []:
+                    mine = {str(sc.get('script')), str(sc.get('id')), filmmap.vid(str(sc.get('id')))} | set(sc.get('boards') or [])
+                    if iid in mine:
+                        add_scene(filmmap.vid(str(sc.get('id'))))
+        except Exception:
+            pass
+        # a row that replaced an older item stands with it: their papers go together
+        try:
+            got = _listing(p)
+            rows = [r for r in [got.get('main')] + list(got.get('items') or []) + list(got.get('older') or []) + list(got.get('replaced') or []) if r]
+            related = {iid}
+            changed = True
+            while changed:
+                changed = False
+                for r in rows:
+                    qs = {q.get('id') for q in r.get('questions') or [] if q.get('id')}
+                    if r.get('id') in related or (qs & related):
+                        before = len(related)
+                        related.add(r.get('id')); related |= qs
+                        if len(related) != before:
+                            changed = True
+            items |= related
+        except Exception:
+            pass
         def pick(x):
             sc = x['body'].get('scene')
             if sc:

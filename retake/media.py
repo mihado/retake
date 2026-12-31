@@ -455,11 +455,153 @@ def ensure_preview(project: dict, src: str, kind: str = 'picture', write_to: str
     return h if os.path.isfile(dest) and os.path.getsize(dest) > 0 else ''
 
 
+SMALL_WIDTH = 420
+SMALL_QUALITY = 82
+DARK_YAVG = 24.0
+_small_lum: dict = {}
+
+
+def shot_clean_name(shot: dict, k: int) -> str:
+    """The clean copy beside a board shot's picture k when there is one, else the picture itself."""
+    imgs = shot.get('images') or shot.get('pictures') or []
+    if k >= len(imgs):
+        return ''
+    name = os.path.basename(str(imgs[k]))
+    cleans = shot.get('clean') or []
+    if cleans:
+        c = cleans[k] if k < len(cleans) else cleans[0]
+        if c:
+            name = os.path.basename(str(c))
+    return name
+
+
+def clean_path_for(path: str) -> str:
+    """The clean copy of a staged picture (NAME.clean.png) beside it, when it exists."""
+    stem, ext = os.path.splitext(path)
+    for cand in (f'{stem}.clean{ext}', f'{stem}.clean.png'):
+        if os.path.isfile(cand):
+            return cand
+    return path
+
+
+def find_picture(project: dict, name: str, folder: str | None = None) -> str | None:
+    from . import inbox
+    name = os.path.basename(str(name))
+    if not name:
+        return None
+    dirs = [folder, inbox.source(), (project or {}).get('folder') or '', os.path.join((project or {}).get('folder') or '', 'review')]
+    seen = set()
+    for d in dirs:
+        if not d or d in seen:
+            continue
+        seen.add(d)
+        f = os.path.join(d, name)
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def make_small_preview(src: str, dest: str) -> bool:
+    ff = ffmpeg()
+    if not ff or not os.path.isfile(src):
+        return False
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = f'{dest}.{os.getpid()}.{threading.get_ident()}.tmp.webp'
+    args = [ff, '-nostdin', '-v', 'error', '-y', '-i', src, '-frames:v', '1',
+            '-vf', f"scale='min({SMALL_WIDTH},iw)':-2", '-c:v', 'libwebp', '-quality', str(SMALL_QUALITY),
+            '-compression_level', '4', tmp]
+    try:
+        r = subprocess.run(args, capture_output=True, timeout=120)
+        if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+            os.replace(tmp, dest)
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    return False
+
+
+def ensure_small(project: dict, src: str) -> str:
+    """Hash of the small front-page picture (420 px WebP) for src, made once. Same bytes, same address."""
+    h = file_hash(src)
+    if not h:
+        return ''
+    for root in preview_dirs(project):
+        f = os.path.join(root, 'smalls', h + '.webp')
+        if os.path.isfile(f) and os.path.getsize(f) > 0:
+            return h
+    roots = preview_dirs(project)
+    if not roots:
+        return ''
+    dest = os.path.join(roots[-1], 'smalls', h + '.webp')
+    if not (os.path.isfile(dest) and os.path.getsize(dest) > 0):
+        make_small_preview(src, dest)
+    return h if os.path.isfile(dest) and os.path.getsize(dest) > 0 else ''
+
+
+def picture_yavg(ff: str, path: str) -> float | None:
+    try:
+        r = subprocess.run([ff, '-nostdin', '-v', 'error', '-i', path, '-vf',
+                            'signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+                            '-frames:v', '1', '-f', 'null', '-'], capture_output=True, text=True, timeout=30)
+        m = re.search(r'YAVG=([0-9.]+)', r.stdout or '')
+        return float(m.group(1)) if m else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def small_yavg(project: dict, src: str, h: str) -> float:
+    """How bright the small picture is (0-255, broadcast range: black is about 16)."""
+    if h in _small_lum:
+        return _small_lum[h]
+    name = os.path.basename(src)
+    for root in preview_dirs(project):
+        man = _manifest_for(root)
+        ent = (man.get('smalls') or {}).get(name)
+        if ent and len(ent) >= 4 and ent[0] == h:
+            try:
+                y = float(ent[3])
+                _small_lum[h] = y
+                return y
+            except (TypeError, ValueError):
+                pass
+    y = 255.0
+    ff = ffmpeg()
+    if ff:
+        for root in preview_dirs(project):
+            f = os.path.join(root, 'smalls', h + '.webp')
+            if os.path.isfile(f):
+                got = picture_yavg(ff, f)
+                if got is not None:
+                    y = got
+                break
+        else:
+            got = picture_yavg(ff, src)
+            if got is not None:
+                y = got
+    _small_lum[h] = y
+    return y
+
+
+def small_for(project: dict, src: str | None) -> tuple[str, float]:
+    """(hash, brightness) of the clean small picture for a board picture path, making it if needed."""
+    if not src or not os.path.isfile(src):
+        return '', 255.0
+    cp = clean_path_for(src)
+    h = ensure_small(project, cp)
+    if not h:
+        return '', 255.0
+    return h, small_yavg(project, cp, h)
+
+
 def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
     """Make previews for every picture and clip a published board names, beside it in previews/."""
     import json
     from concurrent.futures import ThreadPoolExecutor
-    pics, clips = set(), set()
+    pics, clips, smalls = set(), set(), {}
     board_files = []
     for d in (folder, os.path.join(folder, 'versions')):
         if os.path.isdir(d):
@@ -474,6 +616,12 @@ def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
                 for f in s.get(key) or []:
                     if isinstance(f, str) and os.path.isfile(os.path.join(folder, os.path.basename(f))):
                         pics.add(os.path.basename(f))
+            imgs = s.get('pictures') or s.get('images') or []
+            for k in range(len(imgs)):
+                cname = shot_clean_name(s, k)
+                cpath = os.path.join(folder, cname)
+                if cname and os.path.isfile(cpath):
+                    smalls[cname] = cpath
             if s.get('clip'):
                 c = os.path.basename(str(s['clip']))
                 if os.path.isfile(os.path.join(folder, c)):
@@ -486,7 +634,17 @@ def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
         os.makedirs(out, exist_ok=True)
         with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
             list(ex.map(lambda j: make_preview(*j), todo))
-    man = {'pictures': {}, 'clips': {}}
+    sm_jobs = []
+    for cname, cpath in sorted(smalls.items()):
+        h = file_hash(cpath)
+        dest = os.path.join(out, 'smalls', h + '.webp')
+        sm_jobs.append((cpath, dest, cname, h))
+    todo_s = [(src, dest) for src, dest, _, _ in sm_jobs if not (os.path.isfile(dest) and os.path.getsize(dest) > 0)]
+    if todo_s:
+        os.makedirs(os.path.join(out, 'smalls'), exist_ok=True)
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            list(ex.map(lambda j: make_small_preview(*j), todo_s))
+    man = {'pictures': {}, 'clips': {}, 'smalls': {}}
     for src, dest, kind in jobs:
         if os.path.isfile(dest) and os.path.getsize(dest) > 0:
             try:
@@ -494,6 +652,22 @@ def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
                 man['pictures' if kind == 'picture' else 'clips'][os.path.basename(src)] = [file_hash(src), st.st_size, st.st_mtime_ns]
             except OSError:
                 pass
+    ff = ffmpeg()
+    def sm_entry(job):
+        src, dest, cname, h = job
+        if not (os.path.isfile(dest) and os.path.getsize(dest) > 0):
+            return cname, None
+        try:
+            st = os.stat(src)
+            y = picture_yavg(ff, dest) if ff else None
+            return cname, [h, st.st_size, st.st_mtime_ns, round(y, 2) if y is not None else 255.0]
+        except OSError:
+            return cname, None
+    if sm_jobs:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            for cname, ent in ex.map(sm_entry, sm_jobs):
+                if ent is not None:
+                    man['smalls'][cname] = ent
     import json as _json
     txt = _json.dumps(man, ensure_ascii=False, indent=1)
     mp = os.path.join(out, 'manifest.json')
@@ -508,18 +682,24 @@ def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
 _manifest_cache: dict = {}
 
 
+def _manifest_for(root: str) -> dict:
+    f = os.path.join(root, 'manifest.json')
+    try:
+        st = os.stat(f)
+    except OSError:
+        return {}
+    key = (st.st_mtime_ns, st.st_size)
+    got = _manifest_cache.get(root)
+    if got and got[0] == key:
+        return got[1]
+    val = store.jload(f, {}) or {}
+    _manifest_cache[root] = (key, val)
+    return val
+
+
 def preview_manifest(project: dict) -> dict:
     for root in preview_dirs(project):
-        f = os.path.join(root, 'manifest.json')
-        try:
-            st = os.stat(f)
-        except OSError:
-            continue
-        key = (st.st_mtime_ns, st.st_size)
-        got = _manifest_cache.get(root)
-        if got and got[0] == key:
-            return got[1]
-        val = store.jload(f, {}) or {}
-        _manifest_cache[root] = (key, val)
-        return val
+        got = _manifest_for(root)
+        if got:
+            return got
     return {}

@@ -379,6 +379,28 @@
     const vv = [...(pv.versions || [])].reverse().find((y) => y.v === pv.latest) || (pv.versions || []).at(-1);
     return vv ? { vv, v: vv.v } : null;
   }
+  const smallUrl = (h) => `${CFG.base}/small/${h}`;
+  function sceneLabelFor(o) {
+    if (!o) return '';
+    const sid = o.id || o.scene || o.page || '';
+    const m0 = String(sid).match(/^(?:scene-)?(S\d+[a-z]?)\b/i) || String(o.page || '').match(/^scene-(s\d+[a-z]?)\b/i);
+    if (m0) return m0[1].toUpperCase();
+    const text = [o.title, o.text, o.pic, o.picture, o.shot].filter(Boolean).join(' ');
+    const m = text.match(/\bS(\d+[a-z]?)[-\s]/i);
+    return m ? `S${m[1].toUpperCase()}` : '';
+  }
+  function withPic(th, src, ph, alt = '', cover = false) {
+    if (ph) { const p = document.createElement('span'); p.className = 'ph'; p.textContent = ph; th.append(p); }
+    if (!src) return;
+    const im = new Image(); im.alt = alt; im.decoding = 'async';
+    if (!cover) im.loading = 'lazy';
+    const show = () => im.classList.add('ready');
+    im.onload = show;
+    im.onerror = () => im.classList.remove('ready');
+    im.src = src;
+    if (im.complete && im.naturalWidth) show();
+    th.append(im);
+  }
   async function lockScene(sceneId, choice) {
     if (!author) return askName(() => lockScene(sceneId, choice));
     const id = `scene-${String(sceneId).toLowerCase()}`;
@@ -391,10 +413,11 @@
       listKey = ''; renderList();
     };
     draw(choice);
+    toast(W.saved1, { action: [W.undoOne, () => lockScene(sceneId, prev || 'not yet')], ms: 4000 });
+    if (choice === 'not yet' && window.SCENE?.sceneOf?.()?.id === sceneId) window.SCRIPT?.focusNote?.();
     try {
       const r = await api(`/api/answer/${id}`, { choice, author });
       draw((r.answer && r.answer.choice) || choice);
-      toast(W.saved1, { action: [W.undoOne, () => lockScene(sceneId, prev || 'not yet')], ms: 4000 });
       await loadQueue();
     } catch (e) { draw(prev); toast(e.message || W.notSaved, { warn: true }); }
   }
@@ -417,13 +440,13 @@
       const row = E('div', `filmrow${locked ? ' locked' : ''}`); row.dataset.scene = sc.id; row.tabIndex = 0; row.setAttribute('role', 'link');
       row.setAttribute('aria-label', `${sc.id} · ${sc.title || ''}${sc.seen ? ` · ${W.seen}` : ` · ${W.isNew}`}${locked ? ` · ${W.locked}` : ''}`);
       const th = E('span', 'fthumb');
-      let src = '';
-      if (sc.first) src = `${CFG.base}/shot/${sid}/1/${encodeURIComponent(sc.first)}`;
-      else if (sc.films?.length) {
+      let src = sc.small ? smallUrl(sc.small) : '';
+      if (!src && sc.first) src = `${CFG.base}/shot/${sid}/1/${encodeURIComponent(sc.first)}`;
+      else if (!src && sc.films?.length) {
         const fv = versionOf(sc.films[0]);
         if (fv) src = fv.vv?.poster != null ? `${CFG.base}/poster/${sc.films[0]}/${fv.v}` : `${CFG.base}/thumb/${sc.films[0]}/${fv.v}`;
       }
-      if (src) { const im = E('img'); im.alt = ''; im.decoding = 'async'; im.src = src; th.append(im); }
+      withPic(th, src, sc.id);
       if (locked) th.append(E('span', 'flockmark', W.locked));
       const meta = E('span', 'fmeta');
       meta.append(E('b', 'fname', `${sc.id} · ${sc.title || ''}`));
@@ -432,7 +455,7 @@
       meta.append(sub);
       const lock = E('span', 'flock');
       for (const [val, label] of [['locked', W.lockIt], ['not yet', W.notYet]]) {
-        const b = E('button', `flockbtn${sc.lock === val ? ' on' : ''}`, sc.lock === val && val === 'locked' ? `✓ ${label}` : label); b.type = 'button';
+        const b = E('button', `flockbtn${sc.lock === val ? ' on' : ''}`, sc.lock === val ? `✓ ${label}` : label); b.type = 'button';
         b.setAttribute('aria-pressed', sc.lock === val); b.disabled = sc.lock === val;
         b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (sc.lock !== val) lockScene(sc.id, val); };
         lock.append(b);
@@ -457,21 +480,21 @@
   }
   function itemCardMedia(row, mediaRow) {
     const r = mediaRow || row;
-    if (r.picture) return { type: 'img', src: `${CFG.base}/${r.picture}` };
+    if (r.picture) return { type: 'img', src: r.small ? smallUrl(r.small) : `${CFG.base}/${r.picture}`, ph: sceneLabelFor(r) || sceneLabelFor(row), alt: row.title || '' };
     const fv = versionOf(row.id);
-    if (row.kind === 'film' && fv) return { type: 'video', src: `${CFG.base}/media/${row.id}/${fv.v}`, poster: fv.vv?.poster != null ? `${CFG.base}/poster/${row.id}/${fv.v}` : thumbUrl(row.id, fv.v) };
-    if (row.kind === 'picture' && fv) return { type: 'img', src: `${CFG.base}/media/${row.id}/${fv.v}` };
-    if (row.thumb && fv) return { type: 'bg', src: thumbUrl(row.id, fv.v) };
+    if (row.kind === 'film' && fv) return { type: 'video', src: `${CFG.base}/media/${row.id}/${fv.v}`, poster: fv.vv?.poster != null ? `${CFG.base}/poster/${row.id}/${fv.v}` : thumbUrl(row.id, fv.v), ph: sceneLabelFor(row) };
+    if (row.kind === 'picture' && fv) return { type: 'img', src: r.small ? smallUrl(r.small) : `${CFG.base}/media/${row.id}/${fv.v}`, ph: sceneLabelFor(row), alt: row.title || '' };
+    if (row.thumb && fv) return { type: 'bg', src: thumbUrl(row.id, fv.v), ph: sceneLabelFor(row) };
     return null;
   }
   function askCardMedia(a) {
     const atts = a.attach || [];
     const pic = atts.find((x) => x.kind === 'picture');
-    if (pic) return { type: 'img', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(pic.file)}` };
+    if (pic) return { type: 'img', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(pic.file)}`, ph: sceneLabelFor(a) };
     const film = atts.find((x) => x.kind === 'film');
-    if (film) return { type: 'video', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(film.file)}` };
-    if (a.picture) return { type: 'img', src: `${CFG.base}/${a.picture}` };
-    if (a.thumb) return { type: 'bg', src: thumbUrl(a.id, a.version) };
+    if (film) return { type: 'video', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(film.file)}`, poster: null, ph: sceneLabelFor(a) };
+    if (a.picture) return { type: 'img', src: a.small ? smallUrl(a.small) : `${CFG.base}/${a.picture}`, ph: sceneLabelFor(a) };
+    if (a.thumb) return { type: 'bg', src: thumbUrl(a.id, a.version), ph: sceneLabelFor(a) };
     return null;
   }
   function makeCard(o) {
@@ -482,9 +505,15 @@
     const media = o.media;
     if (media) {
       const th = document.createElement('div'); th.className = 'th';
-      if (media.type === 'img') { const im = new Image(); im.alt = o.title || ''; im.loading = 'lazy'; im.src = media.src; th.append(im); }
-      else if (media.type === 'video') { const vv = document.createElement('video'); vv.controls = true; vv.playsInline = true; vv.preload = 'metadata'; if (media.poster) vv.poster = media.poster; vv.src = media.src; th.append(vv); }
-      else if (media.type === 'bg') { th.style.backgroundImage = `url("${encodeURI(media.src)}")`; th.classList.add('bg'); }
+      const ph = media.ph || sceneLabelFor(o);
+      if (media.type === 'img') withPic(th, media.src, ph, media.alt || o.title || '', false);
+      else if (media.type === 'video') {
+        if (ph) { const p = document.createElement('span'); p.className = 'ph'; p.textContent = ph; th.append(p); }
+        const vv = document.createElement('video'); vv.controls = true; vv.playsInline = true; vv.preload = 'metadata'; if (media.poster) vv.poster = media.poster; vv.onloadeddata = () => vv.classList.add('ready'); vv.src = media.src; th.append(vv);
+      } else if (media.type === 'bg') {
+        if (ph) { const p = document.createElement('span'); p.className = 'ph'; p.textContent = ph; th.append(p); }
+        const im = new Image(); im.alt = ''; im.onload = () => { th.style.backgroundImage = `url("${encodeURI(media.src)}")`; th.classList.add('bg', 'ready'); }; im.src = media.src;
+      }
       if (media.type !== 'video') th.onclick = (e) => { e.stopPropagation(); if (o.href) { playAllCancel(); location.hash = o.href; } };
       d.append(th);
     }
@@ -554,7 +583,7 @@
     add(W['k_' + r.kind] || r.kind);
     if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed));
     if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
-    if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(`${CFG.base}/${r.picture}`)}")`;
+    if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(r.small ? smallUrl(r.small) : `${CFG.base}/${r.picture}`)}")`;
     for (const q of r.questions || []) {
       const old = rowOf(q.id); if (!old?.choices.length) continue;
       const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : q.what === 'boards' ? W.whichPictures : W.theBoard; line.prepend(name);

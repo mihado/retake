@@ -831,6 +831,12 @@
     return last?.attach ? last : null;
   }
   let pendingNote = null;
+  function focusNote() {
+    const t = $('sTxt'), b = $('sBox');
+    if (!t || !b || b.hidden || b.classList.contains('locked') || t.disabled) return;
+    try { t.focus({ preventScroll: true }); } catch { t.focus(); }
+    try { b.scrollIntoView({ block: 'nearest' }); } catch {}
+  }
   function toNote() {
     const n = pendingNote != null && notes.find((n) => n.id === pendingNote), x = n && home(n);
     if (!x) return;
@@ -2190,6 +2196,10 @@
       toNote();
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
       if (visit === at) unlockStage();
+      if (visit === at && data?.scene) {
+        const here = window.SCENE?.all?.().find((s) => `scene-${String(s.id).toLowerCase()}` === vid);
+        if (here?.lock === 'not yet') focusNote();
+      }
       clipArmed = true;
       if (visit === at && boarded()) { prefetchFirstFive(); schedulePrefetch(true); prefetchNextScene(); }
       if (visit === at && data?.scene && server().playAllReady) server().playAllReady(data.scene.id);
@@ -2211,6 +2221,7 @@
     unlock() { unlock(); },
     prefetchVoice,
     prefetchPic: (url, priority = 1) => enqueuePrefetch(url, priority),
+    focusNote,
     cards,
     render,
     async refresh(force = false) {      // replies, taps and script changes made elsewhere

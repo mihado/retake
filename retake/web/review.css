@@ -974,3 +974,42 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .bdirbar { margin-left: 0; }
   .bdirbar .btn { min-height: 32px; }
 }
+
+/* front page, 31 December: the old list's row rules (centred, 36 px high) cut titles and buttons off. These win */
+.filmrows { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
+.filmrow { align-items: stretch; }
+.filmrow .fthumb { width: 100%; height: auto; flex: none; border-radius: 0; aspect-ratio: 1280 / 582; }
+.filmrow .fthumb img { object-fit: cover; object-position: top; }
+.filmrow .fmeta { align-items: stretch; width: 100%; box-sizing: border-box; padding: 8px 10px 10px; gap: 5px; }
+.filmrow .fname { flex: none; font-size: 13px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.5em; }
+.filmrow .flock { gap: 6px; margin-top: 2px; }
+.filmrow .flockbtn { flex: 1; min-height: 32px; font-size: 12px; }
+.needcard { max-height: none; }
+.needcard .th { height: auto; min-height: 0; flex: none; aspect-ratio: 16 / 9; }
+.needcard .li { white-space: normal; }
+@media (max-width: 600px) {
+  .filmrows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .filmrow .fthumb { aspect-ratio: 1280 / 582; }
+  .filmrow .fmeta { padding: 6px 8px 8px; gap: 4px; }
+  .filmrow .fname { font-size: 12px; }
+  .filmrow .flen, .filmrow .fmark { font-size: 11px; }
+  .filmrow .flock { gap: 6px; }
+  .filmrow .flockbtn { font-size: 12px; min-height: 36px; }
+}
+
+/* front page thumbs: a grey placeholder with the scene's number, never black */
+.filmrow .fthumb, .needcard .th, .row-i .th { background: var(--fill); position: relative; }
+.filmrow .fthumb .ph, .needcard .th .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font: 700 13px/1 var(--font); letter-spacing: .03em; pointer-events: none; z-index: 0; }
+.filmrow .fthumb .ph { font-size: clamp(14px, 3.2vw, 22px); }
+.needcard .th .ph { font-size: clamp(18px, 4vw, 28px); }
+.filmrow .fthumb img, .needcard .th img { opacity: 0; position: relative; z-index: 1; transition: opacity .16s var(--ease-out); background: transparent; }
+.filmrow .fthumb img.ready, .needcard .th img.ready { opacity: 1; }
+.filmrow.locked .fthumb img.ready { opacity: .88; }
+.needcard .th video { background: var(--fill); }
+.needcard .th video.ready { background: transparent; }
+.needcard .th.bg { background-color: var(--fill); }
+/* the scene's version 1 | 2 stays on screen on a phone */
+@media (max-width: 700px) {
+  .scenenav { flex-wrap: wrap; row-gap: 4px; max-width: 100%; }
+  .scenenav .sbvers { flex: none; margin-left: 0; }
+}

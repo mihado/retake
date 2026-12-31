@@ -372,18 +372,30 @@ def overview(project: dict, viewer: str = '') -> dict:
             tapped = judged.get(str(sc.get('script')), {})
             news = sum(_news(x, reasons, viewer) and not (tapped.get(str(x.get('id'))) or {}).get('verdict') for x in lines)
             first = None
+            cands = []
             for b in boards:
                 if b['old']:
                     continue
                 for _, _, row in b['rows']:
                     for s, _ in row:
-                        pics = s.get('images') or s.get('pictures') or []
-                        if pics:
-                            first = f'{b["item"]}~{b.get("version", 0)}~{os.path.basename(str(pics[0]))}'
-                            break
-                    if first:
-                        break
-                if first:
+                        imgs = s.get('images') or s.get('pictures') or []
+                        for k in range(len(imgs)):
+                            tok = f'{b["item"]}~{b.get("version", 0)}~{os.path.basename(str(imgs[k]))}'
+                            if not first:
+                                first = tok
+                            cands.append((tok, os.path.basename(str(imgs[k])), media.shot_clean_name(s, k)))
+            small_pic = ''
+            for tok, staged, cname in cands:
+                path = media.find_picture(project, cname, folder) or media.find_picture(project, staged, folder)
+                if not path:
+                    continue
+                h, y = media.small_for(project, path)
+                if not h:
+                    continue
+                if not small_pic:
+                    small_pic = h
+                if y >= media.DARK_YAVG:
+                    small_pic = h
                     break
             times = []
             for b in boards:
@@ -429,7 +441,7 @@ def overview(project: dict, viewer: str = '') -> dict:
             scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': secs, 'script': sc.get('script'),
                            'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
-                           'film': 'all' if _films(m, sid) else 'none', 'first': first, 'changed': changed, 'seen': seen,
+                           'film': 'all' if _films(m, sid) else 'none', 'first': first, 'small': small_pic, 'changed': changed, 'seen': seen,
                            'lock': ((lock_answers.get(vid(sid)) or {}).get('choice') or ''),
                            'board_version': bver, 'board_versions': bvers})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})

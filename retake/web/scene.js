@@ -57,7 +57,7 @@
       const lk = el('div', `slock${s.lock === 'locked' ? ' locked' : ''}`);
       if (s.lock === 'locked') lk.append(el('span', 'slockmark', W.locked));
       for (const [val, label] of [['locked', W.lockIt], ['not yet', W.notYet]]) {
-        const k = el('button', `btn small${s.lock === val ? ' on' : ''}`, s.lock === val && val === 'locked' ? `✓ ${label}` : label);
+        const k = el('button', `btn small${s.lock === val ? ' on' : ''}`, s.lock === val ? `✓ ${label}` : label);
         k.type = 'button'; k.setAttribute('aria-pressed', s.lock === val); k.disabled = s.lock === val;
         k.onclick = () => { if (s.lock !== val) window.RT?.lockScene?.(s.id, val); };
         lk.append(k);
