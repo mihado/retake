@@ -792,3 +792,5 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .notes .onit { display: block; width: 100%; margin: 8px 0; padding: 6px 10px; border: 0; background: none; color: var(--muted); font: 13px/1.4 var(--font); text-align: left; cursor: pointer; }
 .notes .onit[aria-expanded=true] { font-weight: 600; }
 .notes .none { margin: 18px 10px; color: var(--muted); font-size: 14px; }
+.notes .settledhere { display: block; margin: 8px 4px; padding: 4px 8px; border: 0; border-radius: 8px; background: var(--fill); color: var(--muted); font: 13px/1.4 var(--font); cursor: pointer; }
+.notes .settledhere:hover { color: var(--text); }
