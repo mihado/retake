@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -231,7 +231,7 @@
     if (!isPic() && v.readyState < 1) v.addEventListener('loadedmetadata', () => goNote(note), { once: true });
   }
   function route() {
-    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(\d+))?/);
+    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/);
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
       // bring the file in if it changed, and remember it was seen
@@ -270,7 +270,7 @@
     const taken = r.answer && r.answer.taken;
     for (const c of r.choices) {
       const b = document.createElement('button'), on = r.answer && r.answer.choice === c;
-      b.className = 'btn small' + (on ? ' on' : ''); b.textContent = c; b.disabled = !!taken; b.setAttribute('aria-pressed', !!on);
+      b.className = 'btn small' + (on ? ' on' : '') + (on && r.answer.queued ? ' queued' : ''); b.textContent = c; b.disabled = !!taken; b.setAttribute('aria-pressed', !!on);
       b.onclick = (e) => { e.stopPropagation(); choose(r, c); };
       box.append(b);
     }
@@ -525,14 +525,86 @@
     } catch {}
   }, 15000);
 
+  // "Send now" or "Add to queue". The last way used is the main button; with something waiting, the queue is.
+  let waiting = [], forced = null;
+  const lastWay = () => { try { return localStorage.getItem('retake-way') === 'queue' ? 'queue' : 'now'; } catch { return 'now'; } };
+  const mainWay = () => (waiting.length ? 'queue' : lastWay());
+  function use(way) { forced = way; try { localStorage.setItem('retake-way', way); } catch {} }
+  const WAYS = [];      // pairs of buttons to keep labelled
+  function paintWays() {
+    for (const [main, alt, label] of WAYS) {
+      const q = mainWay() === 'queue';
+      if (!editing) label.textContent = q ? W.addQueue : W.sendNow;
+      alt.textContent = q ? W.sendNow : W.addQueue;
+    }
+  }
+  function ways(main, alt, label, run) {
+    WAYS.push([main, alt, label]);
+    main.addEventListener('click', () => { if (!forced) use(mainWay()); }, true);
+    main.onclick = run;
+    alt.onclick = () => { use(mainWay() === 'queue' ? 'now' : 'queue'); run(); paintWays(); };
+    paintWays();
+  }
+  const queueable = (path, body) => /^\/api\/(notes|verdict|wording|answer|choose)\//.test(path) && !['edit', 'delete', 'fixed'].includes(body?.action);
   async function post(path, body) {
-    try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; return r; }
+    if (queueable(path, body)) {
+      if ((forced || mainWay()) === 'queue') body = { ...body, queue: true };
+      forced = null;
+    }
+    try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; setTimeout(loadQueue); return r; }
     catch (e) { toast(String(e.message || '').length > 3 && !/^\d+$/.test(e.message) ? e.message : W.notSaved, { warn: true, ms: 5000 }); throw e; }
   }
   async function act(n, body) {
     const r = await post(`/api/notes/${video.id}/${n.id}`, { author, browser: browserId, ...body });
     if (r.note) Object.assign(n, r.note); else notes = notes.filter((x) => x.id !== n.id);
     render();
+  }
+
+  // ---------------------------------------------------------------- what waits, on every page
+  let queueOpen = false, queueKey = '';
+  async function loadQueue() {
+    if (!author) return;
+    try { waiting = (await api('/api/queue')).items; } catch { return; }
+    showQueue();
+  }
+  setInterval(() => { if (!document.hidden) loadQueue(); }, 4000);
+  async function changeQueued(body) {
+    try { waiting = (await api('/api/queue/item', { author, ...body })).items; } catch (e) { toast(e.message || W.notSaved, { warn: true }); }
+    showQueue(); refreshAll();
+  }
+  function refreshAll() {
+    if (video && ver) loadNotes(true); else if (video) window.SCRIPT.refresh().catch(() => {}); else loadInbox().then(() => { listKey = ''; renderList(); }).catch(() => {});
+  }
+  async function sendQueued() {
+    try {
+      const r = await api('/api/queue/send', { author });
+      toast(r.failed.length ? W.sentBut(r.round, r.sent, r.failed.length) : W.sentRound(r.round, r.sent), { warn: !!r.failed.length, ms: 6000 });
+    } catch (e) { toast(e.message || W.notSaved, { warn: true }); }
+    queueOpen = false; await loadQueue(); refreshAll();
+  }
+  function showQueue() {
+    let bar = $('queueBar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'queueBar'; bar.className = 'queuebar'; document.body.append(bar); }
+    const key = JSON.stringify([waiting, queueOpen]);
+    bar.hidden = !waiting.length; paintWays();
+    if (key === queueKey || bar.contains(document.activeElement) && document.activeElement.matches('textarea')) return;
+    queueKey = key;
+    const mk = (cls, text, go) => { const k = document.createElement('button'); k.className = cls; k.textContent = text; k.onclick = go; return k; };
+    const head = document.createElement('div'); head.className = 'qhead';
+    const count = mk('qcount', W.notSent(waiting.length), () => { queueOpen = !queueOpen; showQueue(); }); count.setAttribute('aria-expanded', queueOpen);
+    head.append(count, mk('btn small primary qsend', W.send, sendQueued));
+    bar.replaceChildren(head);
+    if (!queueOpen || !waiting.length) return;
+    const list = document.createElement('ul'); list.className = 'qlist';
+    for (const x of waiting) {
+      const li = document.createElement('li'), a = document.createElement('a');
+      a.href = x.note != null ? `#/${x.item}/note/${x.note}` : `#/${x.item}`; a.textContent = [x.title, x.where].filter(Boolean).join(' · '); a.onclick = () => { queueOpen = false; showQueue(); };
+      const what = document.createElement(x.editable ? 'textarea' : 'span'); what.className = 'qtext';
+      if (x.editable) { what.value = x.text; what.rows = 1; what.setAttribute('aria-label', W.edit); what.onchange = () => changeQueued({ id: x.id, text: what.value }); } else what.textContent = `${W.qKind[x.kind] || x.kind}: ${x.text}`;
+      const del = mk('qdel', '×', () => changeQueued({ id: x.id, delete: true })); del.title = W.remove; del.setAttribute('aria-label', W.remove);
+      li.append(a, what, del); list.append(li);
+    }
+    bar.append(list);
   }
 
   // ---------------------------------------------------------------- compare (before / after)
@@ -845,7 +917,7 @@
   }
   // ---------------------------------------------------------------- the moment a note is about
   let anchor = null, adding = false;      // anchor: where the film was when the person began to type or draw
-  const updateAdd = () => { $('add').disabled = adding || switching || !txt.value.trim(); };
+  const updateAdd = () => { $('add').disabled = $('addAlt').disabled = adding || switching || !txt.value.trim(); $('addAlt').hidden = !!editing; };
   const editedNote = () => (editing != null ? notes.find((x) => x.id === editing) : null);
   const momentNow = () => editedNote()?.t ?? range.a ?? anchor ?? (posterUp() ? ver.poster : v.currentTime);
   function showMoment() {
@@ -931,7 +1003,8 @@
   };
   const keepNote = () => { if (!video || editing) return; try { txt.value ? localStorage.setItem(`retake-note-${video.id}`, txt.value) : localStorage.removeItem(`retake-note-${video.id}`); } catch {} };
   txt.addEventListener('input', keepNote);
-  txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') $('add').click(); if (e.key === 'Escape') txt.blur(); });
+  ways($('add'), $('addAlt'), $('addWord'), $('add').onclick);
+  txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('addAlt') : $('add')).click(); if (e.key === 'Escape') txt.blur(); });
 
   // ---------------------------------------------------------------- list of notes
   const visible = (n) => filter === 'all' || (filter === 'pend' ? n.status === 'open' || n.status === 'still_there' || n.status === 'fixed' : n.status === 'fixed' || n.status === 'approved');
@@ -960,7 +1033,7 @@
   }
   function carried(into, r, o) {
     const rest = new Set(r.choices || []), box = document.createElement('div'); box.className = 'carried';
-    const tap = (label) => { const k = document.createElement('button'); k.className = `pick${r.chosen === label ? ' on' : ''}`; k.textContent = r.chosen === label ? `✓ ${label}` : label; k.setAttribute('aria-pressed', r.chosen === label); k.onclick = (e) => { e.stopPropagation(); chooseOn(r, label); }; return k; };
+    const tap = (label) => { const k = document.createElement('button'); k.className = `pick${r.chosen === label ? ' on' : ''}${r.chosen === label && r.queued_choice ? ' queued' : ''}`; k.textContent = r.chosen === label ? `✓ ${label}` : label; k.setAttribute('aria-pressed', r.chosen === label); k.onclick = (e) => { e.stopPropagation(); chooseOn(r, label); }; return k; };
     for (const a of r.attach || []) {
       const row = document.createElement('div'), url = `${CFG.base}/attach/${video.id}/${a.file}`; row.className = `att ${a.kind}`;
       const name = document.createElement('span'); name.textContent = a.label;
@@ -1015,12 +1088,13 @@
       if (!o.plain && isPicked) sawNote(n);
       const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
       const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
-      d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.id)}</div>
+      d.innerHTML = `<div class="num" aria-hidden="true">${n.id < 0 ? '…' : esc(n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
         ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${unread ? `<span class="label fixed">${esc(W.newAnswer)}</span>` : n.taken_by && !answered && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
+      if (n.queued || n.queued_status) { d.classList.add('queued'); const l = document.createElement('span'); l.className = 'label queued'; l.textContent = W.waitingMark; d.querySelector('.nmeta').append(l); }
       d.querySelector('.ntext').textContent = (n.text || '') + ((n.drawing || []).length ? '  ✎' : '');
       if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id }, o);
       const body = d.querySelector('.nbody');
@@ -1038,7 +1112,7 @@
       if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';
-        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = ago(r.at); carried(e, r, o); box.append(e); }
+        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = r.queued ? W.waitingMark : ago(r.at); if (r.queued) e.classList.add('queued'); carried(e, r, o); box.append(e); }
         body.append(box);
       }
       if (n.image) { const a = document.createElement('a'); a.href = `${CFG.base}/img/${video.id}/${n.id}.jpg`; a.target = '_blank'; a.rel = 'noopener'; const im = document.createElement('img'); im.className = 'nimg'; im.loading = 'lazy'; im.alt = ''; im.src = a.href + '?m=' + Math.round(notesMtime); a.append(im); body.append(a); }
@@ -1048,11 +1122,11 @@
       if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
       else if (n.status === 'approved' || n.status === 'still_there') mk(W.reopen, () => act(n, { action: 'status', status: 'open' }), 'btn small ghost');
       // the reviewer's word is final: they may close a note that is still open (Reopen undoes it)
-      if (!CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
+      if (!CFG.owner && !n.queued && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
       // the owner (a human editor) closes the loop here; agents use the CLI / MCP
       if (CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => act(n, { action: 'fixed', version: video.latest }), 'btn small primary');
       if (own && (n.status === 'open' || n.status === 'still_there')) mk(W.edit, () => startEdit(n), 'btn small ghost');
-      mk(W.reply, () => openReply(n, body), 'btn small ghost');
+      if (!n.queued) mk(W.reply, () => openReply(n, body), 'btn small ghost');
       body.append(acts);
       }
       d.querySelector('.t').onclick = (e) => { e.stopPropagation(); go(); };
@@ -1361,8 +1435,8 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();

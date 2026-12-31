@@ -186,7 +186,10 @@ def call(name: str, a: dict):
             for n in store.read_notes(p, v['id'])['notes']:
                 if status == 'all' or n['status'] == status or (status == 'todo' and n['status'] in ('open', 'still_there')):
                     out.append(_note_out(p, v['id'], n))
-        return [{'type': 'text', 'text': json.dumps(out, ensure_ascii=False, indent=1) if out else f'No {status} notes.'}]
+        from . import drafts
+        more = drafts.count(p)
+        return [{'type': 'text', 'text': json.dumps(out, ensure_ascii=False, indent=1) if out else f'No {status} notes.'}] + \
+            ([{'type': 'text', 'text': f'{more} not sent yet, the reviewer is still thinking.'}] if more else [])
     if name == 'get_note':
         v = store.get_video(p, a['video'], with_probe=False)
         n = next((x for x in store.read_notes(p, v['id'])['notes'] if x['id'] == int(a['note'])), None)

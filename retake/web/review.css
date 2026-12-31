@@ -592,6 +592,24 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .bhold { position: absolute; top: 0; bottom: 0; padding: 0; overflow: hidden; border: 1px dashed var(--muted); border-radius: 6px; background: var(--fill); cursor: pointer; }
 .bhold img { width: 100%; height: 100%; object-fit: cover; opacity: .35; }
 .bhold small { position: absolute; left: 2px; bottom: 2px; padding: 0 4px; border-radius: 4px; background: rgba(0,0,0,.65); color: #fff; font: 11px/1.4 var(--font); white-space: nowrap; }
+/* what waits to be sent: quiet on the thing, and one place that says how much */
+.queuebar { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 72; max-width: min(560px, calc(100vw - 16px)); border: 1px solid var(--hairline); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-float); font-size: 14px; }
+.queuebar[hidden] { display: none; }
+.qhead { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 4px 4px 14px; white-space: nowrap; }
+.qcount { border: 0; background: none; font: 600 14px/1 var(--font); cursor: pointer; min-height: 30px; }
+.qcount::after { content: ' ▾'; color: var(--muted); }
+.qlist { list-style: none; margin: 0; padding: 4px 10px 10px; width: min(540px, calc(100vw - 24px)); max-height: 60dvh; overflow-y: auto; border-top: 1px solid var(--hairline); }
+.qlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.qlist a { font-size: 12px; color: var(--accent-ink); }
+.qlist .qtext { grid-column: 1; font: 14px/1.4 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qlist textarea { field-sizing: content; max-height: 30vh; border: 1px solid var(--hairline); border-radius: 8px; padding: 4px 8px; background: var(--surface); resize: vertical; }
+.qdel { grid-column: 2; grid-row: 1 / span 2; align-self: start; min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.note.queued { border-style: dashed; }
+.label.queued { background: none; border: 1px dashed var(--muted); color: var(--muted); }
+.reply.queued { border-left-style: dashed; }
+.btn.queued, .pick.queued, .ver.on.queued { outline: 2px dashed var(--muted); outline-offset: 2px; }
+#sBox .foot .btn, .compose .foot #addAlt { white-space: nowrap; }
+@media (max-width: 900px) { .queuebar { top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); } .qlist { order: -1; } .queuebar { display: flex; flex-direction: column; } .queuebar[hidden] { display: none; } }
 /* the page was updated while open */
 .newapp { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-float); font-size: 14px; white-space: nowrap; }
 /* the silence before a line: nothing at rest; a set one stays as a quiet mark */

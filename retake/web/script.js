@@ -450,7 +450,7 @@
     if (x.why) { const w = el('p', 'why'); w.append(el('b', null, W.why), ` ${x.why}`); card.append(w); }
     if (vs.length > 3) card.append(button('fold', allOf.has(x.id) ? W.fewer : W.older(vs.length - some.length), () => { allOf.has(x.id) ? allOf.delete(x.id) : allOf.add(x.id); versionsCard(true); }));
     some.forEach((v, n) => {
-      const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
+      const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${on && (own[x.id]?.queued || verdicts[x.id]?.queued) ? ' queued' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
       const key = `${x.id}|${v.name}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
         if (!altered()) return hearVersion(x, v);
@@ -527,7 +527,7 @@
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
-      const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing,
+      const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing, queued: first.queued, queued_status: talk(x).some((n) => n.queued_status),
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
       const d = server().noteCard(n, {
@@ -948,8 +948,9 @@
     const t = $('sTxt'), ask = $('sAskBtn');
     t.oninput = typed;
     t.onfocus = () => { if (openId == null && boxLine()) openLine(boxLine()); };
-    ask.onclick = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
-    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ask.onclick(); if (e.key === 'Escape') { t.blur(); shut(); } };
+    const sendBox = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
+    server().ways(ask, $('sAskAlt'), ask, sendBox);
+    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('sAskAlt') : ask).click(); if (e.key === 'Escape') { t.blur(); shut(); } };
     const box = $('sScroll');      // a hand on the text stops the following
     box.addEventListener('wheel', unfollow, { passive: true }); box.addEventListener('touchmove', unfollow, { passive: true });
     box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button')) shut(); });
@@ -992,7 +993,7 @@
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
       data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
-      $('sTxt').placeholder = W.box(helper()); $('sAskBtn').textContent = W.askWho(helper());
+      $('sTxt').placeholder = W.box(helper()); 
       pics = (data.shots || []).map((s) => ({ id: `shot:${s.id}`, kind: 'shot', shot: s, text: s.title || '' }));
       const reading = boarded() || !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
       if (reading) {
