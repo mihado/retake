@@ -1013,3 +1013,111 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .scenenav { flex-wrap: wrap; row-gap: 4px; max-width: 100%; }
   .scenenav .sbvers { flex: none; margin-left: 0; }
 }
+
+
+/* ---------- scene page: fixed picture + one thin bar, quiet directing line, then the script rows ---------- */
+#scriptView:not(.scene) .bstick, #scriptView:not(.scene) .bstageWrap { display: contents; }
+#scriptView.scene .bstick { display: flex; flex-direction: column; position: sticky; top: 0; z-index: 15; background: var(--bg); padding-bottom: 2px; flex: none; }
+#scriptView.scene .bstageWrap { position: relative; width: min(100%, calc(42dvh * var(--ratio, 2.2))); margin: 0 auto; flex: none; }
+#scriptView.scene .bstage { width: 100%; flex: none; height: auto; aspect-ratio: var(--bar, 1280 / 582); min-height: 0; }
+#scriptView.scene .btools { position: absolute; right: 8px; top: 8px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--hairline); box-shadow: var(--shadow-card); max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: flex-end; }
+#scriptView.scene:not(.bstopped) .btools { display: none; }
+#scriptView.scene .btools .bask-row { display: none; }
+#scriptView.scene .btools .tools { margin: 0; overflow: visible; padding: 0; }
+#scriptView.scene .btools .tb { height: 28px; min-width: 28px; padding: 0 7px; }
+#scriptView.scene .btools .sw { width: 18px; height: 18px; }
+#scriptView.scene .btools .bdirbar { margin: 0; }
+#scriptView.scene .btools .bdirbar .btn { min-height: 28px; padding: 0 8px; font-size: 11px; }
+#scriptView.scene .bdirtext, #scriptView.scene .btime, #scriptView.scene .bunder, #scriptView.scene .splayer { display: none !important; }
+#scriptView.scene .bbar { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px; margin-top: 2px; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); background: var(--surface); flex: none; }
+#scriptView.scene .bbar[hidden] { display: none; }
+#scriptView.scene .bbar .cbtn { height: 32px; min-width: 32px; flex: none; }
+#scriptView.scene .bbar #bPlay { border-radius: 50%; width: 34px; height: 34px; background: var(--ink); color: var(--ink-text); display: grid; place-items: center; }
+#scriptView.scene .bbar #bPlay svg { width: 14px; height: 14px; fill: currentColor; }
+#scriptView.scene .bbar #bPlay .i-pause, #scriptView.scene .bbar #bPlay.playing .i-play { display: none; }
+#scriptView.scene .bbar #bPlay.playing .i-pause { display: block; }
+#scriptView.scene .bbar .speed { height: 32px; padding: 0 4px; font-size: 12px; flex: none; border: 0; background: transparent; }
+#scriptView.scene .bwavewrap { flex: 1; min-width: 0; height: 32px; position: relative; }
+#scriptView.scene #bWave { display: block; width: 100%; height: 32px; cursor: pointer; touch-action: none; }
+#scriptView.scene .bchanges { display: flex; gap: 2px; flex: none; }
+#scriptView.scene .bchg { font-size: 16px; padding: 0 4px; color: var(--muted); }
+#scriptView.scene .bbar .tc { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 4px; }
+#scriptView.scene .bbar .tc .of { color: var(--muted); }
+#scriptView.scene .bquiet { display: block; width: 100%; text-align: left; padding: 4px 10px; border: 0; background: var(--bg); color: var(--muted); font: 12px/1.35 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#scriptView.scene .bquiet[hidden] { display: none; }
+#scriptView.scene .bquiet:hover { color: var(--text); }
+#scriptView.scene .bquietpanel { flex: none; padding: 6px 12px 8px; background: var(--surface); border-bottom: 1px solid var(--hairline); font-size: 13px; line-height: 1.45; max-height: 36dvh; overflow-y: auto; }
+#scriptView.scene .bquietpanel[hidden] { display: none; }
+#scriptView.scene .bqrow { display: flex; gap: 6px; }
+#scriptView.scene .bqrow b { flex: none; color: var(--muted); font-weight: 600; }
+#scriptView.scene .bqmove { color: var(--muted); font-size: 12px; margin-top: 2px; }
+#scriptView.scene .bqbar { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#scriptView.scene .bslist { flex: none; padding: 6px 12px 60px; max-width: 980px; width: 100%; margin: 0 auto; }
+#scriptView.scene .bslist[hidden] { display: none; }
+#scriptView.scene .bslisthead { font-size: 12px; color: var(--muted); padding: 2px 2px 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#scriptView.scene .bslisthead .nws { color: #A8660A; }
+#scriptView.scene .bsboardtabs { display: flex; gap: 4px; margin: 0 0 6px; flex-wrap: wrap; }
+#scriptView.scene .bsrow { display: grid; grid-template-columns: 44px minmax(64px, 96px) minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 6px 7px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+#scriptView.scene .bsrow + .bsrow { margin-top: 2px; }
+#scriptView.scene .bsrow:hover { background: var(--fill); }
+#scriptView.scene .bsrow.on { background: color-mix(in srgb, #F2A900 14%, var(--surface)); border-color: color-mix(in srgb, #D98E00 35%, var(--hairline)); }
+#scriptView.scene .bsrow.lit { outline: 2px solid var(--accent); }
+#scriptView.scene .bsrow-h { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding-top: 2px; }
+#scriptView.scene .bsnum { font: 700 13px/1.2 var(--font); color: var(--text); font-variant-numeric: tabular-nums; }
+#scriptView.scene .bssecs { font: 500 11px/1.2 ui-monospace, Menlo, monospace; color: var(--muted); }
+#scriptView.scene .bspic { width: 100%; aspect-ratio: 1280 / 582; border-radius: 5px; overflow: hidden; background: var(--fill); display: grid; place-items: center; }
+#scriptView.scene .bspic img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+#scriptView.scene .bspic.gap { border: 1px dashed var(--muted); font-size: 10px; color: var(--muted); text-align: center; padding: 2px; aspect-ratio: auto; min-height: 36px; }
+#scriptView.scene .bslines { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+#scriptView.scene .bsline { position: relative; padding: 1px 6px 1px 8px; border-radius: 5px; font: 16px/1.4 ui-serif, "New York", "Noto Serif", Georgia, serif; cursor: pointer; }
+#scriptView.scene .bsline:hover { background: var(--fill); }
+#scriptView.scene .bsline.opened { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
+#scriptView.scene .bsline .swho { display: inline-block; margin-right: 5px; font: 600 11px/1.3 var(--font); color: var(--muted); }
+#scriptView.scene .bsline.news { box-shadow: inset 3px 0 0 #D98E00; }
+#scriptView.scene .bsline.pending { outline: 1px dashed var(--muted); }
+#scriptView.scene .bsline .bspause { font: italic 13px/1.4 var(--font); color: var(--muted); }
+#scriptView.scene .bsline .bsdots { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+#scriptView.scene .bsdots .bdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; cursor: pointer; }
+#scriptView.scene .bslines .nowords { margin: 0; font: italic 13px/1.4 var(--font); color: var(--muted); }
+#scriptView.scene .bsline .words { margin: 0; }
+@media (max-width: 900px) {
+  #scriptView.scene .bstick { top: 0; }
+  #scriptView.scene .bstageWrap { width: 100%; }
+  #scriptView.scene .bstage { width: 100%; }
+  #scriptView.scene .bbar { height: 44px; gap: 4px; padding: 0 4px; }
+  #scriptView.scene .bbar .tc { font-size: 11px; }
+  #scriptView.scene .bbar .speed { width: 48px; font-size: 11px; }
+  #scriptView.scene .bslist { padding: 4px 6px 40px; }
+  #scriptView.scene .bsrow { grid-template-columns: 30px 62px minmax(0, 1fr); gap: 6px; padding: 4px 3px 5px; }
+  #scriptView.scene .bsline { font-size: 15px; line-height: 1.35; padding: 1px 4px; }
+  #scriptView.scene .bquiet { font-size: 11px; padding: 3px 8px; }
+  #scriptView.scene .btools { right: 4px; top: 4px; padding: 2px; }
+  #scriptView.scene .btools .tb { height: 26px; min-width: 26px; padding: 0 5px; }
+  #scriptView.scene .btools .tools { flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - 16px); }
+}
+/* header controls stay on one line, lock buttons never split */
+.scenenav .slock, .scenenav .sbvers, .scenenav .splayall, .scenenav .sstep, .scenenav .snow, .scenenav .sview { flex-shrink: 0; white-space: nowrap; }
+.scenenav .slock .btn, .scenenav .slock .slockmark { white-space: nowrap; }
+@media (min-width: 701px) { .scenenav { flex-wrap: nowrap; } }
+@media (max-width: 1600px) and (min-width: 901px) { .top { gap: 8px; } .scenenav { gap: 3px; } .scenenav .slock { margin-left: 2px; gap: 3px; } .scenenav .slock .btn { padding: 0 7px; } .scenenav .snow { padding: 0 9px; } .scenenav .splayall { padding: 0 8px; } }
+/* scene header: one line at 1440, title truncated, never covered by the next controls */
+body.reviewing .top .heading { min-width: 0; overflow: hidden; }
+body.reviewing .top .heading h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sceneNav { min-width: 0; }
+#sceneNav .snow { max-width: min(26vw, 280px); }
+#sceneNav .slock { flex-shrink: 0; }
+.top > .vers, .top > .who, .top > .iconbtn, .top > .btn { flex: none; }
+#sceneNav { flex: none; }
+@media (max-width: 1500px) { #sceneNav .snow { max-width: 220px; } }
+#scriptView.scene .btools .bdirbar { display: none; }
+#scriptView.scene.filmview .btools { display: none !important; }
+#scriptView.scene.filmview #bFilm { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* phone: keep the drawing tools in one small corner row */
+@media (max-width: 900px) {
+  #scriptView.scene .btools { gap: 2px; padding: 2px 3px; flex-wrap: nowrap; }
+  #scriptView.scene .btools .tools { gap: 2px; max-width: calc(100vw - 24px); }
+  #scriptView.scene .btools .tb { height: 26px; min-width: 26px; padding: 0 5px; }
+  #scriptView.scene .btools .sw { width: 16px; height: 16px; }
+  #scriptView.scene .bssecs { white-space: nowrap; }
+  #scriptView.scene .bsrow { grid-template-columns: 34px 62px minmax(0, 1fr); }
+}

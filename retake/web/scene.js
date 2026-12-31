@@ -20,7 +20,9 @@
   // switch in the header goes to the film: #/scene-s4/film, #/scene-s4/board. A note's link is about the words or a shot.
   const filmFor = (hash) => {
     const m = hash.match(/^#\/(scene-[a-z0-9-]+)(?:\/(film|board|note)\b)?/), s = m && flat().find((x) => vid(x) === m[1]);
-    return s?.films.length && (m[2] === 'film' || (!m[2] && !s.shots)) ? s.films[0] : null;
+    if (!s?.films.length) return null;
+    if (m[2] === 'film') return s.shots ? null : s.films[0];      // a drawn scene keeps its own page, the film in the picture's place
+    return !m[2] && !s.shots ? s.films[0] : null;
   };
   function viewSwitch(s) {
     const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash);

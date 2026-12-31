@@ -10,7 +10,7 @@
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
-    dirNotes: 'Notas na imagem', dirStaging: 'Encenação', dirActing: 'Atuação', dirStart: 'início', dirHelp: [['Seta sólida + início', 'alguém se move: de onde parte e quantos segundos'], ['Moldura tracejada + setas nos cantos', 'a câmera: do quadro inicial ao final'], ['Seta pequena na borda', 'o fundo: velocidade em % da largura da imagem por segundo'], ['Rótulo no canto', 'tamanho do plano · ângulo · lente · movimento · duração'], ['Encenação · Atuação', 'as duas linhas embaixo da imagem']],
+    dirNotes: 'Notas na imagem', dirStaging: 'Encenação', dirActing: 'Atuação', dirRather: 'Prefiro', dirWhy: 'Por quê', dirStart: 'início', dirHelp: [['Seta sólida + início', 'alguém se move: de onde parte e quantos segundos'], ['Moldura tracejada + setas nos cantos', 'a câmera: do quadro inicial ao final'], ['Seta pequena na borda', 'o fundo: velocidade em % da largura da imagem por segundo'], ['Rótulo no canto', 'tamanho do plano · ângulo · lente · movimento · duração'], ['Encenação · Atuação', 'as duas linhas embaixo da imagem']],
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'another take', took: (v) => `Kept: ${v}`, undo: 'undo', before: 'before', undoBtn: 'Undo', redoBtn: 'Redo', stale: 'The script changed: showing the newest words; what you typed stays a draft.',
@@ -18,7 +18,7 @@
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
-    dirNotes: 'Notes on the picture', dirStaging: 'Staging', dirActing: 'Acting', dirStart: 'start', dirHelp: [['Solid arrow + start', 'somebody moves: where from, and seconds'], ['Dashed frame + corner arrows', 'the camera: from frame to end frame'], ['Small arrow at the edge', 'the background: speed in % of the picture width a second'], ['Corner label', 'shot size · angle · lens · move · length'], ['Staging · Acting', 'the two lines under the picture']],
+    dirNotes: 'Notes on the picture', dirStaging: 'Staging', dirActing: 'Acting', dirRather: "I'd rather", dirWhy: 'Why', dirStart: 'start', dirHelp: [['Solid arrow + start', 'somebody moves: where from, and seconds'], ['Dashed frame + corner arrows', 'the camera: from frame to end frame'], ['Small arrow at the edge', 'the background: speed in % of the picture width a second'], ['Corner label', 'shot size · angle · lens · move · length'], ['Staging · Acting', 'the two lines under the picture']],
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -37,6 +37,10 @@
   let prefetchActive = 0, prefetchTimer = null, lastSchedAt = 0, nextSceneStarted = false;
   let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null, loadedBoard = '';
   let dirOn = true, dirWired = false;
+  let sceneRows = new Map(), lastSceneShot = '', lastQuietShot = '', listFollowPausedUntil = 0, programmaticScrollAt = 0, lastFollowScrollAt = 0;
+  let barMarks = [], barWired = false, barDown = null;
+  const sceneLayout = () => !!data?.scene;
+  const sceneFilmView = () => sceneLayout() && /\/film\b/.test(location.hash || '') && !!data?.scene?.film;
   const prefetchedVoices = new Map(); let resumeAfterNote = false;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
@@ -105,6 +109,10 @@
     if ($('bText')) $('bText').replaceChildren();
     if ($('notes')) $('notes').replaceChildren();
     if ($('sVers')) $('sVers').hidden = true;
+    if ($('bListRows')) $('bListRows').replaceChildren();
+    if ($('bListHead')) $('bListHead').replaceChildren();
+    if ($('bQuietPanel')) $('bQuietPanel').hidden = true;
+    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = '';
     if ($('bStage')) { $('bStage').classList.toggle('nopic', !hadVisual); $('bStage').dataset.none = W.loading; }
     stageKey = ''; strokes = []; pin = null; shownNow = null; shownToken = ''; showKind = 'none';
   }
@@ -939,8 +947,13 @@
   const boarded = () => !!data?.shots?.length;
   function applyView(view) {
     const st = $('bStage'); if (!st) return;
-    if (view && view.w && view.h) { st.style.setProperty('--bar', `${view.w} / ${view.h}`); st.style.aspectRatio = `${view.w} / ${view.h}`; }
-    else { st.style.removeProperty('--bar'); st.style.aspectRatio = ''; }
+    if (view && view.w && view.h) {
+      st.style.setProperty('--bar', `${view.w} / ${view.h}`); st.style.aspectRatio = `${view.w} / ${view.h}`;
+      $('scriptView')?.style.setProperty('--ratio', String(view.w / view.h));
+    } else {
+      st.style.removeProperty('--bar'); st.style.aspectRatio = '';
+      $('scriptView')?.style.removeProperty('--ratio');
+    }
   }
   function loadPic(url) {
     if (!url) return Promise.reject(new Error('no picture'));
@@ -1321,7 +1334,7 @@
   }
   function filmEl(film) {
     let v = $('bFilm');
-    if (!v) { v = el('video'); v.id = 'bFilm'; v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.onplay = () => audio.pause(); $('bStage').append(v); }
+    if (!v) { v = el('video'); v.id = 'bFilm'; v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.onplay = () => { if (!sceneFilmView()) audio.pause(); }; $('bStage').append(v); }
     const src = film ? `${server().base}/media/${film.id}/${film.v}` : '';
     if (v.dataset.src !== src) { v.dataset.src = src; if (src) v.src = src; else v.removeAttribute('src'); }
     return v;
@@ -1339,6 +1352,32 @@
     const cleans = now.s.cleans || [], dispToken = (cleans.length ? (cleans.length === files.length ? cleans[k] : cleans[0]) : '') || token;
     const key = token ? `${now.s.id}|${token}` : '';
     before(open || null);
+    if (sceneFilmView()) {
+      wantStillKey = ''; wantStillSeq++;
+      const film = data.scene.film, reel = filmEl(film);
+      reel.muted = true; reel.hidden = false; reel.controls = false;
+      $('bPic').hidden = true; if ($('bPicNext')) $('bPicNext').hidden = true;
+      if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
+      $('bDraw').hidden = true;
+      const fd = reel.duration || 0, target = fd ? (t / Math.max(0.01, total())) * fd : 0;
+      const playing = !audio.paused;
+      if (playing) { reel.play().catch(() => {}); if (fd && Math.abs(reel.currentTime - target) > 0.4 && !reel.seeking) reel.currentTime = target; }
+      else { if (!reel.paused) reel.pause(); if (fd && Math.abs(reel.currentTime - target) > 0.08 && !reel.seeking) reel.currentTime = target; }
+      stageKey = `${now.s.id}|film:${film.id}`; shownToken = ''; shownNow = now; showKind = 'film';
+      $('bStage').classList.remove('nopic');
+      resetCamera();
+      const x = Math.min(100, (t / total()) * 100); if ($('bHead')) $('bHead').style.left = `${x}%`;
+      const box = $('bTime'); if (!audio.paused && box && box.scrollWidth > box.clientWidth) box.scrollLeft = (x / 100) * box.scrollWidth - box.clientWidth / 2;
+      const about = pointed || (open || null), spoken = timing(track).find((r) => r.x.kind === 'say' && r.start <= t && t < r.end);
+      const said_ = (spoken?.x.shots || []).map(String).filter(onBoard);
+      const ids = about ? (about.shot ? [String(about.shot.id)] : (about.shots || []).map(String).filter(onBoard)) : said_.length > 1 ? said_ : [String(a.s.id)];
+      under(ids.length ? ids : [String(a.s.id)]);
+      if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
+      paintDirState(); drawDir();
+      if (sceneLayout()) { updateSceneActive(); }
+      schedulePrefetch();
+      return;
+    }
     // a shot's clip: same clock, muted, fetched only near its shot
     const range = now.s.clip ? clipRanges().find((r) => r.id === (now.s.clip_base || now.s.id) && r.name === now.s.clip) : null;
     const clipElNow = $('bClip');
@@ -1414,6 +1453,7 @@
     if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
     applyCamera(shownNow); paintDirState(); drawDir();
+    if (sceneLayout()) { renderQuiet(shownNow?.s || now?.s); updateSceneActive(); }
     schedulePrefetch();
   }
   // point at a line or a shot: what goes with it is lit, in both rows
@@ -1422,6 +1462,7 @@
     const ids = !x ? [] : x.shot ? [String(x.shot.id)] : (x.shots || []).map(String), of = x && !x.shot ? String(x.of ?? x.id) : null;
     $('scriptView').classList.toggle('lighting', !!ids.length);
     $('scriptView').querySelectorAll('.bshot').forEach((b) => b.classList.toggle('lit', ids.includes(b.dataset.shot)));
+    $('scriptView').querySelectorAll('.bsrow').forEach((b) => b.classList.toggle('lit', ids.includes(b.dataset.shot)));
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => { b.classList.toggle('lit', of ? b.dataset.of === of : b.dataset.shots.split(' ').some((s) => ids.includes(s))); b.classList.toggle('said', !!of && b.dataset.of === of); });
   }
   function point(x) { if (pointed === x) return; pointed = x; light(); screen(); }
@@ -1462,8 +1503,230 @@
     if (data.scene) box.append(server().discarder(q.item, null, true));
     return box;
   }
+
+  // ---------------------------------------------------------------- scene page: fixed picture + one bar, quiet line, rows of shots
+  function renderQuiet(s) {
+    if (!sceneLayout()) return;
+    const q = $('bQuiet'), p = $('bQuietPanel'); if (!q) return;
+    if (!s || sceneFilmView()) { q.hidden = true; if (p) p.hidden = true; return; }
+    q.hidden = false;
+    const cam = s.camera || {};
+    const camTxt = [s.angle, s.lens, cam.move && cam.move !== 'hold' ? cam.move : ''].filter(Boolean).join(' · ');
+    const parts = [s.size, camTxt || cam.move || '', s.staging].filter(Boolean);
+    q.textContent = parts.join(' · ');
+    q.title = s.title || '';
+    if (p && !p.hidden) renderQuietPanel(s);
+  }
+  function renderQuietPanel(s) {
+    const p = $('bQuietPanel'); if (!p) return;
+    p.replaceChildren();
+    if (!s) return;
+    const row = (label, text) => { if (!text) return; const d = el('div', 'bqrow'); d.append(el('b', null, label), el('span', null, text)); p.append(d); };
+    row(W.dirStaging, s.staging); row(W.dirActing, s.acting); row(W.dirRather, s.rather || ''); row(W.dirWhy, s.why || ''); if (s.into) row('→', s.into);
+    for (const m of s.moves || []) {
+      if (!m) continue;
+      const d = el('div', 'bqmove'); const dur = Math.max(0, (+(m.at?.[1] ?? 0)) - (+(m.at?.[0] ?? 0)));
+      d.textContent = `${W.dirStart}${m.who ? ' · ' + m.who : ''}${m.how ? ' — ' + m.how : ''}${dur ? ` (${dur.toFixed(1)} s)` : ''}`;
+      p.append(d);
+    }
+    const bar = el('div', 'bqbar');
+    const nb = button('btn small' + (dirOn ? ' on' : ''), `${W.dirNotes} (N)`, () => { toggleDir(); renderQuietPanel(s); });
+    const hb = button('btn small ghost', '?', () => dirHelp()); hb.title = W.dirHelp?.[0]?.[0] || '?';
+    bar.append(nb, hb); p.append(bar);
+  }
+  function sceneDot(n) {
+    const d = el('span', 'bdot'); d.style.background = noteColour(n); d.title = `${n.author || ''}: ${short(n.text || '', 5)}`;
+    d.onclick = (e) => { e.stopPropagation(); if (getSelection()?.toString()) return; openNote(n); };
+    return d;
+  }
+  function sceneLineEl(x, a, idx) {
+    const d = el('div', `bsline sl ${x.kind || ''}${openId === x.id ? ' opened' : ''}`);
+    d.dataset.id = x.id;
+    const who = newSpeaker(x, idx); if (who) d.append(el('span', 'swho', who));
+    if (x.kind === 'pause') d.append(el('span', 'bspause', `${W.pause} ${Math.round((+x.secs || 1.5) * 10) / 10} s`));
+    else if (x.kind === 'cut') d.append(el('del', 'gone', oldWords(x)));
+    else d.append(words(x));
+    const msgs = talk(x);
+    if (msgs.length) { const dots = el('span', 'bsdots'); for (const n of msgs.slice(-4)) dots.append(sceneDot(n)); d.append(dots); }
+    if (data.scene && data.scene.news.includes(String(x.id)) && !verdicts[x.id]?.verdict) d.classList.add('news');
+    if (own[x.id]?.own || own[x.id]?.say_as) d.classList.add('pending');
+    d.onclick = (e) => { e.stopPropagation(); if (getSelection()?.toString()) return; cursor = idx; openLine(x, { scroll: true }); };
+    return d;
+  }
+  function sceneShotRow(a, idx) {
+    const s = a.s, row = el('div', `bsrow${s.gap ? ' gap' : ''}`); row.dataset.shot = s.id;
+    const head = el('div', 'bsrow-h');
+    head.append(el('span', 'bsnum', String(numOf(s.id) ?? s.num ?? (idx + 1))));
+    const secs = Math.round((+s.secs || (a.end - a.t)) * 10) / 10; head.append(el('span', 'bssecs', `${secs.toFixed(1)} s`));
+    const pic = pics.find((p) => p.shot === s);
+    const shotMsgs = pic ? talk(pic) : [];
+    if (shotMsgs.length) { const dots = el('span', 'bsdots'); for (const n of shotMsgs.slice(-3)) dots.append(sceneDot(n)); head.append(dots); }
+    const box = el('div', 'bspic');
+    if (s.gap || !(s.images || []).length) { box.classList.add('gap'); box.textContent = s.gap ? W.noPicture : W.noPicture; }
+    else {
+      const tok = (s.cleans?.length ? s.cleans[0] : '') || s.images[0];
+      const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; im.src = previewUrl(tok); box.append(im);
+    }
+    const linesEl = el('div', 'bslines');
+    const list = (s.lines || []).map(lineOf).filter(Boolean);
+    if (!list.length) { if (!s.gap) linesEl.append(el('p', 'nowords', W.noWords(secs))); }
+    else list.forEach((x, i) => linesEl.append(sceneLineEl(x, a, i)));
+    row.append(head, box, linesEl);
+    row.onclick = (e) => {
+      if (e.target.closest('.bsline,button,a')) return;
+      if (getSelection()?.toString()) return;
+      audio.pause(); seek(Math.min(Math.max(0, total() - 0.001), a.t + 0.001));
+      if (pic) openLine(pic, { keep: true }); else if (list[0]) openLine(list[0], { keep: true });
+      listFollowPausedUntil = 0; lastSceneShot = String(s.id); updateSceneActive(true);
+    };
+    return row;
+  }
+  function renderScenePage() {
+    const whole = total(), s = data.scene, head = $('bListHead'), rowsEl = $('bListRows');
+    $('scriptView').classList.toggle('filmview', sceneFilmView());
+    $('bBar').hidden = false; $('bQuiet').hidden = sceneFilmView(); $('bList').hidden = false;
+    $('bAsk').replaceChildren();
+    if (head) {
+      head.replaceChildren();
+      head.append(el('span', null, s.shots ? W.sceneSum(s.shots, s.drawn, s.lines) : W.noPictures(s.lines)));
+      const left = s.news.filter((i) => !verdicts[i]?.verdict).length, all = (window.SCENE?.news?.(s.id) || 0) + left;
+      if (left || all) head.append(el('span', 'nws', W.newsLeft(left, Math.max(all, left))));
+      if (boards().length > 1) {
+        const tabs = el('div', 'bsboardtabs');
+        for (const b of boards()) {
+          const k = button(`btn small${b.id === board ? ' on' : ''}`, `${b.id} · ${b.title}`, () => setBoard(b.id));
+          k.setAttribute('aria-pressed', b.id === board); k.onclick = (e) => { e.stopPropagation(); setBoard(b.id); }; tabs.append(k);
+        }
+        head.append(tabs);
+      }
+    }
+    const rows = shotsAt(board);
+    sceneRows = new Map();
+    if (rowsEl) rowsEl.replaceChildren(...rows.map((a, i) => { const r = sceneShotRow(a, i); sceneRows.set(String(a.s.id), r); return r; }));
+    $('sAsk').replaceChildren();
+    for (const item of [data.see, data.replaces?.tracks, data.replaces?.board].filter((i) => i && server().has(i))) {
+      const k = button('see-item', W.oldNotes(server().titleOf(item), server().notesOf(item)), () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item })); } catch {} location.hash = `#/${item}`; });
+      $('sAsk').append(k);
+    }
+    paintDirState(); screen();
+    const bt = $('bTimeNow'); if (bt) bt.replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
+    const bp = $('bPlay'); if (bp) { bp.classList.toggle('playing', !audio.paused); bp.setAttribute('aria-pressed', !audio.paused); }
+    $('scriptView').classList.toggle('bstopped', audio.paused);
+    const bs = $('bSpeed'), ss = $('sSpeed'); if (bs && ss) bs.value = ss.value;
+    light(); drawBar(); updateSceneActive(true);
+  }
+  function updateSceneActive(force = false) {
+    if (!sceneLayout() || !sceneRows.size) return;
+    const now = (boarded() ? shotNow(audio.currentTime) : null) || shownNow;
+    const sid = String(now?.s?.id || '');
+    if (!sid) return;
+    if (!force && sid === lastSceneShot) return;
+    lastSceneShot = sid;
+    for (const [id, row] of sceneRows) row.classList.toggle('on', id === sid);
+    if (force || performance.now() >= listFollowPausedUntil) followSceneRow(sid);
+  }
+  function followSceneRow(sid, force = false) {
+    if (!sceneLayout() || !sid) return;
+    const nowMs = performance.now();
+    if (!force && nowMs < listFollowPausedUntil) return;
+    if (!force && nowMs - lastFollowScrollAt < 350) return;
+    const row = sceneRows.get(String(sid)), stick = $('bStick'), box = stick?.parentElement;
+    if (!row || !box || !stick) return;
+    const br = box.getBoundingClientRect(), sr = stick.getBoundingClientRect(), rr = row.getBoundingClientRect();
+    if (rr.height <= 0) return;
+    const top = Math.max(br.top, sr.bottom) + 6, bottom = br.bottom - 10;
+    if (rr.top < top) { lastFollowScrollAt = nowMs; programmaticScrollAt = nowMs + 450; box.scrollBy({ top: rr.top - top, behavior: 'smooth' }); }
+    else if (rr.bottom > bottom) { lastFollowScrollAt = nowMs; programmaticScrollAt = nowMs + 450; box.scrollBy({ top: rr.bottom - bottom, behavior: 'smooth' }); }
+  }
+  function drawBar() {
+    const c = $('bWave'); if (!c || !data) return;
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, d = total();
+    if (!w || !h || !d) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim(), ink = v('--text'), fill = v('--fill'), muted = v('--muted'), acc = v('--accent');
+    const PAD = 6, X = (t) => PAD + (Math.max(0, Math.min(d, t)) / d) * (w - 2 * PAD);
+    const head = audio.currentTime, px = X(head);
+    if (boarded()) { g.fillStyle = muted; g.globalAlpha = .45; for (const a of shotsAt(board)) g.fillRect(Math.round(X(a.t)), 0, 1, 5); g.globalAlpha = 1; }
+    const mid = h / 2, amp = Math.max(6, h / 2 - 5);
+    const bar = (x, p) => { const a = Math.max(1, Math.min(1, p) * amp); g.fillStyle = ink; g.globalAlpha = x <= px ? .62 : .24; g.fillRect(x, mid - a, 1.4, a * 2); };
+    if (audio === live) for (const s of live.segs) {
+      if (!s.say) continue;
+      const x0 = X(s.t0), x1 = X(s.t0 + s.dur); if (x1 < PAD || x0 > w - PAD) continue;
+      if (!s.peaks) { g.fillStyle = fill; g.fillRect(Math.max(PAD, x0), mid - 1, Math.max(1, Math.min(w - PAD, x1) - Math.max(PAD, x0) - 1), 2); continue; }
+      const xa = Math.max(PAD, Math.floor(x0)), xb = Math.min(w - PAD, x1);
+      for (let x = xa; x < xb; x += 2) {
+        const ta = (x - PAD) / (w - 2 * PAD) * d, tb = (x + 2 - PAD) / (w - 2 * PAD) * d;
+        const k0 = Math.max(0, Math.floor(((ta - s.t0) / s.dur) * s.peaks.length)), k1 = Math.min(s.peaks.length, Math.max(k0 + 1, Math.ceil(((tb - s.t0) / s.dur) * s.peaks.length)));
+        let p = 0; for (let k = k0; k < k1; k++) p = Math.max(p, s.peaks[k]);
+        bar(x, p * 1.4);
+      }
+    }
+    g.globalAlpha = 1;
+    barMarks = [];
+    if (sceneLayout()) for (const m of sceneNoteMarks()) {
+      const x = X(m.t), y = 7; if (x < PAD - 6 || x > w - PAD + 6) continue;
+      const col = noteColour(m.n), full = m.n.status === 'open' || m.n.status === 'still_there';
+      g.globalAlpha = m.gone ? .5 : 1;
+      g.beginPath(); g.arc(x, y, openId != null && home(m.n)?.id === openId ? 4.5 : 3.5, 0, Math.PI * 2); g.lineWidth = 1.4;
+      if (full) { g.fillStyle = col; g.fill(); } else { g.strokeStyle = col; g.stroke(); }
+      g.globalAlpha = 1;
+      barMarks.push({ x, y, n: m.n, t: m.t });
+    }
+    g.fillStyle = acc; g.fillRect(px - 1, 0, 2, h);
+    g.beginPath(); g.moveTo(px - 5, 0); g.lineTo(px + 5, 0); g.lineTo(px + 5, 5); g.lineTo(px, 10); g.lineTo(px - 5, 5); g.closePath(); g.fill();
+  }
+  function wireSceneBar() {
+    if (barWired) return; barWired = true;
+    const toggleAll = () => { if (!data || switchingLanguage || (data.translation && !voice)) return; stopAt = null; tried(); shut(); toggle(); };
+    if ($('bPlay')) { $('bPlay').onclick = toggleAll; $('bPlay').title = W.play; $('bPlay').setAttribute('aria-label', W.play); }
+    if ($('bSpeed')) $('bSpeed').onchange = (e) => { const v = e.target.value; if ($('sSpeed')) $('sSpeed').value = v; recorded.playbackRate = live.playbackRate = live.el.playbackRate = side.playbackRate = +v; };
+    if ($('bPrevCh')) { $('bPrevCh').onclick = () => jump(-1); $('bPrevCh').title = W.prev; $('bPrevCh').setAttribute('aria-label', W.prev); }
+    if ($('bNextCh')) { $('bNextCh').onclick = () => jump(1); $('bNextCh').title = W.next; $('bNextCh').setAttribute('aria-label', W.next); }
+    if ($('bQuiet')) $('bQuiet').onclick = () => {
+      const p = $('bQuietPanel'); if (!p) return;
+      const s = shownNow?.s || (boarded() ? shotNow(audio.currentTime)?.s : null);
+      p.hidden = !p.hidden; if (!p.hidden) renderQuietPanel(s);
+    };
+    const c = $('bWave');
+    if (c) {
+      const local = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      const timeAt = (x) => { const w = c.clientWidth, PAD = 6; return Math.max(0, Math.min(total(), ((x - PAD) / Math.max(1, w - 2 * PAD)) * total())); };
+      const markAt = (e) => { const { x, y } = local(e); return barMarks.map((m) => ({ ...m, dx: Math.abs(m.x - x), dy: Math.abs(m.y - y) })).filter((m) => m.dx < 10 && m.dy < 12).sort((a, b) => a.dx - b.dx)[0] || null; };
+      let wasPlaying = false;
+      c.addEventListener('pointerdown', (e) => {
+        if (!data || !total()) return;
+        c.setPointerCapture(e.pointerId); wasPlaying = !audio.paused;
+        const { x } = local(e); barDown = { x, t: timeAt(x), mark: markAt(e), moved: false };
+        audio.pause(); hush(); scrubHush(); shut(); cursor = -1; current = -1; listFollowPausedUntil = 0;
+        if (!barDown.mark) { seek(barDown.t); scrubHear(barDown.t); }
+      });
+      c.addEventListener('pointermove', (e) => {
+        if (!barDown) return; const { x } = local(e);
+        if (Math.abs(x - barDown.x) > 4) barDown.moved = true;
+        if (barDown.moved) { barDown.mark = null; seek(timeAt(x)); scrubHear(timeAt(x)); }
+      });
+      const up = () => {
+        if (!barDown) return; const d = barDown; barDown = null; scrubHush();
+        if (!d.moved && d.mark) openNote(d.mark.n);
+        else if (wasPlaying) play();
+        wasPlaying = false;
+      };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { barDown = null; scrubHush(); wasPlaying = false; });
+    }
+    const bv = document.querySelector('#scriptView .bview');
+    if (bv) {
+      const pause = () => { if (sceneLayout()) listFollowPausedUntil = performance.now() + 5000; };
+      bv.addEventListener('wheel', pause, { passive: true });
+      bv.addEventListener('touchmove', pause, { passive: true });
+      bv.addEventListener('scroll', () => { if (sceneLayout() && performance.now() > programmaticScrollAt) listFollowPausedUntil = performance.now() + 5000; }, { passive: true });
+    }
+    if (window.ResizeObserver) new ResizeObserver(() => { if (sceneLayout()) drawBar(); }).observe($('bWave'));
+  }
+
   function renderBoard() {
     if (!data || !boarded()) return;
+    if (sceneLayout()) return renderScenePage();
     const whole = total(), pct = (t) => `${(t / whole) * 100}%`, mine = shotsAt();
     const strips = boards().flatMap((b) => {
       const strip = el('div', `bshots${b.id === board ? ' on' : ''}`); strip.dataset.board = b.id;
@@ -1614,9 +1877,9 @@
   }
 
   // ---------------------------------------------------------------- directing notes on the picture and the playing camera
-  const DIR_KEYS = ['size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why'];
+  const DIR_KEYS = ['size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why', 'rather'];
   const hasDir = (s) => !!s && DIR_KEYS.some((k) => s[k] != null && s[k] !== '' && !(Array.isArray(s[k]) && !s[k].length));
-  function dirVisible() { return boarded() && dirOn && audio.paused && shownNow && hasDir(shownNow.s); }
+  function dirVisible() { return boarded() && !sceneFilmView() && dirOn && audio.paused && shownNow && hasDir(shownNow.s); }
   function toggleDir(force) {
     if (!boarded()) return;
     const next = force != null ? !!force : (audio.paused ? !dirOn : true);
@@ -1670,7 +1933,7 @@
     svg.replaceChildren();
     const on = dirVisible();
     const s = shownNow?.s;
-    const hasText = on && s && (s.staging || s.acting || s.into || s.why);
+    const hasText = on && s && (s.staging || s.acting || s.into || s.why) && !sceneLayout();
     if (txtBox) {
       txtBox.replaceChildren();
       if (hasText) {
@@ -1686,24 +1949,24 @@
     svg.style.display = 'block'; svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
     const P = (x, y) => [r.x + (+x || 0) * r.w, r.y + (+y || 0) * r.h];
     const fs = Math.max(10, Math.min(15, Math.min(r.w, r.h) * 0.026));
-    const chip = (x, y, text, color = '#fff', bg = 'rgba(18,18,20,.82)', align = 'left') => {
+    const chip = (x, y, text, color = '#fff', bg = 'rgba(18,18,20,.82)', align = 'left', parent = svg) => {
       const pad = fs * 0.5, w = text.length * fs * 0.56 + pad * 2, h = fs * 1.55;
       let px = x, py = y;
       if (align === 'right') px -= w; else if (align === 'center') px -= w / 2;
       px = Math.max(r.x + 4, Math.min(r.x + r.w - w - 4, px));
       py = Math.max(r.y + 4, Math.min(r.y + r.h - h - 4, py));
-      svg.append(svgEl('rect', { x: px, y: py, width: w, height: h, rx: 4, fill: bg }));
+      parent.append(svgEl('rect', { x: px, y: py, width: w, height: h, rx: 4, fill: bg }));
       const t = svgEl('text', { x: px + pad, y: py + h * 0.7, fill: color, 'font-size': fs, 'font-family': 'system-ui, sans-serif', 'font-weight': 600 });
-      t.textContent = text; svg.append(t); return [px, py, w, h];
+      t.textContent = text; parent.append(t); return [px, py, w, h];
     };
-    const head = (x1, y1, x2, y2, color, width = 2.6, dash = '') => {
+    const head = (x1, y1, x2, y2, color, width = 2.6, dash = '', parent = svg) => {
       if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
       const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(7, fs * 0.65);
       const bx = x2 - Math.cos(ang) * hl * 0.7, by = y2 - Math.sin(ang) * hl * 0.7;
       const line = (col, w) => svgEl('line', { x1, y1, x2: bx, y2: by, stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) });
-      svg.append(line('rgba(255,255,255,.9)', width + 2.4), line(color, width));
+      parent.append(line('rgba(255,255,255,.9)', width + 2.4), line(color, width));
       const p1 = [bx, by], p2 = [x2 - Math.cos(ang - 0.5) * hl, y2 - Math.sin(ang - 0.5) * hl], p3 = [x2 - Math.cos(ang + 0.5) * hl, y2 - Math.sin(ang + 0.5) * hl];
-      svg.append(svgEl('polygon', { points: [p1, p2, p3].map((p) => p.join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.9)', 'stroke-width': 1 }));
+      parent.append(svgEl('polygon', { points: [p1, p2, p3].map((p) => p.join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.9)', 'stroke-width': 1 }));
     };
     const cam = s.camera;
     if (cam && cam.from && cam.to && cam.move !== 'hold') {
@@ -1719,15 +1982,26 @@
         head(ax, ay, bx, by, '#3AD1FF', 2.2);
       }
     }
+    let moveLabelY = 0;
     for (const m of s.moves || []) {
       if (!m || !m.from || !m.to) continue;
       const [x1, y1] = P(m.from[0], m.from[1]), [x2, y2] = P(m.to[0], m.to[1]);
-      head(x1, y1, x2, y2, '#FF4D3A', 3.2);
-      svg.append(svgEl('circle', { cx: x1, cy: y1, r: 4, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }));
+      const g = svgEl('g');
+      const ttl = svgEl('title'); ttl.textContent = [m.who, m.how].filter(Boolean).join(': ') || W.dirStart; g.append(ttl);
+      head(x1, y1, x2, y2, '#FF4D3A', 3.2, '', g);
+      g.append(svgEl('circle', { cx: x1, cy: y1, r: 4, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }));
       const dur = Math.max(0, (+(m.at?.[1] ?? 0)) - (+(m.at?.[0] ?? 0)));
-      const ang = Math.atan2(y2 - y1, x2 - x1), ox = -Math.sin(ang) * fs * 1.2, oy = Math.cos(ang) * fs * 1.2;
-      chip(x1 + ox, y1 + oy - fs * 0.8, `${W.dirStart}${m.who ? ` · ${m.who}` : ''}`, '#fff', 'rgba(255,77,58,.92)', 'center');
-      if (dur > 0) chip((x1 + x2) / 2, (y1 + y2) / 2, `${dur.toFixed(1)} s`, '#fff', 'rgba(18,18,20,.82)', 'center');
+      const text = `${W.dirStart}${dur > 0 ? ` · ${dur.toFixed(1)} s` : ''}`;
+      // a short label at the picture's edge, away from the figure, with a thin line to the arrow's tail
+      const rightSide = x1 < r.x + r.w / 2;
+      const wEst = text.length * fs * 0.56 + fs;
+      const lx = rightSide ? r.x + r.w - fs * 0.5 : r.x + fs * 0.5;
+      const ly = r.y + fs * 0.8 + (moveLabelY++ % 4) * fs * 1.75;
+      const [px, py, w, h] = chip(lx, ly, text, '#fff', 'rgba(255,77,58,.92)', rightSide ? 'right' : 'left', g);
+      const ex = rightSide ? px : px + w, ey = py + h / 2;
+      g.append(svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: 'rgba(255,255,255,.85)', 'stroke-width': 2.2 }));
+      g.append(svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: '#FF4D3A', 'stroke-width': 1.1 }));
+      svg.append(g);
     }
     (s.layers || []).forEach((l, i) => {
       if (!l) return; const dir = String(l.to || 'right').toLowerCase();
@@ -1810,8 +2084,10 @@
   const play = () => {
     if (switchingLanguage || (data?.translation && !voice)) return;
     if (audio === live) unlock(); hush();
+    listFollowPausedUntil = 0; lastFollowScrollAt = 0;
     const p = audio.play().catch(() => {});
     if (boarded()) pumpBoard();
+    if (sceneLayout()) { followSceneRow(lastSceneShot, true); $('scriptView').classList.remove('bstopped'); }
     return p;
   };
   const toggle = () => (audio.paused ? play() : audio.pause());
@@ -1828,6 +2104,13 @@
       if (server().playAllActive?.()) { const left = total() - t; if (left >= 0 && left < Math.min(20, Math.max(5, total() * 0.25))) server().prefetchNext?.(); }
       $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`)); $('sTime').dataset.total = String(total()); $('sPlay').classList.toggle('playing', !audio.paused); $('sNow').textContent = '';
       ensureClip(t); screen(); if (openId == null && !$('sTxt').value.trim()) loadBox(boxLine()); else label(lineOf(boxFor));
+      if (sceneLayout()) {
+        const bp = $('bPlay'); if (bp) { bp.classList.toggle('playing', !audio.paused); bp.setAttribute('aria-pressed', !audio.paused); }
+        const bt = $('bTimeNow'); if (bt) bt.replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`));
+        $('scriptView').classList.toggle('bstopped', audio.paused);
+        const bs = $('bSpeed'), ss = $('sSpeed'); if (bs && ss && bs.value !== ss.value) bs.value = ss.value;
+        if (!audio.paused && performance.now() >= listFollowPausedUntil) followSceneRow(lastSceneShot);
+      }
       draw();
       cancelAnimationFrame(frame); if (!audio.paused) frame = requestAnimationFrame(tick);
       return;
@@ -1868,6 +2151,7 @@
   // the timeline, drawn the way a film's is: ruler, scenes where shots are, marks, the sound, the playhead
   const noteColour = (n) => ({ open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }[n.status] || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
   function draw() {
+    if (sceneLayout()) { drawBar(); return; }
     const c = $('sWave'); if (!c) return;
     const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, d = data && tlDur();
     if (!w || !h || !d) return;
@@ -1999,6 +2283,7 @@
     $('sPrev').textContent = W.earlier; $('sNext').textContent = W.later; $('sPrev').title = W.prev; $('sNext').title = W.next;
     $('sPrev').onclick = () => jump(-1); $('sNext').onclick = () => jump(1);
     $('sSpeed').onchange = (e) => { recorded.playbackRate = live.playbackRate = live.el.playbackRate = side.playbackRate = +e.target.value; }; $('sSpeed').title = W.speed;
+    wireSceneBar();
     $('sFollow').textContent = W.follow; $('sFollow').onclick = () => { follow = true; $('sFollow').hidden = true; const r = rows.find((r) => r.line === data.lines[current]); if (r) place(r.el, true); };
     $('sRest').onclick = rest;
     const t = $('sTxt'), ask = $('sAskBtn');
@@ -2051,7 +2336,8 @@
     if ($('bDirHelp')) $('bDirHelp').hidden = true;
     prefetchMap.clear(); nextSceneStarted = false; if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
-    allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
+    allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers', 'bBar', 'bList', 'bQuiet', 'bQuietPanel']) { const e = $(i); if (e && i.startsWith('b')) e.hidden = true; else if (e) e.hidden = true; }
+    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = ''; listFollowPausedUntil = 0; barMarks = [];
   }
   const scriptUrl = (key, lang) => {
     const q = new URLSearchParams(); if (lang === 'eng') q.set('script_lang', 'en');
@@ -2139,6 +2425,7 @@
       if (visit !== at) return;
       data = s.script; if (s.version) ver = s.version; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
       if (data.scene?.view) applyView(data.scene.view); else applyView(null);
+      if (sceneFilmView()) { $('bStage').style.aspectRatio = '16 / 9'; $('scriptView').style.setProperty('--ratio', '1.7778'); }
       sigs = s.sigs || {}; verdictSigs = s.verdict_sigs || sigs; hist = s.history || {};
       workId = data.wording_item || vid;
       edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${langKey()}`) || '[]')) edits.set(k, t); } catch {}

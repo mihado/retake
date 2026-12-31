@@ -72,10 +72,24 @@
   <!-- a sound with its script, in the player's place -->
   <section class="reader" id="scriptView" hidden>
     <div class="bview">
-      <div class="bstage" id="bStage"><img id="bPic" class="bpic" alt=""><img id="bPicNext" class="bpic" alt="" hidden><canvas id="bDraw"></canvas><svg id="bDir" class="bdir" aria-hidden="true"></svg></div>
+      <div class="bstick" id="bStick">
+        <div class="bstageWrap">
+          <div class="bstage" id="bStage"><img id="bPic" class="bpic" alt=""><img id="bPicNext" class="bpic" alt="" hidden><canvas id="bDraw"></canvas><svg id="bDir" class="bdir" aria-hidden="true"></svg></div>
+          <div class="btools" id="bToolsWrap"><div class="bask-row" id="bAsk"></div><div class="bdirbar"><button class="btn small" id="bDirBtn" type="button"></button><button class="btn small ghost" id="bDirQ" type="button" title="?">?</button></div><div class="tools" id="bTools"></div></div>
+        </div>
+        <div class="bbar" id="bBar" hidden>
+          <button class="cbtn play" id="bPlay" type="button"><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.2v11.6L13.6 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></svg></button>
+          <select class="speed" id="bSpeed" title="Speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+          <div class="bwavewrap"><canvas id="bWave"></canvas></div>
+          <div class="bchanges"><button class="cbtn bchg" id="bPrevCh" type="button">‹</button><button class="cbtn bchg" id="bNextCh" type="button">›</button></div>
+          <div class="tc" id="bTimeNow">0:00 <span class="of">/ 0:00</span></div>
+        </div>
+        <button class="bquiet" id="bQuiet" type="button" hidden></button>
+        <div class="bquietpanel" id="bQuietPanel" hidden></div>
+      </div>
       <div class="bdirtext" id="bDirText" hidden></div>
       <div class="bdirhelp" id="bDirHelp" hidden></div>
-      <div class="btools"><div class="bask-row" id="bAsk"></div><div class="bdirbar"><button class="btn small" id="bDirBtn" type="button"></button><button class="btn small ghost" id="bDirQ" type="button" title="?">?</button></div><div class="tools" id="bTools"></div></div>
+      <div class="bslist" id="bList" hidden><div class="bslisthead" id="bListHead"></div><div id="bListRows"></div></div>
       <div class="btime" id="bTime"></div>
       <div class="bunder" id="bText"></div>
     </div>

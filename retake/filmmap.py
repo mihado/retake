@@ -578,7 +578,7 @@ def build(project: dict, item: str, viewer: str = '', board_version: int | None 
                     'images': [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('images') or []], 'lines': []}
             if s.get('clean'):
                 cell['cleans'] = [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('clean') or []]
-            for extra in ('size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why', 'view'):
+            for extra in ('size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why', 'rather', 'view'):
                 if s.get(extra) is not None:
                     cell[extra] = s[extra]
             if isinstance(s.get('at'), list) and len(s['at']) == len(cell['images']):      # where each picture starts within the shot

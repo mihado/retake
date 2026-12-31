@@ -1209,7 +1209,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.serve_file(f, p['folder'])
         if what == 'shot':
             name = unquote(tail.partition('/')[2])
-            got = next((f for s in sc['doc']['shots'] for f in s['images'] if f == name), None)
+            got = next((f for s in sc['doc']['shots'] for f in (list(s.get('images') or []) + list(s.get('cleans') or [])) if f == name), None)
             if got:
                 path = self.picture_file(p, got)
                 if not path:
