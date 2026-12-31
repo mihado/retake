@@ -695,7 +695,7 @@ try {
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
-  if (errors.length) console.log(errors[0]);
+  if (errors.length) console.log(errors.join(String.fromCharCode(10)));
   assert.deepEqual(errors, []);
   console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after, script');
 } finally {

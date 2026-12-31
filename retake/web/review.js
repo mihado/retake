@@ -734,6 +734,7 @@
 
   // ---------------------------------------------------------------- player
   function tick() {
+    if (!video || !ver) return;      // the film element still reports after its page is left
     const t = v.currentTime;
     if (loopOn && range.a != null && range.b != null && !v.paused && t >= range.b) v.currentTime = range.a;
     const seen = posterUp() ? ver.poster : t;      // the clock names the picture on the screen
