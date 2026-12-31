@@ -580,7 +580,7 @@ class Handler(BaseHTTPRequestHandler):
         nid, action = int(m.group(2)), data.get('action')
         if action not in ('reply', 'status') or (action == 'reply' and not str(data.get('text') or '').strip()):
             raise store.RetakeError('Unknown action.')
-        drafts.add(p, action, vid, {'note': nid} | {k: data[k] for k in ('text', 'status') if k in data}, by)
+        drafts.add(p, action, vid, {'note': nid} | {k: data[k] for k in ('text', 'status', 'scene', 'shown') if k in data}, by)
         real = store.read_notes(p, vid)['notes']
         n = next(n for n in drafts.notes(p, vid, by, real, self.line_of(p, vid)) if n['id'] == nid)
         return self.send_json({'note': {k: x for k, x in n.items() if k not in ('browser', 'history')}, 'mtime': drafts.changed_at(p)})
