@@ -308,6 +308,9 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
                     'images': [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('images') or []], 'lines': []}
             if isinstance(s.get('at'), list) and len(s['at']) == len(cell['images']):      # where each picture starts within the shot
                 cell['at'] = s['at']
+            if s.get('clip'):      # a moving picture over this shot, or over the shots up to clip_to
+                cell['_clip'] = os.path.basename(str(s['clip']))
+                cell['_clip_to'] = str(s.get('clip_to') or '')
             cells.append(cell)
             placed.append(cell)
             done += 1
@@ -329,6 +332,16 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
             x['shots'].append(cell['id'])
         while done < len(mine):
             put()
+        for ci, cell in enumerate(placed):
+            clip, to = cell.pop('_clip', None), cell.pop('_clip_to', '')
+            if not clip:
+                continue
+            end = ci
+            if to:
+                end = next((j for j in range(ci, len(placed)) if placed[j].get('name') == to or placed[j].get('id') == to), ci)
+            for j in range(ci, end + 1):
+                placed[j]['clip'] = clip
+                placed[j]['clip_base'] = placed[ci]['id']
         for cell, (_, _, _, ids) in zip(placed, mine):      # a line over several shots belongs to each of them
             for i in ids:
                 if i not in cell['lines']:
@@ -379,6 +392,10 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
         if n.get('shot') is not None:      # a note on a picture of a board that has no item of its own
             board_, _, name = str(n['shot']).partition('~')
             target = next((v for (i, _, s), v in scene['where'].items() if i == board_ and s == name), None)
+            if not target and n.get('pic'):      # the shot was renamed: keep the note on its picture
+                owners = {v: i for (i, _, _), v in scene['where'].items()}
+                target = next((c['id'] for c in scene['doc']['shots'] if owners.get(c['id']) == board_
+                               and any(str(f).rsplit('~', 1)[-1] == n['pic'] for f in c.get('images') or [])), None)
             if not target:
                 return None
             n.update(version=1, shot=target, line_id=None, line=next(s['title'] for s in scene['doc']['shots'] if s['id'] == target))
@@ -406,6 +423,10 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
         name = scene.get('renamed', {}).get(item, {}).get(num)
         if not target and name:
             target = next((v for (_, _, s), v in scene['where'].items() if s == name), None)
+        if not target and n.get('pic'):
+            owners = {v: i for (i, _, _), v in scene['where'].items()}
+            target = next((c['id'] for c in scene['doc']['shots'] if owners.get(c['id']) == item
+                           and any(str(f).rsplit('~', 1)[-1] == n['pic'] for f in c.get('images') or [])), None)
         if target:
             n['shot'] = target
             text = next(s['title'] for s in scene['doc']['shots'] if s['id'] == target)

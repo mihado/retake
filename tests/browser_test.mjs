@@ -347,6 +347,8 @@ try {
   await page.locator('.lightbox img').click();
   assert.equal(await page.locator('.lightbox').count(), 0);
   await page.locator('.att.sayas .pick').click();
+  await page.locator('.settledhere').waitFor();
+  await page.locator('#filt [data-f=all]').click();
   await page.locator('.att.sayas .pick.on').waitFor();
   assert.equal(wording().r19.say_as, 'Spoh-ken line nineteen.');
   assert.equal(wording().r19.own, '', 'how to say it is not other words');
@@ -362,6 +364,9 @@ try {
   await page.locator('#filt [data-f=pend]').click();
   const cards = () => page.locator('.note .ntext').allInnerTexts();
   await line(19).click();
+  assert.equal(await page.locator('.note.picked').count(), 0, 'a settled note is not under To do even on its line');
+  assert.equal(await page.locator('.settledhere').innerText(), '1 settled note here');
+  await page.locator('.settledhere').click();
   assert.equal(await page.locator('.note.picked .label.approved').count(), 1, 'a line with a choice is settled');
   await page.locator('body').press('Escape');
   await page.locator('#sVers').waitFor({ state: 'hidden' });
@@ -486,7 +491,7 @@ try {
   assert.equal(await page.locator('.bshot.lit').count(), 2);
   assert.equal(await page.locator('.bline.lit').count(), 2, 'the same line in both rows');
   assert.match(await page.locator('.bcap').innerText(), /^1 and 2 · /);
-  assert.equal(await page.locator('#sAt').innerText(), 'shots 1 and 2');
+  assert.match(await page.locator('#sAt').innerText(), /^shot 1, picture 1, 0:00\./);
   const whole = () => page.evaluate(() => { const b = document.getElementById('bText'); return b.scrollHeight <= b.clientHeight + 1; });
   assert.ok(await whole(), 'the words below are never cut');
   await shot(2).hover();
@@ -502,7 +507,7 @@ try {
   assert.equal(await page.locator('.ver .say').first().innerText(), 'The crimson one stands by the water.');
   await page.locator('body').press('Escape');
   await shot(2).click();
-  assert.equal(await page.locator('#sAt').innerText(), 'shot 2');
+  assert.match(await page.locator('#sAt').innerText(), /^shot 2, picture 1, \d+:\d\d\.\d$/);
   const c = await page.locator('#bDraw').boundingBox();
   await page.mouse.move(c.x + 20, c.y + 20); await page.mouse.down(); await page.mouse.move(c.x + 120, c.y + 60, { steps: 4 }); await page.mouse.up();
   await page.locator('#sTxt').fill('the river should be wider');
@@ -534,7 +539,7 @@ try {
   await page.locator('#sPlay').click();
   assert.equal(await page.locator('.bshots[data-board="A"] .bshot.same').count(), 1);
   await page.locator('.bshot[data-shot="B.3"]').click();
-  assert.equal(await page.locator('#sAt').innerText(), 'B, shot 3');
+  assert.match(await page.locator('#sAt').innerText(), /^B, shot 3, picture 1, \d+:\d\d\.\d$/);
   assert.match(await page.locator('#sTime').innerText(), /^0:1[12]/, 'a picture of the second board takes you to its own time');
   await page.locator('#sTxt').fill('too grey');
   await page.locator('#sAskBtn').click();
@@ -570,7 +575,7 @@ try {
   await page.locator('.bhold').waitFor();
   await made();
   await page.locator('.bhold').click({ position: { x: 30, y: 10 } });
-  assert.equal(await page.locator('#sAt').innerText(), 'shot 2');
+  assert.match(await page.locator('#sAt').innerText(), /^shot 2, picture 1, \d+:\d\d\.\d$/);
   assert.match(await page.locator('#bPic').getAttribute('src'), /b\.png/, 'the last picture is held');
   await page.locator('#sTxt').fill('still wanted here');
   await page.locator('#sAskBtn').click();

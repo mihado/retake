@@ -489,6 +489,7 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 /* a storyboard: a film's frame; under the picture one time scale with the shots and a row per voice */
 #sAsk:empty, .review:not(.kind-script) #sAsk { display: none; }
 .bview { display: none; flex-direction: column; flex: 1; min-height: 0; }
+.boarded .bview { overflow-y: auto; }
 .boarded .bview { display: flex; }
 .boarded .reading, .boarded .seg, .boarded ~ * .sfollow, .boarded .sfollow, .boarded .now #sNow, .boarded .now .scount, .kind-board .vcard .why:empty { display: none; }
 .bstage { flex: 1; min-height: 180px; background: #000; position: relative; display: grid; place-items: center; overflow: hidden; }
@@ -672,6 +673,8 @@ button.mrow.here .mname { font-weight: 700; }
 .bshot.gap { overflow: visible; justify-items: start; }
 .bshot.gap span { position: sticky; left: 12px; font-size: 12px; color: var(--muted); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
 #bFilm { width: 100%; height: 100%; object-fit: contain; }
+#bClip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#bClip[hidden] { display: none; }
 #bFilm[hidden] { display: none; }
 .scedge { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 6px; width: 170px; padding: 0 12px; font: 600 13px/1.35 var(--font); }
 .scedge.first { border-right: 3px solid var(--accent-ink); }
@@ -679,7 +682,7 @@ button.mrow.here .mname { font-weight: 700; }
 .scedge a { font-weight: 400; color: var(--accent-ink); }
 .scsum { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
 .scsum .nws { color: #A8660A; }
-.boarded.scene .bstage { min-height: 36dvh; }
+.boarded.scene .bstage { min-height: 30dvh; }
 .boarded.scene .bname { position: sticky; left: 0; width: max-content; }
 .boarded.scene .bunder { min-height: 96px; }
 .bline.news { box-shadow: inset 0 3px 0 #D98E00; }
@@ -794,3 +797,9 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .notes .none { margin: 18px 10px; color: var(--muted); font-size: 14px; }
 .notes .settledhere { display: block; margin: 8px 4px; padding: 4px 8px; border: 0; border-radius: 8px; background: var(--fill); color: var(--muted); font: 13px/1.4 var(--font); cursor: pointer; }
 .notes .settledhere:hover { color: var(--text); }
+.note .replaced { margin: 4px 0 0; color: #A8660A; font-size: 12px; }
+
+/* a picture or film that is itself a choice: large, its name only on its button */
+.att:has(> .pick):has(> img, > video) > span { display: none; }
+.att:has(> .pick) > img, .att:has(> .pick) > video { flex: 0 0 100%; width: 100%; max-width: 100%; height: auto; min-height: 90px; max-height: none; aspect-ratio: 16 / 9; }
+.carried > .att:has(> .pick) { flex: none; }

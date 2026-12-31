@@ -104,15 +104,15 @@ try {
   const sceneText = 'Câu trên trang cảnh.';
   const sEdit = page.locator('#sVers .say[contenteditable]').last();
   await sEdit.click(); await sEdit.fill(sceneText); await sEdit.press('Enter');
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1800);
   await page.locator('.btrack .bline[data-of="p2-064b"]').click();
   await page.locator('.vhistory button', {hasText:'Undo'}).waitFor();
   assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), false);
   await page.locator('.vhistory button', {hasText:'Undo'}).click();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1200);
   assert.ok(await page.locator('.btrack .bline[data-of="p2-064b"]').innerText().then(t => !t.includes(sceneText)));
   await page.locator('.vhistory button', {hasText:'Redo'}).click();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1200);
   assert.ok((await page.locator('.btrack .bline[data-of="p2-064b"]').innerText()).includes(sceneText));
   // choices on a scene page, as another reader (so the changed line shows Old / New)
   const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });

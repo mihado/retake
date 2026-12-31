@@ -104,6 +104,23 @@ class FilmMapTest(unittest.TestCase):
         inbox.discard(self.project, 'room', by='R', undo=True)
         self.assertEqual(inbox.answers(self.project)['room#discard']['choice'], inbox.BACK)
 
+    def test_a_clip_runs_over_the_shots_it_covers(self):
+        Path(self.box, 'a.png').write_bytes(b'x')
+        Path(self.box, 'b.png').write_bytes(b'x')
+        Path(self.box, 'c.png').write_bytes(b'x')
+        self.put('tale.script.json', {'lines': [{'id': f'l{i}', 'kind': 'say', 'text': f'Line {i}.'} for i in range(1, 4)]})
+        self.put('board.board.json', {'scene': 'S1', 'shots': [
+            {'id': 'S1-one', 'title': 'One', 'covers': ['l1'], 'pictures': ['a.png'], 'secs': 2},
+            {'id': 'S1-two', 'title': 'Two', 'covers': ['l2'], 'pictures': ['b.png'], 'secs': 2, 'clip': 'drive.mp4', 'clip_to': 'S1-three'},
+            {'id': 'S1-three', 'title': 'Three', 'covers': ['l3'], 'pictures': ['c.png'], 'secs': 2},
+            {'id': 'S1-four', 'title': 'Four', 'covers': [], 'silent': True, 'pictures': ['c.png'], 'secs': 2}]})
+        self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'title': 'One', 'script': 'tale', 'from': 'l1', 'to': 'l3'}]}]})
+        shots = filmmap.build(self.project, 'scene-s1')['doc']['shots']
+        self.assertEqual([(s.get('clip'), s.get('clip_base')) for s in shots], [(None, None), ('drive.mp4', 'board~S1-two'), ('drive.mp4', 'board~S1-two'), (None, None)])
+        # a board note whose shot was renamed still follows its picture
+        note = filmmap.place(self.project, filmmap.build(self.project, 'scene-s1'), 'tale', {'id': 1, 'version': 0, 'shot': 'board~S1-old', 'pic': 'b.png', 'into': 0.7})
+        self.assertEqual((note['shot'], note['pic'], note['into']), ('board~S1-two', 'b.png', 0.7))
+
     def test_a_line_changed_by_someone_else_shows_what_it_was(self):
         self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'New.', 'earlier': [{'was': 'Old.', 'who': 'Writer'}]}]})
         self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'script': 'tale', 'from': 'l1', 'to': 'l1'}]}]})

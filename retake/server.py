@@ -391,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.page('review.html', cfg)
         if rest == '/api/map':
             return self.send_json(filmmap.overview(p, self.who()[1]))
-        if (m := re.fullmatch(r'/(?:api/(script|notes|open)|shot|img|attach)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
+        if (m := re.fullmatch(r'/(?:api/(script|notes|open)|shot|img|attach|clip)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
             return self.scene_get(p, rest.split('/')[2] if m.group(1) else rest.split('/')[1], m.group(2), m.group(3) or '')
         if rest == '/api/project':
             vids = store.scan(p)
@@ -730,6 +730,13 @@ class Handler(BaseHTTPRequestHandler):
                 if v == '0':
                     return self.serve_file(os.path.join(inbox.source(), file), inbox.source(), cache='no-cache')
                 return self.serve_file(script.picture(p, item, store.version_of(store.get_video(p, item), int(v)), file), p['folder'], cache='no-cache')
+        if what == 'clip':
+            name = unquote(tail)
+            refs = {s.get('clip') for s in sc['doc']['shots'] if s.get('clip')}
+            if re.fullmatch(r'[\w-][\w. -]*\.(mp4|mov|webm)', name) and name in refs:
+                for d in (inbox.source(), p['folder']):
+                    if d and os.path.isfile(os.path.join(d, name)):
+                        return self.serve_file(os.path.join(d, name), d, cache='max-age=3600')
         return self.not_found()
 
     def scene_post(self, p, rest, kind, sid, data):

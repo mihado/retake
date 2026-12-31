@@ -1469,7 +1469,7 @@
     g.beginPath(); g.moveTo(px - 7, 0); g.lineTo(px + 7, 0); g.lineTo(px + 7, 7); g.lineTo(px, 14); g.lineTo(px - 7, 7); g.closePath(); g.fill();
   }
   {
-    let down = null, pend = null; const touches = new Map(); let pinch = 0;
+    let down = null, pend = null, wasPlaying = false; const touches = new Map(); let pinch = 0;
     // the picture follows the hand: one seek at a time, always to the newest place
     const scrubTo = (t) => { scrubT = t; pend = t; if (!v.seeking) { pend = null; v.currentTime = t; } drawTL(); };
     v.addEventListener('seeked', () => { if (pend != null) { const t = pend; pend = null; v.currentTime = t; } });
@@ -1492,6 +1492,7 @@
       tl.setPointerCapture(e.pointerId); touches.set(e.pointerId, x);
       if (touches.size === 2) { down = null; scrubT = null; const [a, b] = [...touches.values()]; pinch = Math.abs(a - b) || 1; return; }
       const head = Math.abs(X(v.currentTime) - x) < 9 && y < 16;
+      wasPlaying = !v.paused;
       down = { x, t, mark: !head && markAt(x, y), shot: !head && r.shotBot > r.shotTop && y >= r.shotTop && y < r.shotBot, sel: isSound() && y > r.waveTop, moved: false };
       v.pause();
       if (down.sel) { range = { a: null, b: null }; refreshDraft(); seekTo(t); } else if (!down.mark && !down.shot) scrubTo(t);
@@ -1514,8 +1515,8 @@
       if (!d.moved && d.mark) goNote(d.mark);
       else if (!d.moved && d.shot) { const s = shotAt(d.t); if (s) seekTo(T.mid(s[0] + 0.001, fps()) + 1 / fps()); }
       else if (d.sel && range.a != null) seekTo(range.a);
-      else if (scrubT != null) { if (v.seeking) pend = scrubT; else v.currentTime = scrubT; }
-      scrubT = null; drawTL(); if (e.pointerType !== 'mouse') noTip();
+      else if (scrubT != null) { if (v.seeking) pend = scrubT; else v.currentTime = scrubT; if (wasPlaying) v.play().catch(() => {}); }
+      scrubT = null; wasPlaying = false; drawTL(); if (e.pointerType !== 'mouse') noTip();
     };
     tl.addEventListener('pointerup', up); tl.addEventListener('pointercancel', up);
     tl.addEventListener('pointerleave', noTip);
