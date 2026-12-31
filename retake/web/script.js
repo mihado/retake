@@ -48,7 +48,7 @@
   const fileOf = (image) => String(image || '').split('~').pop();
   const isFixed = (n) => n.status === 'fixed' || n.status === 'approved', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
   // what of a line's talk waits on the reviewer: buttons to tap, a wording or a proposal to decide
-  const wants = (x) => talk(x).some(going) && (talk(x).some((n) => server().needs(n) && !n.proposal && !(n.replies || []).some((r) => r.wording)) || (!picked_(x) && talk(x).some((n) => server().needs(n))) || proposed_(x) && !verdicts[x.id]?.verdict);
+  const wants = (x) => talk(x).some(going) && (talk(x).some((n) => server().needs(n) && !n.proposal && !(n.replies || []).some((r) => r.wording)) || (!picked_(x) && talk(x).some((n) => server().needs(n) && !spent(n, x))) || proposed_(x) && !verdicts[x.id]?.verdict);
   function aim(n) {      // {cell, k}: the picture a note is about now — where its fix shows, else where it was written
     const look = n.status !== 'open' ? n.look : null;      // fixed, and still so after "good" or "not yet"
     const name = look?.shot || (look?.picture ? n.of || String(n.shot || '').split('~').pop() : n.of);
@@ -118,7 +118,13 @@
   const picked_ = (x) => !!(verdicts[x.id]?.verdict || own[x.id]?.own || own[x.id]?.say_as || own[x.id]?.pause_before != null || own[x.id]?.secs != null);
   const waiting = (x) => { const m = said(x).at(-1); return !!m && m.kind !== 'agent' && !isWording(x, m.text || ''); };
   const open = (x) => talk(x).some(going) && (proposed_(x) || !picked_(x) || waiting(x));
-  const proposed_ = (x) => talk(x).some((n) => n.proposal && going(n) && !(own[x.id]?.at > n.created));
+  // an offer the script has taken in since, or whose line has other words by now, asks nothing any more
+  const spent = (n, x) => {
+    if (!n.proposal) return false;
+    if (n.wording) return same(n.wording) === same(x.text) || (!!n.line && same(n.line) !== same(x.text));
+    const h = holds(x); return h !== x && +h.secs === n.pause_before;
+  };
+  const proposed_ = (x) => talk(x).some((n) => n.proposal && !spent(n, x) && going(n) && !(own[x.id]?.at > n.created));
   // a proposal asks for a decision, on a changed line or not; talking about a line doesn't make one
   const proposals = (x) => talk(x).filter((n) => n.proposal);
   const proposed = (x) => proposals(x).some(going);
@@ -180,9 +186,10 @@
     return (verdict === 'good' && v.key === 'new') || (verdict === 'old' && v.key === 'old') || v.key === 'script';
   }
   // what a line says now: the reviewer's own words, else the old or the new ones as chosen
-  const nowSaid = (x) => ({ line: x.id, how: own[x.id]?.say_as, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: changed(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take || 0 });
+  const takeOf = (x) => own[x.id]?.take ?? (+x.take || 0);      // theirs, else the one the script has for these words
+  const nowSaid = (x) => ({ line: x.id, how: own[x.id]?.say_as, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: changed(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take ?? (changed(x) && verdicts[x.id]?.verdict === 'old' ? 0 : takeOf(x)) });
   const request = (x, v) => (v.key === 'old' || v.key === 'cut' ? { line: x.id, which: 'old' }
-    : same(v.words) === same(x.text) && (v.key === 'new' || v.key === 'script') ? { line: x.id, which: 'new', take: mineNow(x) ? 0 : own[x.id]?.take || 0 }
+    : same(v.words) === same(x.text) && (v.key === 'new' || v.key === 'script') ? { line: x.id, which: 'new', take: mineNow(x) ? +x.take || 0 : takeOf(x) }
       : { line: x.id, which: 'text', text: v.words, take: same(v.words) === same(nowText(x)) ? own[x.id]?.take || 0 : 0 });
 
   // ---------------------------------------------------------------- deciding
@@ -225,7 +232,7 @@
   async function saveTake(x, dir) {
     if (!server().author()) return server().askName(() => saveTake(x, dir));
     unlock(); audio.pause();
-    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), take: Math.max(0, (own[x.id]?.take || 0) + dir) })).wording;
+    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), take: Math.max(0, takeOf(x) + dir) })).wording;
     live.stale(x); pump(); redraw(x); playSide([nowSaid(x)], 'again');
   }
   async function rest() {

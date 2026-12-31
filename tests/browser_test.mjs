@@ -224,7 +224,7 @@ try {
   assert.equal(await opened(), 'r2');
   await page.locator('body').press('Escape');
   assert.equal(await page.locator('.vcard:visible').count(), 0);
-  // words are changed where they stand; a version only once heard; Esc takes it back
+  // words are changed where they stand; they are the line's once the box is left or played; Esc takes them back
   await line(5).click();
   const words = page.locator('.ver .say').first();
   await words.fill('Changed and thought better of.');
@@ -240,14 +240,11 @@ try {
   await page.locator('.ver .pl').first().click();
   await ver('You').waitFor();
   await settle();
-  assert.deepEqual(wording().r5.earlier, [`${said(5)} Truly.`]);
-  assert.equal(wording().r5.own, '', 'heard is not chosen');
+  assert.equal(wording().r5.own, `${said(5)} Truly.`, 'what was typed is what the line says, once it is heard');
   assert.ok(log().some((x) => x.text === `${said(5)} Truly.`));
-  await ver('You').locator('.isnt').click();
-  await settle();
-  assert.equal(wording().r5.own, `${said(5)} Truly.`);
   assert.match(run('answers', 'T'), /line r5\s+own wording[\s\S]*now: Spoken line number 5 of the made-up reading\. Truly\./);
-  assert.equal(await line(5).innerText(), `${said(5)} Truly.`);
+  assert.ok((await line(5).innerText()).startsWith(`${said(5)} Truly.`));      // (an open line also offers its pause)
+  await page.locator('body').press('Escape');      // close the line before going on
   // ask: a talk in the side; the answer arrives by itself with words to hear and use; choosing settles it
   await line(9).click();
   await page.locator('#sTxt').fill('why green?');
@@ -379,7 +376,9 @@ try {
   run('name', 'T', 't-2', 'The second part');
   await page.reload();
   await page.locator('.sl').first().waitFor();
-  assert.ok((await cards()).includes('is this right?'), 'an unanswered question stays to do');
+  assert.ok(!(await cards()).includes('is this right?'), 'their own question waits on the agent, not on them');
+  await page.locator('#filt [data-f=all]').click();
+  assert.ok((await cards()).includes('is this right?'), 'and it is under All');
   assert.match(await page.locator('#sTxt').getAttribute('placeholder'), /Robin/);
   await line(1).click();
   await page.locator('#sTxt').fill('asked last, on an early line?');
@@ -592,6 +591,7 @@ try {
   fs.writeFileSync(path.join(films, 'h_v2.script.json'), heldBoard([{ id: '1', title: 'New first', images: ['c.png'], secs: 2 }, { ...door, id: '2' }], [{ id: 'a', kind: 'say', text: 'Other words now.', shots: ['1', '2'] }]));
   await page.reload();
   await page.locator('.bshot[data-shot="2"] .dot').waitFor();
+  await page.locator('#filt [data-f=all]').click();
   const gone = page.locator('.note', { hasText: 'still wanted here' });
   assert.match(await gone.innerText(), /on version 1/);
   await shot(2).click();
@@ -699,6 +699,7 @@ try {
     fs.writeFileSync(path.join(films, 'review', 'cutty.json'), JSON.stringify({ next_id: 2, notes: [{ id: 1, version: 1, t, t2: null, frame: Math.round(t * 25), frame2: null, text: 'here', author: 'T', created: '2026-01-01T00:00:00+0000', pin: [0.4, 0.3], drawing: [], status: 'open', fixed_in: null, replies: [], image: null }] }));
     await page.goto(url + '#/cutty');
     await page.reload();
+    await page.locator('#filt [data-f=all]').click();
     await page.locator('.note').waitFor();
     await seek(t);
     await page.locator('#ov').evaluate((o) => { window.__ink = () => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].some((x, i) => i % 4 === 3 && x > 0); }; });
@@ -734,6 +735,23 @@ try {
   await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await page.locator('#sceneNav .sstep.on').click();
   await page.locator('#bTime', { hasText: 'S2 starts here' }).waitFor();
+  // a scene with a film and no board shows the film, notes and all; the switch goes to the words
+  const filmed = JSON.parse(fs.readFileSync(path.join(films, 'film-map.json'), 'utf8')); filmed.films = [{ item: 'f', scene: 'S1' }];
+  fs.writeFileSync(path.join(films, 'film-map.json'), JSON.stringify(filmed));
+  await page.reload();
+  await page.locator('#sceneNav .snow').click();
+  await page.locator('#sceneMap .mwatch').click();
+  await page.locator('#stage').waitFor();
+  await page.goto(url + '#/scene-s1');
+  await page.reload();
+  await page.locator('.sview .on', { hasText: 'Film' }).waitFor();
+  await page.locator('#stage').waitFor();
+  await page.locator('#txt').fill('said on the scene of the film');
+  await page.locator('#add').click();
+  await page.locator('.note', { hasText: 'said on the scene of the film' }).waitFor();
+  assert.match(fs.readFileSync(path.join(films, 'review', 'f.json'), 'utf8'), /said on the scene of the film/);
+  await page.locator('.sview button', { hasText: 'Words' }).click();
+  await page.locator('#bTime', { hasText: 'S1 starts here' }).waitFor();
   // one queue over everything: a film, a picture, a sound and a button on the list, sent once
   fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'tune_v1.wav'));
   fs.copyFileSync(path.join(films, 'pic.png'), path.join(films, 'still_v1.png'));

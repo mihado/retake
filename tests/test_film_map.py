@@ -48,6 +48,36 @@ class FilmMapTest(unittest.TestCase):
         with self.assertRaises(store.RetakeError):
             filmmap.build(self.project, 'scene-s9')
 
+    def test_a_question_is_opened_on_a_shot_a_line_or_a_scene_and_shows_under_its_scene(self):
+        for k in ('HOME', 'REGISTRY'):
+            self.addCleanup(setattr, store, k, getattr(store, k))
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        store.HOME, store.REGISTRY = home, os.path.join(home, 'p.json')
+        inside = os.path.join(home, 'project')
+        os.mkdir(inside)
+        p = store.create_project('P', inside)
+        self.put('tale.script.json', {'lines': [{'id': f'l{i}', 'kind': 'say', 'text': f'Line {i}.'} for i in (1, 2, 3)]})
+        self.put('new.board.json', {'scene': 'S1', 'shots': [{'id': 'S1-door', 'title': 'Door', 'covers': ['l2'], 'pictures': ['b.png', 'c.png']}]})
+        self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'title': 'One', 'script': 'tale', 'from': 'l1', 'to': 'l2'}, {'id': 'S2', 'title': 'Two', 'script': 'tale', 'from': 'l3', 'to': 'l3'}]}]})
+        for f in os.listdir(self.box):
+            os.utime(os.path.join(self.box, f), (1, 1))      # it has arrived
+        n, item, page = filmmap.ask(p, 'S1', 'Which door?', choices='Red | Blue', shot='S1-door', picture='2', author='A')
+        self.assertEqual((item, page, n['shot'], n['pic'], n['kind'], n['replies'][0]['choices']), ('tale', 'scene-s1', 'new~S1-door', 'c.png', 'agent', ['Red', 'Blue']))
+        self.assertEqual(filmmap.ask(p, 'tale', 'And here?', choices='a | b', line='l3')[2], 'scene-s2')
+        self.assertEqual(filmmap.ask(p, 'scene-s1', 'All of it?', choices='a | b')[0]['shot'], 'new~S1-door')      # a scene: its first shot
+        self.assertEqual(filmmap.ask(p, 'S2', 'All of it?', choices='a | b')[0]['line_id'], 'l3')                     # or its first line
+        asks = inbox.waiting(p, [])
+        filmmap.at_scenes(p, asks)
+        self.assertEqual({(a['question'], a['page']) for a in asks}, {('Which door?', 'scene-s1'), ('And here?', 'scene-s2'), ('All of it?', 'scene-s1'), ('All of it?', 'scene-s2')})
+        inbox.choose(p, 'tale', n['id'], 0, 'Blue', 'Me')
+        self.assertEqual(inbox.answers(p)[f'tale#{n["id"]}.0']['title'], 'Which door?')
+        for bad in ({'shot': 'S1-window'}, {'shot': 'S1-door', 'picture': '9'}, {'line': 'l3'}):
+            with self.assertRaises(store.RetakeError):
+                filmmap.ask(p, 'S1', 'x', choices='a | b', **bad)
+        with self.assertRaises(store.RetakeError):
+            filmmap.ask(p, 'S1', 'x', choices='only one')
+
     def test_a_board_that_was_taken_over_keeps_its_notes_on_the_new_shots(self):
         self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'Once.'}]})
         self.put('old.script.json', {'shots': [{'id': '1', 'images': ['a.png']}], 'lines': []})

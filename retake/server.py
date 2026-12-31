@@ -612,8 +612,11 @@ class Handler(BaseHTTPRequestHandler):
                 d = filmmap.build(p, b['scene'], by)['doc'] if b.get('scene') else self.script_of(p, iid, b)
                 script.record(p, iid, d, line_id=b.get('line'), verdict=b.get('verdict'), by=by)
             elif kind == 'wording':
-                script.word(p, iid, self.script_of(p, iid, b), b.get('line'), own=b.get('own'), take_no=b.get('take'), keep=b.get('keep'),
+                d = self.script_of(p, iid, b)
+                script.word(p, iid, d, b.get('line'), own=b.get('own'), take_no=b.get('take'), keep=b.get('keep'),
                             pause=b.get('pause'), say_as=b.get('say_as'), by=by)
+                for words in b.get('kept', []):
+                    script.word(p, iid, d, b.get('line'), keep=words, by=by)
             elif kind == 'answer':
                 inbox.answer(p, iid, str(b.get('choice') or ''), by)
             elif kind == 'discard':

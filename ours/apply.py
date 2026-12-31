@@ -15,6 +15,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from retake import filmmap, script, store      # noqa: E402
 
 
+# the reviewer's spelling for the voice, not words: kept in the script's `say_as`, never written into its text
+FOR_THE_VOICE = {'p2-041', 'p2-076a', 'p2-079'}
+
+
 def main(argv=None):
     a = argparse.ArgumentParser()
     a.add_argument('--dry-run', action='store_true')
@@ -113,7 +117,12 @@ def main(argv=None):
             def leave(why):
                 left.append(f'{i}: {why}')
 
-            if own and norm(own) == x['text']:
+            if own and norm(own) == norm(x.get('say_as') or ''):
+                print(f'{i}: the script already says it that way: "{own}" is for the voice, "{x["text"]}" stays')
+                did += 1
+            elif own and i in FOR_THE_VOICE:
+                leave(f'"{own}" is a spelling for the voice: put it into say_as. The words stay "{x["text"]}"')
+            elif own and norm(own) == x['text']:
                 print(f'{i}: the script already says it')
                 did += 1
             elif own and stale:
@@ -163,8 +172,8 @@ def main(argv=None):
                     did += 1
                 except S.Wrong as e:
                     leave(f'a pause of {pause} s before it: {e}')
-            if r.get('take'):
-                leave(f'take {r["take"]} was chosen: the page keeps it, the script has no place for a take')
+            if r.get('take') and r['take'] != x.get('take'):
+                leave(f'take {r["take"]} was chosen: write "take": {r["take"]} beside the line in the .lines.json; the page keeps it too')
             others = [w for w in tried if norm(w) not in (now, norm(own))]
             if others and not own:
                 for w in others:

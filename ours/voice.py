@@ -5,6 +5,11 @@ here. The services listen on the host's localhost only; relay.py carries the cal
 """
 import base64, http.client, json, os, re, socket, sys
 
+sys.dont_write_bytecode = True
+# the names' and sounds' home: /repo in the page's container, the project itself for the write room, which runs beside it
+sys.path[:0] = [os.path.dirname(os.environ.get('VOICE_MASTER', '/repo/voice/master')), os.path.expanduser('~/Work/samu/spirited-wanderer/voice')]
+from names_vi import for_ear     # a northern r is said like d; the script keeps its r
+
 SOCK = os.environ.get('VOICE_SOCK', '/voice/relay.sock')
 MASTER = os.environ.get('VOICE_MASTER', '/repo/voice/master')
 NAMES = {'Anya': 'A-nha'}
@@ -24,6 +29,7 @@ def said(text, lang, exact):
     if lang == 'vi':
         for x, y in ALWAYS.items():
             t = t.replace(x, y)
+        t = for_ear(t)
     if exact:          # the script already wrote it the way it is said
         return t
     if lang == 'vi':
@@ -64,4 +70,5 @@ def main():
                                                          'extra_params': {'exaggeration': .5, 'cfg_weight': .3}, 'seed': seed + 5, 'response_format': 'wav'}))
 
 
-main()
+if __name__ == '__main__':
+    main()

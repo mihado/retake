@@ -72,7 +72,12 @@ def add(project: dict, kind: str, item: str, body: dict, by: str) -> dict:
         key = _target(new)
         old = key and next((x for x in data['items'] if x['by'] == new['by'] and _target(x) == key), None)
         if old:
-            old['body'] = (old['body'] | body) if kind == 'wording' else body
+            if kind != 'wording':
+                old['body'] = body
+            else:      # words the newer write would push out of the queue go along with it
+                prior = old['body']
+                lost = [prior[k] for k in ('keep', 'own') if prior.get(k) and k in body and body[k] != prior[k]]
+                old['body'] = prior | body | ({'kept': (prior.get('kept', []) + lost)[-20:]} if lost else {})
             old['at'] = new['at']
             return old
         data['seq'] = int(data.get('seq') or 0) + 1
@@ -155,16 +160,19 @@ def wording(project: dict, vid: str, by: str, d: dict, real: dict) -> dict:
         line = next((y for y in d['lines'] if str(y.get('id')) == key), None)
         if not line:
             continue
-        r = out.setdefault(key, {'own': '', 'take': 0})
+        r = out.setdefault(key, {'own': '', 'take': script.own_take(line)})
+        r.setdefault('take', script.own_take(line))
         if b.get('own') is not None:
             own = ' '.join(str(b['own']).split())[:600]
             r['own'] = '' if own == (line.get('text') or '') else own
+            r['take'] = 0 if r['own'] else script.own_take(line)
         if b.get('take') is not None:
             r['take'] = int(b['take'])
         if b.get('say_as') is not None:
             r['say_as'], r['own'] = ' '.join(str(b['say_as']).split())[:600], ''
-        if b.get('keep'):
-            r['earlier'] = r.get('earlier', []) + [b['keep']]
+        tried = b.get('kept', []) + ([b['keep']] if b.get('keep') else [])
+        if tried:
+            r['earlier'] = r.get('earlier', []) + [w for w in tried if w not in r.get('earlier', [])]
         if b.get('pause') is not None:
             name = 'secs' if line.get('kind') == 'pause' else 'pause_before'
             if b['pause'] == '':
@@ -202,7 +210,8 @@ def summary(x: dict, title: str) -> dict:
             'discard': b.get('why'), 'wording': b.get('own') or b.get('say_as') or b.get('keep') or (f'pause {b["pause"]} s' if b.get('pause') not in (None, '') else 'as the script has it')}[kind]
     return {'id': x['id'], 'kind': kind, 'item': x['item'], 'title': title, 'at': x['at'], 'where': where, 'text': str(text or ''),
             'note': b.get('note') if b.get('note') is not None else (-x['id'] if kind == 'note' else None),
-            'editable': kind in ('note', 'reply', 'discard') or (kind == 'wording' and bool(b.get('own')))}
+            'editable': kind in ('note', 'reply', 'discard') or (kind == 'wording' and bool(b.get('own'))),
+            'tried': kind == 'wording' and bool(b.get('keep')) and not (b.get('own') or b.get('say_as')) and b.get('pause') in (None, '')}
 
 
 # ---------------------------------------------------------------- sending: one time, one number

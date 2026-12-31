@@ -176,6 +176,14 @@ def wording(project: dict, iid: str, d: dict) -> dict:
     return out
 
 
+def own_take(line: dict) -> int:
+    """The reading the script itself has chosen for exactly these words; the reviewer's record goes over it."""
+    try:
+        return max(0, min(99, int(line.get('take') or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
 def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, pause=None, say_as=None, by: str = '') -> dict:
     """own: new words, '' to drop them, None to leave them. take_no: the take to keep, None to leave it."""
     x = line_of(d, line_id)
@@ -188,9 +196,12 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
         r = mine.get(key)
         if r and ('pause_before' in r or 'secs' in r):
             r.setdefault('paused_at', r.get('at', ''))      # when the pause was said, whatever is written later
+        said_before = {k: v for k, v in (r or {}).items() if k not in ('at', 'by', 'taken')}
         if not r or r['sig'] != sig(x):
-            r = {'own': '', 'take': 0, 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None} | \
-                {k: r[k] for k in ('pause_before', 'secs', 'paused_at') if r and k in r}
+            prior = r or {}
+            kept = [] if prior.get('taken') else prior.get('earlier', []) + ([prior['own']] if prior.get('own') else [])
+            r = {'own': '', 'take': own_take(x), 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None} | \
+                {k: prior[k] for k in ('pause_before', 'secs', 'paused_at') if k in prior} | ({'earlier': kept[-20:]} if kept else {})
         if say_as is not None:      # how the voice says it; the written words stay
             said = ' '.join(str(say_as).split())[:600]
             if said:
@@ -211,13 +222,15 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
             if own != r['own']:
                 if r['own'] and r['own'] not in r.get('earlier', []):      # nothing written is lost
                     r['earlier'] = (r.get('earlier', []) + [r['own']])[-20:]
-                r.update(own=own, take=0, taken=None)
+                r.update(own=own, take=0 if own else own_take(x), taken=None)
         if keep is not None:      # heard, not chosen: kept as one of the reviewer's versions
             k = ' '.join(str(keep).split())[:600]
             if k and k not in (r['own'], x.get('text')) and k not in r.get('earlier', []):
                 r['earlier'] = (r.get('earlier', []) + [k])[-20:]
         if take_no is not None:
             r['take'] = max(0, min(99, int(take_no)))
+        if {k: v for k, v in r.items() if k not in ('at', 'by', 'taken')} | {'paused_at': None} != said_before | {'paused_at': None}:      # something new to act on
+            r['taken'] = None
         r.update(at=store.now_iso(), by=by[:60])
         mine[key] = r
         _save_wording(project, items)

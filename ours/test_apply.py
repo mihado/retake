@@ -90,6 +90,26 @@ class Apply(unittest.TestCase):
             apply.main(['--dry-run', '--project', project['folder'], '--script', str(md), '--tools', TOOL])
         self.assertIn('heard, not chosen: "Again."', out.getvalue())
 
+    def test_a_spelling_for_the_voice_never_becomes_the_words(self):
+        tmp = tempfile.mkdtemp()      # left behind on purpose: no recursive deletes
+        md = Path(tmp, 'story.md')
+        told = {'p2-041': ('Chìm rồi.', 'Chìm dồi.'), 'p2-076a': ('Rôm rả.', 'Dôm dả.'), 'p2-079': ('Ba-la-lai-ca.', 'Ba lai lai ca.'), 'p2-080': ('Rời đi.', 'Dời đi.')}
+        md.write_text('# Made up\n\n### 2 · Two\n<!-- S2 · Start -->\n' + ''.join(f'{t} ^{i}\n' for i, (t, _) in told.items()), encoding='utf-8')
+        facts = {'title': 'T', 'parts': {'2': 'Two'}, 'films': [], 'lines': {'p2-041': {'say_as': 'Chìm dồi.'}, 'p2-080': {'say_as': 'Dời đi.'}}}
+        Path(tmp, 'story.lines.json').write_text(json.dumps(facts), encoding='utf-8')
+        os.mkdir(os.path.join(tmp, 'project'))
+        project, before = {'folder': os.path.join(tmp, 'project')}, md.read_text(encoding='utf-8')
+        d = {'lines': [{'id': i, 'kind': 'say', 'text': t} for i, (t, _) in told.items()]}
+        for i, (_, said) in told.items():
+            script.word(project, 'script-part-2', d, i, own=said)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            apply.main(['--project', project['folder'], '--script', str(md), '--tools', TOOL, '--out', os.path.join(tmp, 'out')])
+        self.assertEqual(md.read_text(encoding='utf-8'), before)
+        self.assertIn('put it into say_as', out.getvalue())
+        recs = script.all_wording(project)['script-part-2']
+        self.assertEqual({i for i, r in recs.items() if r['taken']}, {'p2-041', 'p2-080'})      # already in say_as: nothing left to do
+        self.assertEqual(recs['p2-079']['own'], 'Ba lai lai ca.')      # and nothing of theirs is lost
+
 
 if __name__ == '__main__':
     unittest.main()

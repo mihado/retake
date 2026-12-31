@@ -265,6 +265,50 @@ class Voice(unittest.TestCase):
         self.assertEqual((v['latest'], script.load(p, v['versions'][-1])['lines'][0]['text']), (1, 'Twice.'))
 
 
+class FullDisk(unittest.TestCase):
+    def test_a_save_with_no_space_left_keeps_the_old_file_and_says_so(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, 'notes.json')
+        store.jsave(path, {'kept': 'old'})
+
+        def full(fd):
+            raise OSError(28, 'No space left on device')
+        was, os.fsync = os.fsync, full
+        self.addCleanup(setattr, os, 'fsync', was)
+        with self.assertRaises(OSError):
+            store.jsave(path, {'kept': 'new'})
+        self.assertEqual((store.jload(path, None), sorted(os.listdir(tmp))), ({'kept': 'old'}, ['notes.json']))
+
+    def test_a_damaged_file_is_set_aside_before_anything_is_written_over_it(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, 'notes.json')
+        Path(path).write_text('{"notes": [')
+        store.jsave(path, {'notes': []})
+        kept = [f for f in os.listdir(tmp) if '.broken-' in f]
+        self.assertEqual(Path(tmp, kept[0]).read_text(), '{"notes": [')
+
+
+class Pictures(unittest.TestCase):
+    def test_a_note_keeps_its_picture_and_a_fix_says_which_to_look_at(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.addCleanup(setattr, store, 'HOME', store.HOME)
+        self.addCleanup(setattr, store, 'REGISTRY', store.REGISTRY)
+        store.HOME, store.REGISTRY = tmp, os.path.join(tmp, 'p.json')
+        from retake import script
+        Path(tmp, 's_v1.wav').write_bytes(script.silence())
+        Path(tmp, 's_v1.script.json').write_text(json.dumps({'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}))
+        p = store.create_project('P', tmp)
+        n = store.add_note(p, 's', text='x', author='Me', line_id='a', pic='item~1~door-2.png', of='door', into=2.911)
+        self.assertEqual((n['pic'], n['of'], n['into']), ('item~1~door-2.png', 'door', 2.91))
+        self.assertIsNone(store.fixed_note(p, 's', n['id'], 'done')['look'])
+        got = store.fixed_note(p, 's', n['id'], 'done', shot='door', picture='3')['look']
+        self.assertEqual((got['shot'], got['picture'], 't' in got), ('door', '3', False))
+        self.assertEqual(store.fixed_note(p, 's', n['id'], 'done', at=2)['look']['t'], 2)
+
+
 class Pauses(unittest.TestCase):
     def test_a_pause_is_kept_by_line_and_outlives_the_words(self):
         from retake import script
@@ -276,11 +320,86 @@ class Pauses(unittest.TestCase):
         script.word(p, 'i', d, 'b', pause=2)
         self.assertEqual((script.wording(p, 'i', d)['a']['pause_before'], script.wording(p, 'i', d)['b']['secs']), (1.5, 2))
         d['lines'][0]['text'] = 'Twice.'
-        self.assertEqual(script.wording(p, 'i', d)['a'], {'pause_before': 1.5})
+        self.assertEqual(script.wording(p, 'i', d)['a']['pause_before'], 1.5)
+        self.assertNotIn('own', script.wording(p, 'i', d)['a'])
         script.word(p, 'i', d, 'a', own='Mine.')
         self.assertEqual(script.wording(p, 'i', d)['a']['pause_before'], 1.5)
         script.word(p, 'i', d, 'a', pause='')
         self.assertNotIn('pause_before', script.wording(p, 'i', d)['a'])
+
+    def test_nothing_new_from_the_reviewer_stays_marked_as_acted_on(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = {'folder': tmp}
+        d = {'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}
+
+        def acted_on():
+            items = script.all_wording(p)
+            items['i']['a']['taken'] = '2000-01-01T00:00:00+0000'
+            script._save_wording(p, items)
+        for new in ({'keep': 'Tried.'}, {'say_as': 'wunce'}, {'say_as': ''}, {'pause': 1}, {'pause': ''}, {'own': 'Mine.'}):
+            script.word(p, 'i', d, 'a', pause=None, own=None)
+            acted_on()
+            script.word(p, 'i', d, 'a', **new)
+            self.assertIsNone(script.all_wording(p)['i']['a']['taken'], new)
+        acted_on()
+        script.word(p, 'i', d, 'a', own='Mine.')      # the same again is nothing new
+        self.assertTrue(script.all_wording(p)['i']['a']['taken'])
+
+    def test_a_line_starts_from_the_reading_the_script_chose_for_it(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p, d = {'folder': tmp}, {'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.', 'take': 28}]}
+        self.assertEqual(script.word(p, 'i', d, 'a', pause=1)['a']['take'], 28)
+        self.assertEqual(script.word(p, 'i', d, 'a', own='Twice.')['a']['take'], 0)      # other words, other reading
+        self.assertEqual(script.word(p, 'i', d, 'a', own='')['a']['take'], 28)
+        self.assertEqual(script.word(p, 'i', d, 'a', take_no=3)['a']['take'], 3)
+
+    def test_words_saved_on_a_line_that_then_changed_are_not_dropped_by_the_next_write(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = {'folder': tmp}
+        d = {'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}
+        script.word(p, 'i', d, 'a', own='Mine.')
+        d['lines'][0]['text'] = 'Twice.'
+        script.word(p, 'i', d, 'a', keep='Tried.')
+        self.assertEqual(script.all_wording(p)['i']['a']['earlier'], ['Mine.', 'Tried.'])
+
+    def test_words_waiting_in_the_queue_are_not_pushed_out_by_newer_ones(self):
+        from retake import drafts
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.addCleanup(setattr, store, 'HOME', store.HOME)
+        store.HOME, p = tmp, {'folder': tmp, 'id': 'p'}
+        for body in ({'keep': 'One.'}, {'keep': 'Two.'}, {'own': 'Three.'}, {'own': ''}):
+            drafts.add(p, 'wording', 'i', {'line': 'a'} | body, 'Me')
+        got = drafts.mine(p, 'Me')[0]['body']
+        self.assertEqual((got['own'], got['keep'], got['kept']), ('', 'Two.', ['One.', 'Three.']))
+        self.assertTrue(drafts.summary({'id': 1, 'kind': 'wording', 'item': 'i', 'at': '', 'body': {'line': 'a', 'keep': 'x', 'own': ''}}, 't')['tried'])
+
+    def test_a_pause_line_and_a_silence_before_the_next_line_are_one_pause_and_the_later_wins(self):
+        from retake import script
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = {'folder': tmp}
+        d = {'lines': [{'id': 'p', 'kind': 'pause', 'secs': 2}, {'id': 'a', 'kind': 'say', 'text': 'Once.'}]}
+
+        def saved(before, line):
+            items = {'a': {'own': '', 'take': 0, 'sig': script.sig(d['lines'][1]), 'pause_before': 1.5, 'at': before}}
+            if line:
+                items['p'] = {'own': '', 'take': 0, 'sig': script.sig(d['lines'][0]), 'secs': 1.0, 'at': line}
+            script._save_wording(p, {'i': items})
+            got = script.wording(p, 'i', d)
+            self.assertNotIn('pause_before', got['a'])
+            return got['p']['secs']
+        self.assertEqual(saved('2000-01-01', '2000-01-02'), 1.0)      # the pause line was set later
+        self.assertEqual(saved('2000-01-03', '2000-01-02'), 1.5)      # the silence before the line was
+        self.assertEqual(saved('2000-01-01', None), 1.5)              # nothing else was said about the spot
+        script.word(p, 'i', d, 'p', pause=3)
+        self.assertEqual(script.wording(p, 'i', d)['p']['secs'], 3)
 
     def test_a_proposal_replaces_the_earlier_one_and_touches_nothing_saved(self):
         from retake import script
