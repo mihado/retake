@@ -194,7 +194,7 @@ def discarded(project: dict, by: str) -> dict:
 def summary(x: dict, title: str) -> dict:
     """One line of the list of what waits."""
     b, kind = x['body'], x['kind']
-    where = f'shot {b["shot"]}' if b.get('shot') is not None else f'line {b.get("line_id") or b.get("line")}' if b.get('line_id') or b.get('line') else ''
+    where = b['shown'] if b.get('shown') else '' if b.get('scene') and b.get('line_id') else f'shot {b["shot"]}' if b.get('shot') is not None else f'line {b.get("line_id") or b.get("line")}' if b.get('line_id') or b.get('line') else ''
     text = {'note': b.get('text'), 'reply': b.get('text'), 'status': b.get('status'), 'answer': b.get('choice'), 'choose': b.get('choice'),
             'verdict': {'good': 'good', 'old': 'keep the old'}.get(b.get('verdict'), 'no verdict'),
             'discard': b.get('why'), 'wording': b.get('own') or b.get('say_as') or b.get('keep') or (f'pause {b["pause"]} s' if b.get('pause') not in (None, '') else 'as the script has it')}[kind]

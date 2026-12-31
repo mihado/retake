@@ -520,15 +520,20 @@ class Handler(BaseHTTPRequestHandler):
         waiting = drafts.mine(p, by) if by else []
         got = inbox.listing(p) if waiting else {'items': [], 'older': [], 'main': None, 'discarded': []}
         under = {q['id']: r['id'] for r in got['items'] + got['older'] + got['discarded'] + ([got['main']] if got['main'] else []) for q in r.get('questions') or []}
+        over = filmmap.overview(p, by) if waiting else {}
+        scenes = {filmmap.vid(s['id']): s for part in over.get('parts') or [] for s in part['scenes']}
+        under.update({b: v for v, s in scenes.items() for b in s['boards']})
 
         def title(iid):
+            if iid in scenes:
+                return f'{scenes[iid]["id"]} · {scenes[iid]["title"]}'
             if iid not in titles:
                 row = inbox.item(p, iid)
                 titles[iid] = row['title'] if row else p.get('titles', {}).get(iid) or iid
             return titles[iid]
         out = []
         for x in waiting:
-            at = under.get(x['item'], x['item'])
+            at = x['body'].get('scene') or under.get(x['item'], x['item'])
             out.append(drafts.summary(x, title(at)) | {'item': at})
         return out
 
@@ -674,6 +679,11 @@ class Handler(BaseHTTPRequestHandler):
         """Send a write made on a scene's page to the item it belongs to, and answer in the scene's terms.
         Returns the new path, or None when it has been answered here."""
         sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''))
+        if data.get('queue') and kind != 'verdict':
+            data['scene'] = sid
+            shot = next((s for s in sc['doc']['shots'] if s['id'] == str(data.get('shot'))), None)
+            if shot:
+                data['shown'] = f'shot {shot["num"]}'
         if kind == 'verdict':      # about the line as this page shows it, with what it was before
             changes = {x['id'] for x in sc['doc']['lines'] if script.changed(x)}
             by = str(data.get('author') or '').strip()[:60]

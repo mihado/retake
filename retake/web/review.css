@@ -646,6 +646,8 @@ button.mrow.here .mname { font-weight: 700; }
 .mstate.some::before { background: linear-gradient(90deg, var(--accent-ink) 50%, transparent 50%); border-color: var(--accent-ink); }
 @media (max-width: 900px) { .scenenav .snow .long { display: none; } .scenenav .sstep { min-width: 28px; } }
 /* a whole scene on the storyboard page */
+.boarded.scene .bask { flex-wrap: wrap; }
+.boarded.scene .bask button { white-space: nowrap; }
 .boarded.scene .bshot { container-type: inline-size; }
 @container (max-width: 66px) { .bshot small { display: none; } }
 @container (max-width: 17px) { .bshot b { display: none; } }
