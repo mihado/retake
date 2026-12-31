@@ -368,3 +368,5 @@ class Boards(unittest.TestCase):
         old = shots(('1', 'Door'), ('2', 'Stairs'))
         self.assertEqual(script.moved(old, shots(('1', 'The door, wider'), ('2', 'Stairs'), ('3', 'Roof')))['shots'], {'1': '1', '2': '2'})
         self.assertEqual(script.moved(old, shots(('1', 'New first'), ('2', 'Door')))['shots'], {'1': '2', '2': None})
+        tracks = {'lines': [{'id': '2.x', 'text': 'Once.'}]}
+        self.assertEqual(script.moved(tracks, {'lines': [{'id': 'x', 'text': 'Once, then.'}]})['lines'], {'2.x': 'x'})

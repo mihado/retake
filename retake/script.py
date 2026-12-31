@@ -102,8 +102,9 @@ def moved(old: dict, new: dict) -> dict:
         out[name] = {}
         for x in was:
             i, words = str(x.get('id')), said(x)
-            to = i if here.get(i) == words else next((k for k, w in here.items() if words and w == words), None)
-            out[name][i] = to if to is not None else i if i in here and here[i] not in before else None
+            same = i if i in here or name == 'shots' else i.rpartition('.')[2]      # a board down to one word track drops the track's mark
+            to = same if here.get(same) == words else next((k for k, w in here.items() if words and w == words), None)
+            out[name][i] = to if to is not None else same if same in here and here[same] not in before else None
     return out
 
 
