@@ -306,6 +306,8 @@
 
   // ---------------------------------------------------------------- list of videos
   function showList() {
+    const tc = $('toolcol'); if (tc) tc.hidden = true;
+    const sm = $('sceneMenu'); if (sm) sm.hidden = true;
     video = null; ver = null; tour = null; v.pause(); v.removeAttribute('src'); v.load(); window.SCRIPT.close();
     document.body.classList.remove('reviewing'); $('foldBtn').hidden = true; $('tip').hidden = true;
     $('listView').hidden = false; $('reviewView').hidden = true; $('back').hidden = true; $('vers').hidden = true;
@@ -782,6 +784,21 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('thing')) { e.stopPropagation(); closeThing(); } }, true);
 
   // ---------------------------------------------------------------- one video
+  function showToolsColumn(kind) {
+    const tc = $('toolcol'); if (!tc) return;
+    if (kind === 'sound') { tc.hidden = true; return; }
+    const player = document.querySelector('#reviewView > .player');
+    if (player) { const ctrl = player.querySelector('.controls'); if (tc.parentElement !== player || tc.nextElementSibling !== ctrl) player.insertBefore(tc, ctrl); }
+    tc.hidden = false;
+    if (tc.dataset.mode !== 'review') {
+      tc.dataset.mode = 'review';
+      window.RETAKE_TOOLS?.build(tc, {
+        pt: document.documentElement.lang.startsWith('pt'), active: () => tool, color: () => color,
+        onTool: (t) => setTool(t), onColor: (c) => { color = c; setSwatch(); }, onUndo: () => undoShape(),
+      });
+    }
+    tc._sync?.();
+  }
   function openVideo(x, n) {
     if (!$('listView').hidden) listAt = window.scrollY;
     const changed = !video || video.id !== x.id;
@@ -795,6 +812,7 @@
       $('h1').textContent = title; $('eyebrow').textContent = project?.title || CFG.title; document.title = `${title} · Retake`;
       $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = true;
       document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome(); window.scrollTo(0, 0);
+      const sm0 = $('sceneMenu'); if (sm0) sm0.hidden = true;
       renderAsk();
       window.SCRIPT.open(x, target).catch((e) => toast(e.message || W.loadFailed, { warn: true }));
       return;
@@ -806,7 +824,7 @@
     $('h1').textContent = title; $('eyebrow').textContent = project?.title || CFG.title;
     document.title = `${title} · Retake`;
     $('reviewView').className = `review kind-${x.kind}`;
-    document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome();
+    document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome(); showToolsColumn(x.kind);
     if (changed) window.scrollTo(0, 0);
     renderAsk();
     if (changed) { notes = []; notesMtime = 0; selected = null; tour = null; cmpVer = null; editing = null; clearDraft(); try { txt.value = localStorage.getItem(`retake-note-${x.id}`) || ''; } catch {} }
@@ -843,7 +861,7 @@
     if (cmpVer === ver.v) cmpVer = null;
     zoom.z = 1; zoom.a = 0; lens.z = 1; lens.x = lens.y = 0; $('vFit').hidden = true; for (const el of stage.querySelectorAll('video, .poster')) el.style.transform = '';
     pic.hidden = !isPic(); v.hidden = isPic(); v2.hidden = true; $('wrap2').hidden = true;
-    document.querySelector('[data-tool=move]').hidden = !isPic(); $('zoombar').hidden = !isPic();
+    const mv = document.querySelector('[data-tool=move]'); if (mv) mv.hidden = !isPic(); $('zoombar').hidden = !isPic();
     if (!isPic() && tool === 'move') setTool('arrow');
     $('wait').hidden = ver.ready !== false;
     wave = null;
@@ -1202,7 +1220,7 @@
     lens.x = Math.min(0, Math.max(Wd - Wd * lens.z, lens.x)); lens.y = Math.min(0, Math.max(H - H * lens.z, lens.y));
     const on = lens.z > 1.001, css = on ? `translate(${lens.x}px, ${lens.y}px) scale(${lens.z})` : '';
     for (const el of stage.querySelectorAll('video, .poster, canvas.hold')) { el.style.transformOrigin = '0 0'; el.style.transform = css; }
-    $('vFit').hidden = !on; document.querySelector('[data-tool=move]').hidden = isPic() ? false : !on;
+    $('vFit').hidden = !on; const mvb = document.querySelector('[data-tool=move]'); if (mvb) mvb.hidden = isPic() ? false : !on;
     if (!on && !isPic() && tool === 'move') setTool('arrow');
     layoutCmp(); drawOv();
   }
@@ -1348,13 +1366,13 @@
     live = null; refreshDraft(); drawOv();
   }
   ov.addEventListener('pointerup', endShape); ov.addEventListener('pointercancel', endShape);
-  const setTool = (t) => { tool = t; document.querySelectorAll('[data-tool]').forEach((b) => { b.classList.toggle('on', b.dataset.tool === t); b.setAttribute('aria-pressed', b.dataset.tool === t); }); stage.classList.toggle('tool-pin', t === 'pin'); $('reviewView').classList.toggle('moving', t === 'move'); };
+  const setTool = (t) => { tool = t; document.querySelectorAll('[data-tool]').forEach((b) => { b.classList.toggle('on', b.dataset.tool === t); b.setAttribute('aria-pressed', b.dataset.tool === t); }); $('toolcol')?._sync?.(); stage.classList.toggle('tool-pin', t === 'pin'); $('reviewView').classList.toggle('moving', t === 'move'); };
   document.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
   document.querySelectorAll('.sw').forEach((b) => (b.onclick = () => { color = b.dataset.c; setSwatch(); }));
-  const setSwatch = () => document.querySelectorAll('.sw').forEach((x) => { x.classList.toggle('on', x.dataset.c === color); x.setAttribute('aria-pressed', x.dataset.c === color); });
+  const setSwatch = () => { document.querySelectorAll('.sw').forEach((x) => { x.classList.toggle('on', x.dataset.c === color); x.setAttribute('aria-pressed', x.dataset.c === color); }); $('toolcol')?._sync?.(); };
   setTool(tool); setSwatch();
   const undoShape = () => { if (draft.shapes.length) draft.shapes.pop(); else if (draft.pin) draft.pin = null; refreshDraft(); drawOv(); };
-  $('undo').onclick = undoShape;
+  if ($('undo')) $('undo').onclick = undoShape;
   function clearDraft() { stopEditing(); draft = { pin: null, shapes: [] }; range = { a: null, b: null }; anchor = null; setLoop(false); refreshDraft(); showMoment(); drawOv(); drawTL(); }
   function chip(el, label, onRemove) {
     el.hidden = false; el.innerHTML = ''; el.append(document.createTextNode(label));

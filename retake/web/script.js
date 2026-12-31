@@ -20,6 +20,52 @@
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
     dirNotes: 'Notes on the picture', dirStaging: 'Staging', dirActing: 'Acting', dirRather: "I'd rather", dirWhy: 'Why', dirStart: 'start', dirHelp: [['Solid arrow + start', 'somebody moves: where from, and seconds'], ['Dashed frame + corner arrows', 'the camera: from frame to end frame'], ['Small arrow at the edge', 'the background: speed in % of the picture width a second'], ['Corner label', 'shot size · angle · lens · move · length'], ['Staging · Acting', 'the two lines under the picture']],
   };
+  // one list for the drawing tools column (scene, picture and film pages), so a tool is added in one place
+  const DRAW_TOOLS = [
+    { id: 'pen', key: 'P', svg: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', en: 'Pencil', pt: 'Caneta' },
+    { id: 'arrow', key: 'A', svg: '<path d="M5 19L19 5"/><path d="M10 5h9v9"/>', en: 'Arrow', pt: 'Seta' },
+    { id: 'box', key: 'R', svg: '<rect x="4" y="6" width="16" height="12" rx="1"/>', en: 'Box', pt: 'Caixa' },
+    { id: 'circle', key: 'E', svg: '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>', en: 'Oval', pt: 'Oval' },
+  ];
+  const DRAW_COLORS = [
+    { c: '#FF4D3A', en: 'Red', pt: 'Vermelho' },
+    { c: '#FFD23F', en: 'Yellow', pt: 'Amarelo' },
+    { c: '#3AD1FF', en: 'Blue', pt: 'Azul' },
+  ];
+  window.RETAKE_TOOLS = {
+    tools: DRAW_TOOLS, colors: DRAW_COLORS,
+    build(container, { onTool, onColor, onUndo, active, color, pt }) {
+      container.replaceChildren();
+      const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
+      const sync = () => {
+        container.querySelectorAll('[data-tool]').forEach((b) => { const on = b.dataset.tool === active(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        container.querySelectorAll('.sw').forEach((b) => { const on = b.dataset.c === color(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      };
+      for (const t of DRAW_TOOLS) {
+        const b = mk('button', 'tcol-tb tb', `<svg viewBox="0 0 24 24">${t.svg}</svg>`);
+        b.type = 'button'; b.dataset.tool = t.id;
+        const name = pt ? t.pt : t.en;
+        b.title = `${name} (${t.key})`; b.setAttribute('aria-label', b.title);
+        b.onclick = () => { onTool(t.id); sync(); };
+        container.append(b);
+      }
+      container.append(mk('span', 'tcol-sep'));
+      for (const c of DRAW_COLORS) {
+        const b = mk('button', 'tcol-sw sw');
+        b.type = 'button'; b.dataset.c = c.c; b.style.setProperty('--c', c.c);
+        b.title = pt ? c.pt : c.en; b.setAttribute('aria-label', b.title);
+        b.onclick = () => { onColor(c.c); sync(); };
+        container.append(b);
+      }
+      container.append(mk('span', 'tcol-sep'));
+      const un = mk('button', 'tcol-tb tcol-undo', '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>');
+      un.type = 'button'; un.title = pt ? 'Desfazer o último desenho (⌘Z)' : 'Undo last drawing (⌘Z)'; un.setAttribute('aria-label', un.title);
+      un.onclick = () => onUndo();
+      container.append(un);
+      sync();
+      container._sync = sync;
+    },
+  };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const button = (cls, label, go) => { const k = el('button', cls, label); k.onclick = (e) => { e.stopPropagation(); go(); }; return k; };
@@ -1550,6 +1596,76 @@
     const hb = button('btn small ghost', '?', () => dirHelp()); hb.title = W.dirHelp?.[0]?.[0] || '?';
     bar.append(nb, hb); p.append(bar);
   }
+  function changedIds() {
+    if (!sceneLayout()) return new Set();
+    const ids = new Set((data.scene.news || []).map(String));
+    for (const id of [...ids]) if (verdicts[id]?.verdict) ids.delete(id);
+    return ids;
+  }
+  function changedLineRows() {
+    const ids = changedIds(); if (!ids.size) return [];
+    const out = [];
+    for (const x of data.lines) {
+      if (!ids.has(String(x.id)) || x.kind === 'cut') continue;
+      const t = Number.isFinite(x.t0) ? x.t0 : 0;
+      out.push({ x, t });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+  function renderChangedNav() {
+    if (!sceneLayout()) return;
+    const hosts = [$('sceneChg'), $('sceneChgMenu')].filter(Boolean);
+    if (!hosts.length) return;
+    if (hosts.some((h) => !h.children.length)) renderChangedNav.key = '';
+    const lines = changedLineRows();
+    const pt = document.documentElement.lang.startsWith('pt');
+    const t = sceneFilmView() ? filmTime() : audio.currentTime;
+    let cur = -1;
+    for (let i = 0; i < lines.length; i++) if (lines[i].t <= t + 0.08) cur = i;
+    const key = `${lines.map((l) => l.x.id + ':' + l.t.toFixed(2)).join(',')}|${cur}|${pt}`;
+    if (renderChangedNav.key === key) return;
+    renderChangedNav.key = key;
+    for (const h of hosts) {
+      h.replaceChildren();
+      if (!lines.length) { h.hidden = true; continue; }
+      h.hidden = false; h.title = pt ? 'falas mudadas' : 'changed lines';
+      const mk = (cls, text, title, fn) => { const b = el('button', `chgbtn ${cls}`, text); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
+      const prev = mk('chgprev', '‹', pt ? 'mudança anterior' : 'previous change', () => jumpChanged(-1));
+      const mid = mk('chgnow', cur >= 0 ? clock(lines[cur].t) : (pt ? `${lines.length} mudanças` : `${lines.length} changes`), pt ? 'mudança actual' : 'changed lines', () => { if (cur >= 0) gotoChanged(lines[cur].x); });
+      const next = mk('chgnext', '›', pt ? 'próxima mudança' : 'next change', () => jumpChanged(1));
+      h.append(prev, mid);
+      if (cur >= 0) h.append(el('span', 'chgcount', `${cur + 1}/${lines.length}`));
+      h.append(next);
+    }
+  }
+  function gotoChanged(x, keepPlaying) {
+    if (!x) return;
+    const was = keepPlaying != null ? keepPlaying : (sceneFilmView() ? filmPlaying() : !audio.paused);
+    const t = Number.isFinite(x.t0) ? x.t0 : 0;
+    if (sceneFilmView()) {
+      filmSeek(t, true);
+      openLine(x, { keep: true });
+      if (was) { const v = filmVideo(); if (v) { v.play().catch(() => {}); tickFilm(); } }
+    } else {
+      pin = null; audio.pause(); audio.currentTime = Math.max(0, Math.min(total() - 0.001, t)); tick(); schedulePrefetch(true);
+      openLine(x, { keep: true });
+      if (was) play();
+    }
+    const cell = data.shots.find((sh) => (sh.lines || []).map(String).includes(String(x.id)));
+    if (cell) {
+      const row = sceneRows.get(String(cell.id));
+      if (row) { listFollowPausedUntil = 0; followSceneRow(String(cell.id), true); }
+    }
+    renderChangedNav();
+  }
+  function jumpChanged(dir) {
+    const lines = changedLineRows(); if (!lines.length) return;
+    const t = sceneFilmView() ? filmTime() : audio.currentTime;
+    const hit = dir > 0 ? lines.find((l) => l.t > t + 0.05) : [...lines].reverse().find((l) => l.t < t - 0.05);
+    if (!hit) return;
+    const was = sceneFilmView() ? filmPlaying() : !audio.paused;
+    gotoChanged(hit.x, was);
+  }
   function sceneDot(n) {
     const d = el('span', 'bdot'); d.style.background = noteColour(n); d.title = `${n.author || ''}: ${short(n.text || '', 5)}`;
     d.onclick = (e) => { e.stopPropagation(); if (getSelection()?.toString()) return; openNote(n); };
@@ -1559,12 +1675,31 @@
     const d = el('div', `bsline sl ${x.kind || ''}${openId === x.id ? ' opened' : ''}`);
     d.dataset.id = x.id;
     const who = newSpeaker(x, idx); if (who) d.append(el('span', 'swho', who));
+    const isChanged = data.scene?.news.includes(String(x.id)) && !verdicts[x.id]?.verdict && x.kind !== 'cut';
     if (x.kind === 'pause') d.append(el('span', 'bspause', `${W.pause} ${Math.round((+x.secs || 1.5) * 10) / 10} s`));
     else if (x.kind === 'cut') d.append(el('del', 'gone', oldWords(x)));
+    else if (isChanged) { const p = el('p', 'words'); p.textContent = nowText(x); languageMark(p, x); d.append(p); }
     else d.append(words(x));
+    if (isChanged) {
+      const mk = el('button', 'chgmark', '•'); mk.type = 'button'; mk.title = document.documentElement.lang.startsWith('pt') ? 'fala mudada: ver antes e agora' : 'changed line: see before and now';
+      mk.setAttribute('aria-label', mk.title);
+      mk.onclick = (e) => {
+        e.stopPropagation();
+        const had = d.querySelector('.chgdiff');
+        if (had) { had.remove(); return; }
+        const oldText = x.parts?.filter((p) => p[0] === '-').map((p) => p[1]).join(' ') || (x.earlier?.at(-1)?.was ?? '');
+        const box = el('div', 'chgdiff');
+        const pt = document.documentElement.lang.startsWith('pt');
+        const line = (lab, txt) => { const q = el('p'); q.append(el('b', null, lab), ' ', txt); return q; };
+        if (oldText) box.append(line(pt ? 'antes' : 'before', oldText));
+        box.append(line(pt ? 'agora' : 'now', nowText(x)));
+        if (x.why) box.append(el('p', 'whyline', x.why));
+        d.append(box);
+      };
+      d.append(mk); d.classList.add('news');
+    }
     const msgs = talk(x);
     if (msgs.length) { const dots = el('span', 'bsdots'); for (const n of msgs.slice(-4)) dots.append(sceneDot(n)); d.append(dots); }
-    if (data.scene && data.scene.news.includes(String(x.id)) && !verdicts[x.id]?.verdict) d.classList.add('news');
     if (own[x.id]?.own || own[x.id]?.say_as) d.classList.add('pending');
     d.onclick = (e) => { e.stopPropagation(); if (getSelection()?.toString()) return; cursor = idx; openLine(x, { scroll: true }); };
     return d;
@@ -1666,7 +1801,7 @@
     const bt = $('bTimeNow'); if (bt) bt.replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur)}`));
     $('scriptView').classList.toggle('bstopped', !playing);
     const bs = $('bSpeed'); if (bs) bs.value = String(v.playbackRate || 1);
-    updateFilmActive();
+    updateFilmActive(); renderChangedNav();
     if (server().playAllActive?.()) { const left = dur - t; if (left >= 0 && left < Math.min(20, Math.max(5, dur * 0.25))) server().prefetchNext?.(); }
     drawBar();
     cancelAnimationFrame(frame);
@@ -1707,8 +1842,11 @@
     if (head) {
       head.replaceChildren();
       head.append(el('span', null, s.shots ? W.sceneSum(s.shots, s.drawn, s.lines) : W.noPictures(s.lines)));
-      const left = s.news.filter((i) => !verdicts[i]?.verdict).length, all = (window.SCENE?.news?.(s.id) || 0) + left;
-      if (left || all) head.append(el('span', 'nws', W.newsLeft(left, Math.max(all, left))));
+      const changedCount = changedLineRows().length;
+      if (changedCount) {
+        const pt = document.documentElement.lang.startsWith('pt');
+        head.append(el('span', 'nws', pt ? `${changedCount} ${changedCount === 1 ? 'fala mudada' : 'falas mudadas'} nesta cena` : `${changedCount} line${changedCount === 1 ? '' : 's'} changed in this scene`));
+      }
       if (boards().length > 1) {
         const tabs = el('div', 'bsboardtabs');
         for (const b of boards()) {
@@ -1739,7 +1877,7 @@
     const bp = $('bPlay'); if (bp) { bp.classList.toggle('playing', !audio.paused); bp.setAttribute('aria-pressed', !audio.paused); }
     $('scriptView').classList.toggle('bstopped', audio.paused);
     const bs = $('bSpeed'), ss = $('sSpeed'); if (bs && ss) bs.value = ss.value;
-    light(); drawBar(); updateSceneActive(true);
+    light(); drawBar(); updateSceneActive(true); renderChangedNav();
   }
   function updateSceneActive(force = false) {
     if (!sceneLayout() || !sceneRows.size) return;
@@ -2028,16 +2166,23 @@
   // drawing on the picture, as on a film: the note goes to the shot on screen
   function tools() {
     wireDir(); paintDirState();
-    const bar = $('bTools'); if (bar.firstChild) return;
-    for (const which of ['pen', 'arrow', 'box', 'circle']) {
-      const b = document.querySelector(`#tools [data-tool=${which}]`).cloneNode(true); b.classList.toggle('on', which === tool);
-      b.onclick = () => { tool = which; bar.querySelectorAll('.tb').forEach((t) => t.classList.toggle('on', t === b)); }; bar.append(b);
+    const tc = $('toolcol'), stick = $('bStick');
+    if (tc) {
+      if (stick && tc.parentElement !== stick) stick.insertBefore(tc, $('bQuiet'));
+      tc.hidden = false;
+      if (tc.dataset.mode !== 'scene') {
+        window.RETAKE_TOOLS.build(tc, {
+          pt: PT, active: () => tool, color: () => color,
+          onTool: (t) => { tool = t; }, onColor: (c) => { color = c; }, onUndo: () => { strokes.pop(); ink(); },
+        });
+        tc.dataset.mode = 'scene';
+      }
+      tc._sync?.();
     }
-    for (const hue of COLORS) { const b = button(`sw${hue === color ? ' on' : ''}`, '', () => { color = hue; bar.querySelectorAll('.sw').forEach((t) => t.classList.toggle('on', t === b)); }); b.style.setProperty('--c', hue); b.setAttribute('aria-label', hue); bar.append(b); }
-    bar.append(button('tb', '↶', () => { strokes.pop(); ink(); }));
     const c = $('bDraw'), at = (e) => { const r = c.getBoundingClientRect(); return [+Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)).toFixed(4), +Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)).toFixed(4)]; };
     c.onpointerdown = (e) => {
-      audio.pause(); ensureFullCurrent(); const shot = stageKey.split('|')[0], x = pics.find((p) => String(p.shot.id) === shot);
+      audio.pause(); if (sceneFilmView()) { const v = filmVideo(); if (v && !v.paused) v.pause(); }
+      ensureFullCurrent(); const shot = stageKey.split('|')[0], x = pics.find((p) => String(p.shot.id) === shot);
       if (x && openId !== x.id) { const keep = audio.currentTime; openLine(x); seek(keep); }
       c.setPointerCapture(e.pointerId); const p = at(e); drawing = tool === 'pen' ? { type: 'pen', color, pts: [p] } : { type: tool, color, a: p, b: p };
     };
@@ -2134,14 +2279,15 @@
       const t = svgEl('text', { x: px + pad, y: py + h * 0.7, fill: color, 'font-size': fs, 'font-family': 'system-ui, sans-serif', 'font-weight': 600 });
       t.textContent = text; parent.append(t); return [px, py, w, h];
     };
-    const head = (x1, y1, x2, y2, color, width = 2.6, dash = '', parent = svg) => {
+    const head = (x1, y1, x2, y2, color, width = 2.6, dash = '', parent = svg, hl = Math.max(9, fs * 0.65)) => {
       if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
-      const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(7, fs * 0.65);
-      const bx = x2 - Math.cos(ang) * hl * 0.7, by = y2 - Math.sin(ang) * hl * 0.7;
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const bx = x2 - Math.cos(ang) * hl, by = y2 - Math.sin(ang) * hl;
       const line = (col, w) => svgEl('line', { x1, y1, x2: bx, y2: by, stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) });
       parent.append(line('rgba(255,255,255,.9)', width + 2.4), line(color, width));
-      const p1 = [bx, by], p2 = [x2 - Math.cos(ang - 0.5) * hl, y2 - Math.sin(ang - 0.5) * hl], p3 = [x2 - Math.cos(ang + 0.5) * hl, y2 - Math.sin(ang + 0.5) * hl];
-      parent.append(svgEl('polygon', { points: [p1, p2, p3].map((p) => p.join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.9)', 'stroke-width': 1 }));
+      const nx = -Math.sin(ang), ny = Math.cos(ang), hw = hl * 0.46;
+      const pts = [[x2, y2], [bx + nx * hw, by + ny * hw], [bx - nx * hw, by - ny * hw]];
+      parent.append(svgEl('polygon', { points: pts.map((p) => p.map((v) => +v.toFixed(1)).join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.95)', 'stroke-width': 1.5 }));
     };
     const cam = s.camera;
     if (cam && cam.from && cam.to && cam.move !== 'hold') {
@@ -2157,40 +2303,77 @@
         head(ax, ay, bx, by, '#3AD1FF', 2.2);
       }
     }
-    let moveLabelY = 0;
+    const layerY = (l, i) => {
+      const t = String(l.what || '').toLowerCase();
+      let y = 0.58;
+      if (/(water|lake|river|sea|wave|rapids|stream|white water|reflection|hull)/.test(t)) y = 0.78;
+      else if (/(hill|mountain|mist|cloud|sky|rain|forest|tree|roof|horizon|far)/.test(t)) y = 0.31;
+      else if (/(ground|earth|road|path|floor|bank|grass|field|gravel|shore)/.test(t)) y = 0.72;
+      else if (/(fire|smoke|lamp|light|ember)/.test(t)) y = 0.52;
+      return Math.max(0.12, Math.min(0.88, y + (i % 2 ? 0.08 : 0) - (i > 2 ? 0.06 : 0)));
+    };
+    const placed = [];
+    const overlaps = (a, b, m = 4) => !(a[0] + a[2] + m <= b[0] || b[0] + b[2] + m <= a[0] || a[1] + a[3] + m <= b[1] || b[1] + b[3] + m <= a[1]);
+    const figureWords = /\b(anya|grandmother|grandfather|father|mother|uncle|aunt|sister|brother|man|woman|boy|girl|baby|child|children|people|person|figure|someone|soldier|men|women|villager|boatman|she|he|they|him|her)\b/i;
+    const placeMoveLabel = (text, x1, y1, x2, y2, isFigure) => {
+      const pad = fs * 0.5, w = text.length * fs * 0.56 + pad * 2, h = fs * 1.55;
+      const ang = Math.atan2(y2 - y1, x2 - x1), cx0 = Math.cos(ang), sy0 = Math.sin(ang);
+      const away = [-cx0, -sy0], p1 = [-sy0, cx0], p2 = [sy0, -cx0];
+      const dirs = [away, p1, p2, [away[0] * 0.7 + p1[0] * 0.7, away[1] * 0.7 + p1[1] * 0.7], [away[0] * 0.7 + p2[0] * 0.7, away[1] * 0.7 + p2[1] * 0.7], [p1[0] * 0.7 + cx0 * 0.7, p1[1] * 0.7 + sy0 * 0.7], [p2[0] * 0.7 + cx0 * 0.7, p2[1] * 0.7 + sy0 * 0.7]];
+      const gaps = isFigure ? [50, 66, 84, 102, 118] : [12, 20, 32, 45, 110, 120];
+      for (const gap of gaps) for (const [dx, dy] of dirs) {
+        const len = Math.hypot(dx, dy); if (len < 0.2) continue;
+        const nx = dx / len, ny = dy / len, ext = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2;
+        const cx = x1 + nx * (gap + ext), cy = y1 + ny * (gap + ext), box = [cx - w / 2, cy - h / 2, w, h];
+        if (box[0] < r.x + 4 || box[1] < r.y + 4 || box[0] + w > r.x + r.w - 4 || box[1] + h > r.y + r.h - 4) continue;
+        if (placed.some((b) => overlaps(box, b))) continue;
+        placed.push(box); return { box, gap };
+      }
+      const cx = Math.max(r.x + 4 + w / 2, Math.min(r.x + r.w - 4 - w / 2, x1 + 16)), cy = Math.max(r.y + 4 + h / 2, Math.min(r.y + r.h - 4 - h / 2, y1));
+      const box = [cx - w / 2, cy - h / 2, w, h]; placed.push(box); return { box, gap: 16 };
+    };
     for (const m of s.moves || []) {
       if (!m || !m.from || !m.to) continue;
       const [x1, y1] = P(m.from[0], m.from[1]), [x2, y2] = P(m.to[0], m.to[1]);
       const g = svgEl('g');
       const ttl = svgEl('title'); ttl.textContent = [m.who, m.how].filter(Boolean).join(': ') || W.dirStart; g.append(ttl);
-      head(x1, y1, x2, y2, '#FF4D3A', 3.2, '', g);
-      g.append(svgEl('circle', { cx: x1, cy: y1, r: 4, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }));
+      head(x1, y1, x2, y2, '#FF4D3A', 3.4, '', g, 18);
+      g.append(svgEl('circle', { cx: x1, cy: y1, r: 4.5, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }));
       const dur = Math.max(0, (+(m.at?.[1] ?? 0)) - (+(m.at?.[0] ?? 0)));
       const text = `${W.dirStart}${dur > 0 ? ` · ${dur.toFixed(1)} s` : ''}`;
-      // a short label at the picture's edge, away from the figure, with a thin line to the arrow's tail
-      const rightSide = x1 < r.x + r.w / 2;
-      const wEst = text.length * fs * 0.56 + fs;
-      const lx = rightSide ? r.x + r.w - fs * 0.5 : r.x + fs * 0.5;
-      const ly = r.y + fs * 0.8 + (moveLabelY++ % 4) * fs * 1.75;
-      const [px, py, w, h] = chip(lx, ly, text, '#fff', 'rgba(255,77,58,.92)', rightSide ? 'right' : 'left', g);
-      const ex = rightSide ? px : px + w, ey = py + h / 2;
-      g.append(svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: 'rgba(255,255,255,.85)', 'stroke-width': 2.2 }));
-      g.append(svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: '#FF4D3A', 'stroke-width': 1.1 }));
+      const isFigure = figureWords.test(String(m.who || ''));
+      const { box, gap } = placeMoveLabel(text, x1, y1, x2, y2, isFigure);
+      chip(box[0], box[1], text, '#fff', 'rgba(255,77,58,.92)', 'left', g);
+      if (isFigure || gap > 26) {
+        const ex = Math.max(box[0], Math.min(box[0] + box[2], x1));
+        const ey = Math.max(box[1], Math.min(box[1] + box[3], y1));
+        const seg = (col, w) => svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: col, 'stroke-width': w, 'stroke-linecap': 'round' });
+        g.append(seg('rgba(255,255,255,.75)', 2.6), seg('#74777c', 1.2));
+      }
       svg.append(g);
     }
     (s.layers || []).forEach((l, i) => {
       if (!l) return; const dir = String(l.to || 'right').toLowerCase();
       const sp = `${l.what || ''} ${l.speed != null ? `${l.speed} %/s` : ''}`.trim();
+      const pad = fs * 0.5, tw = sp.length * fs * 0.56 + pad * 2, th = fs * 1.55, margin = 8, ahl = Math.max(8, fs * 0.55);
       if (dir === 'left' || dir === 'right') {
-        const y = r.y + r.h * (0.18 + 0.11 * (i % 6)), len = Math.max(18, fs * 2.2);
-        const edge = dir === 'right' ? r.x + r.w - fs * 1.1 : r.x + fs * 1.1;
-        head(edge - (dir === 'right' ? len : 0), y, edge + (dir === 'right' ? 0 : len), y, '#FFD23F', 2.4);
-        chip(edge + (dir === 'right' ? -len - 4 : len + 4), y - fs * 1.35, sp);
+        const y = r.y + r.h * layerY(l, i);
+        const right = dir === 'right';
+        const bx = right ? r.x + r.w - margin - tw : r.x + margin;
+        const by = Math.max(r.y + margin, Math.min(r.y + r.h - margin - th, y - th / 2));
+        const cy = by + th / 2, ar = Math.max(16, fs * 1.4);
+        chip(bx, by, sp, '#fff', 'rgba(18,18,20,.82)', 'left');
+        if (right) head(bx - ar - 4, cy, bx - 4, cy, '#FFD23F', 2.2, '', svg, ahl);
+        else head(bx + tw + 4, cy, bx + tw + ar + 4, cy, '#FFD23F', 2.2, '', svg, ahl);
       } else if (dir === 'up' || dir === 'down') {
-        const x = r.x + r.w * (0.2 + 0.12 * (i % 5)), len = Math.max(18, fs * 2.2);
-        const edge = dir === 'down' ? r.y + r.h - fs * 1.1 : r.y + fs * 1.1;
-        head(x, edge - (dir === 'down' ? len : 0), x, edge + (dir === 'down' ? 0 : len), '#FFD23F', 2.4);
-        chip(x + fs * 0.6, edge + (dir === 'down' ? -len - fs * 1.6 : len), sp);
+        const down = dir === 'down';
+        const x = r.x + r.w * (0.18 + 0.16 * (i % 4));
+        const bx = Math.max(r.x + margin, Math.min(r.x + r.w - margin - tw - 24, x - tw / 2));
+        const by = down ? r.y + r.h - margin - th : r.y + margin;
+        const cy = by + th / 2, ar = Math.max(16, fs * 1.4), ax = bx + tw + 8;
+        chip(bx, by, sp, '#fff', 'rgba(18,18,20,.82)', 'left');
+        if (down) head(ax, cy - ar / 2, ax, cy + ar / 2, '#FFD23F', 2.2, '', svg, ahl);
+        else head(ax, cy + ar / 2, ax, cy - ar / 2, '#FFD23F', 2.2, '', svg, ahl);
       }
     });
     const dur = Number(shownNow.end - shownNow.t) || Number(s.secs) || 0;
@@ -2286,6 +2469,7 @@
         $('scriptView').classList.toggle('bstopped', audio.paused);
         const bs = $('bSpeed'), ss = $('sSpeed'); if (bs && ss && bs.value !== ss.value) bs.value = ss.value;
         if (!audio.paused && performance.now() >= listFollowPausedUntil) followSceneRow(lastSceneShot);
+        renderChangedNav();
       }
       draw();
       cancelAnimationFrame(frame); if (!audio.paused) frame = requestAnimationFrame(tick);
@@ -2514,7 +2698,7 @@
     prefetchMap.clear(); nextSceneStarted = false; if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
     allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers', 'bBar', 'bList', 'bQuiet', 'bQuietPanel']) { const e = $(i); if (e && i.startsWith('b')) e.hidden = true; else if (e) e.hidden = true; }
-    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = ''; listFollowPausedUntil = 0; barMarks = []; filmData = null; filmWave = null; filmRows = []; $('scriptView')?.classList.remove('filmview');
+    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = ''; listFollowPausedUntil = 0; barMarks = []; filmData = null; filmWave = null; filmRows = []; renderChangedNav.key = ''; $('scriptView')?.classList.remove('filmview');
   }
   const scriptUrl = (key, lang) => {
     const q = new URLSearchParams(); if (lang === 'eng') q.set('script_lang', 'en');
@@ -2635,6 +2819,7 @@
       } else { audio.src = `${server().base}/media/${key}`; }
       audio.playbackRate = +$('sSpeed').value;
       $('scriptView').classList.toggle('boarded', boarded()); $('reviewView').classList.toggle('kind-board', boarded()); $('scriptView').classList.toggle('scene', !!data.scene);
+      if (!data.scene) { const tc = $('toolcol'); if (tc) tc.hidden = true; }
       if (boarded()) {
         applyShapes(peaksR);
         boards().flatMap((b) => shotsAt(b.id)).forEach((a) => { const p = pics.find((p) => p.shot === a.s); if (p) p.t0 = a.t; });      // every board's
@@ -2689,7 +2874,7 @@
       toNote();
     },
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
-    startPlay() { if (!data) return; if (sceneFilmView()) { const v = filmVideo(); if (v) { if (v.ended || v.currentTime >= filmDur() - 0.05) v.currentTime = 0; v.play().catch(() => {}); tickFilm(); } return; } if (audio?.play) play(); },
+    toggleDir, renderChangedNav, startPlay() { if (!data) return; if (sceneFilmView()) { const v = filmVideo(); if (v) { if (v.ended || v.currentTime >= filmDur() - 0.05) v.currentTime = 0; v.play().catch(() => {}); tickFilm(); } return; } if (audio?.play) play(); },
     isOpen() { return !!data; },
     unlock() { unlock(); },
     prefetchVoice,

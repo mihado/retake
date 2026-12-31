@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão', menu: 'Mais', notesPanel: 'Notas', who: 'Quem sou eu', notesPicture: 'Notas na imagem', help: 'Ajuda', filmOverview: 'O filme' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version', menu: 'More', notesPanel: 'Notes', who: 'Who I am', notesPicture: 'Notes on the picture', help: 'Help', filmOverview: 'Film overview' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -33,52 +33,107 @@
     }
     return box;
   }
+  function ensureMenu() {
+    let m = $('sceneMenu');
+    if (!m) {
+      m = el('div', 'scenemenu'); m.id = 'sceneMenu'; m.hidden = true; m.setAttribute('role', 'menu');
+      document.body.append(m); m.addEventListener('click', (e) => e.stopPropagation());
+    }
+    return m;
+  }
+  function lockSwitch(s, extra = '') {
+    const lk = el('div', `slock${s.lock === 'locked' ? ' locked' : ''}${extra ? ' ' + extra : ''}`);
+    lk.setAttribute('role', 'group'); lk.setAttribute('aria-label', W.locked);
+    const locked = s.lock === 'locked';
+    const a = el('button', `btn small${locked ? ' on' : ''}`, locked ? W.locked : W.lockIt);
+    a.type = 'button'; a.disabled = locked; a.setAttribute('aria-pressed', locked);
+    a.onclick = () => { if (!locked) window.RT?.lockScene?.(s.id, 'locked'); };
+    const b = el('button', `btn small${s.lock === 'not yet' ? ' on' : ''}`, W.notYet);
+    b.type = 'button'; b.disabled = s.lock === 'not yet'; b.setAttribute('aria-pressed', s.lock === 'not yet');
+    b.onclick = () => { if (s.lock !== 'not yet') window.RT?.lockScene?.(s.id, 'not yet'); };
+    lk.append(a, b); return lk;
+  }
   function header() {
+    const top = document.querySelector('header.top');
     let box = $('sceneNav');
-    if (!map?.parts) { box?.remove(); return; }
+    const isScenePage = /^#\/scene-[a-z0-9-]+\b/.test(location.hash || '');
+    const s = isScenePage ? sceneOf() : null;
+    const menu = ensureMenu();
+    const W_ = window.RT?.words?.() || {};
+    const vers = $('vers');
+    if (!map?.parts) {
+      box?.remove(); $('sceneMenuBtn')?.remove(); menu.hidden = true; top?.classList.remove('scene-head');
+      if (vers && menu.contains(vers)) { const who = $('whoBtn'); if (who) who.parentElement.insertBefore(vers, who); }
+      return;
+    }
+    top?.classList.toggle('scene-head', !!s);
+    if (box) box.hidden = !s;
     if (!box) {
       box = el('div', 'scenenav'); box.id = 'sceneNav';
-      const step = (cls, mark, label, way) => { const k = el('button', `sstep ${cls}`, mark); k.title = label; k.setAttribute('aria-label', label); k.onclick = () => { const all = flat(), i = all.indexOf(sceneOf()); if (all[i + way]) location.hash = `#/${vid(all[i + way])}`; }; return k; };
-      const now = el('button', 'snow'); now.setAttribute('aria-expanded', 'false'); now.onclick = () => panel(!$('sceneMap'));
+      const step = (cls, mark, label, way) => { const k = el('button', `sstep ${cls}`, mark); k.type = 'button'; k.title = label; k.setAttribute('aria-label', label); k.onclick = () => { const all = flat(), i = all.indexOf(sceneOf()); if (all[i + way]) location.hash = `#/${vid(all[i + way])}`; }; return k; };
+      const now = el('button', 'snow'); now.type = 'button'; now.setAttribute('aria-expanded', 'false'); now.onclick = () => panel(!$('sceneMap'));
       box.append(step('back', '‹', W.prev, -1), now, step('on', '›', W.nextOne, 1));
-      $('vers').before(box);
+      top?.append(box);
     }
-    const s = sceneOf(), now = box.querySelector('.snow');
+    // scene header only keeps: back, scene picker with ‹ ›, space, lock switch, notes panel, menu
+    box.querySelectorAll('.splayall, .sbvers, .slock, .sview').forEach((n) => n.remove());
+    const now = box.querySelector('.snow');
     now.replaceChildren(s ? s.id : W.film, el('span', 'long', s ? ` · ${s.title}` : ''));
     now.title = W.map; now.setAttribute('aria-label', `${W.map}: ${now.textContent}`);
     box.querySelectorAll('.sstep').forEach((k) => (k.hidden = !s));
-    box.querySelector('.sview')?.remove(); if (s?.films.length) box.prepend(viewSwitch(s));
-    let all = box.querySelector('.splayall');
-    if (!all) {
-      all = el('button', 'splayall', `▶ ${W.playAll}`); all.title = W.playAllTitle; all.setAttribute('aria-label', W.playAll);
-      all.onclick = () => window.RT?.playAllFrom?.(sceneOf()?.id);
-      box.append(all);
-    }
-    all.hidden = !s; all.textContent = `▶ ${W.playAll}`;
-    box.querySelector('.slock')?.remove();
+    top?.querySelectorAll(':scope > .slock, :scope > .chg-nav').forEach((n) => n.remove());
     if (s) {
-      const lk = el('div', `slock${s.lock === 'locked' ? ' locked' : ''}`);
-      if (s.lock === 'locked') lk.append(el('span', 'slockmark', W.locked));
-      for (const [val, label] of [['locked', W.lockIt], ['not yet', W.notYet]]) {
-        const k = el('button', `btn small${s.lock === val ? ' on' : ''}`, s.lock === val ? `✓ ${label}` : label);
-        k.type = 'button'; k.setAttribute('aria-pressed', s.lock === val); k.disabled = s.lock === val;
-        k.onclick = () => { if (s.lock !== val) window.RT?.lockScene?.(s.id, val); };
-        lk.append(k);
-      }
-      box.append(lk);
+      const chg = el('div', 'chg-nav'); chg.id = 'sceneChg'; chg.hidden = true; chg.title = document.documentElement.lang.startsWith('pt') ? 'falas mudadas' : 'changed lines';
+      const lk = lockSwitch(s);
+      const anchor = $('foldBtn') || $('sceneMenuBtn') || null;
+      if (anchor && anchor.parentElement === top) { top.insertBefore(chg, anchor); top.insertBefore(lk, anchor); } else { top?.append(chg, lk); }
     }
-    box.querySelector('.sbvers')?.remove();
-    if (s && (s.board_versions || []).length > 1) {
+    let mb = $('sceneMenuBtn');
+    if (!mb) {
+      mb = el('button', 'iconbtn smenubtn', '⋯'); mb.id = 'sceneMenuBtn'; mb.type = 'button'; mb.setAttribute('aria-label', W.menu); mb.title = W.menu;
+      top?.append(mb);
+      mb.onclick = (e) => { e.stopPropagation(); const m = ensureMenu(); m.hidden = !m.hidden; mb.setAttribute('aria-expanded', !m.hidden); };
+    }
+    mb.hidden = !s; mb.setAttribute('aria-expanded', false);
+    if (!s) {
+      menu.hidden = true;
+      if (vers && menu.contains(vers)) { const who = $('whoBtn'); if (who) who.parentElement.insertBefore(vers, who); else top?.append(vers); }
+      return;
+    }
+    // rebuild the menu
+    if (vers) vers.remove();
+    menu.replaceChildren();
+    const item = (label, fn, cls = '') => { const b = el('button', `smenuitem${cls ? ' ' + cls : ''}`, label); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.onclick = (e) => { e.stopPropagation(); menu.hidden = true; const bx = $('sceneMenuBtn'); bx?.setAttribute('aria-expanded', false); fn(); }; return b; };
+    const all = item(`▶ ${W.playAll}`, () => window.RT?.playAllFrom?.(s.id), 'splayall');
+    all.title = W.playAllTitle;
+    menu.append(all);
+    if (s.films?.length) { const vw = viewSwitch(s); vw.classList.add('menuview'); menu.append(vw); }
+    if ((s.board_versions || []).length > 1) {
       const here = +((location.hash.match(/[?&]board=(\d+)/) || [])[1] || s.board_version || s.board_versions.at(-1));
-      const bg = el('div', 'sbvers'); bg.append(el('span', null, W.version));
+      const row = el('div', 'sbvers menuroW'); row.append(el('span', null, W.version));
       s.board_versions.forEach((v, i) => {
-        if (i) bg.append(el('span', 'vsep', '|'));
+        if (i) row.append(el('span', 'vsep', '|'));
         const k = el('button', v === here ? 'on' : '', String(v)); k.type = 'button'; k.setAttribute('aria-pressed', v === here);
         k.onclick = () => { panel(false); location.hash = `#/${vid(s)}${v === s.board_version ? '' : `?board=${v}`}`; };
-        bg.append(k);
+        row.append(k);
       });
-      box.append(bg);
+      menu.append(row);
     }
+    if (vers) {
+      const slot = el('div', 'menulang'); slot.append(el('span', 'menulabel', document.documentElement.lang.startsWith('pt') ? 'Idioma' : 'Language'));
+      vers.hidden = false; slot.append(vers); menu.append(slot);
+    } else {
+      menu.append(item(document.documentElement.lang.startsWith('pt') ? 'English' : 'Tiếng Việt', () => window.RT?.languageTabs));
+    }
+    const wb = $('whoBtn');
+    menu.append(item(`${W.who}${wb?.textContent ? `: ${wb.textContent}` : ''}`, () => $('whoBtn')?.click()));
+    const notesName = W_.dirNotes || W.notesPicture;
+    menu.append(item(`${notesName} (N)`, () => window.SCRIPT?.toggleDir?.()));
+    menu.append(item(W.help, () => $('helpBtn')?.click()));
+    menu.append(item(W.filmOverview, () => $('homeMark')?.click()));
+    const mchg = el('div', 'chg-nav menu-chg'); mchg.id = 'sceneChgMenu'; mchg.hidden = true; menu.append(mchg);
+    menu.append(lockSwitch(s, 'menu-lock'));
+    try { window.SCRIPT?.renderChangedNav?.(); } catch {}
   }
   function panel(on) {
     $('sceneMap')?.remove(); $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
@@ -104,8 +159,8 @@
     document.body.append(box);
     box.querySelector('.here')?.scrollIntoView({ block: 'center' });
   }
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('sceneMap')) { e.stopPropagation(); panel(false); } }, true);
-  addEventListener('pointerdown', (e) => { if ($('sceneMap') && !e.target.closest('#sceneMap, #sceneNav')) panel(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('sceneMap')) { e.stopPropagation(); panel(false); } const m = $('sceneMenu'); if (m && !m.hidden) { m.hidden = true; $('sceneMenuBtn')?.setAttribute('aria-expanded', 'false'); } } }, true);
+  addEventListener('pointerdown', (e) => { if ($('sceneMap') && !e.target.closest('#sceneMap, #sceneNav')) panel(false); const m = $('sceneMenu'); if (m && !m.hidden && !e.target.closest('#sceneMenu, #sceneMenuBtn')) { m.hidden = true; $('sceneMenuBtn')?.setAttribute('aria-expanded', 'false'); } });
 
   async function load() { try { const m = await window.RT.api('/api/map'); map = m.parts ? m : null; } catch { return; } header(); }
   const news = (but) => flat().reduce((n, s) => n + (s.id === but ? 0 : s.news), 0);

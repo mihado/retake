@@ -173,11 +173,13 @@ def _document(project: dict, item: str, cache: dict | None = None) -> tuple[dict
 
 
 def _news(x: dict, reasons: dict, viewer: str) -> bool:
-    """Changed by somebody else since the reader last had their say on it."""
+    """The script's words changed by us (not the reviewer's own edits, times, boards or notes)."""
+    if x.get('kind') == 'cut':
+        return True
     was = x.get('earlier') or []
     if was and viewer and was[-1].get('who') == viewer:
         return False
-    return str(x.get('id')) in reasons or bool(was)
+    return bool(x.get('parts')) or bool(was)
 
 
 def _as_change(x: dict, reasons: dict) -> dict:
