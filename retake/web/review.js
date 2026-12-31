@@ -15,7 +15,7 @@
       tPin: 'Point', tPen: 'Pen', tArrow: 'Arrow', tBox: 'Box', tCircle: 'Circle', cRed: 'Red', cYellow: 'Yellow', cBlue: 'Blue', undo: 'Undo last drawing (⌘Z)',
       playPause: 'Play / pause (space)', back1s: 'Back 1 second (shift ←)', back1f: 'Back 1 frame (←)', fwd1f: 'Forward 1 frame (→)', fwd1s: 'Forward 1 second (shift →)', speed: 'Speed', loop: 'Repeat the marked range (\\)',
       tlHint: 'Tap or drag to move · dots are notes', notePh: 'What should change here? E.g. the caption covers the face; the cut comes too early.',
-      rangeStart: 'Range start', rangeEnd: 'Range end', add: 'Add note', at: 'at', notes: 'Notes', fPending: 'To do', fFixed: 'Fixed', fAll: 'All',
+      rangeStart: 'Range start', rangeEnd: 'Range end', add: 'Add note', at: 'at', notes: 'Notes', fPending: 'To do', fFixed: 'Fixed', fAll: 'All', fCheck: 'Check', fOpen: 'Open', notYet: 'not yet', good: 'good', before: 'before',
       nameQ: 'What is your name?', nameWhy: 'It shows on your notes, so the editor knows who asked.', namePh: 'Your name', continue: 'Continue',
       helpTitle: 'How it works', frame: 'frame', range: 'range', drawing: 'drawing', drawings: 'drawings', point: 'point', remove: 'Remove',
       edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
@@ -44,7 +44,7 @@
       tPin: 'Ponto', tPen: 'Caneta', tArrow: 'Seta', tBox: 'Caixa', tCircle: 'Círculo', cRed: 'Vermelho', cYellow: 'Amarelo', cBlue: 'Azul', undo: 'Desfazer o último desenho (⌘Z)',
       playPause: 'Tocar / pausar (espaço)', back1s: 'Voltar 1 segundo (shift ←)', back1f: 'Voltar 1 quadro (←)', fwd1f: 'Avançar 1 quadro (→)', fwd1s: 'Avançar 1 segundo (shift →)', speed: 'Velocidade', loop: 'Repetir o trecho marcado (\\)',
       tlHint: 'Toque ou arraste para ir · bolinhas são notas', notePh: 'O que mudar aqui? Ex.: a legenda cobre o rosto; o corte vem cedo demais.',
-      rangeStart: 'Início do trecho', rangeEnd: 'Fim do trecho', add: 'Adicionar nota', at: 'em', notes: 'Notas', fPending: 'A fazer', fFixed: 'Corrigidas', fAll: 'Todas',
+      rangeStart: 'Início do trecho', rangeEnd: 'Fim do trecho', add: 'Adicionar nota', at: 'em', notes: 'Notas', fPending: 'A fazer', fFixed: 'Corrigidas', fAll: 'Todas', fCheck: 'Conferir', fOpen: 'Abertas', notYet: 'ainda não', good: 'bom', before: 'antes',
       nameQ: 'Qual é o seu nome?', nameWhy: 'Ele aparece nas suas notas, para quem edita saber quem pediu.', namePh: 'Seu nome', continue: 'Continuar',
       helpTitle: 'Como funciona', frame: 'quadro', range: 'trecho', drawing: 'desenho', drawings: 'desenhos', point: 'ponto', remove: 'Tirar',
       edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
@@ -174,7 +174,7 @@
     return segs ? T.mapT(segs, t, fps()) : t;
   }
   // where a note is in the version on screen: where the fix was said to show, else the same moment
-  const here = (n) => (n.look && n.look.v === ver.v ? n.look.t : moved(n.t, n.version, ver.v) ?? n.t);
+  const here = (n) => (n.look && n.look.t != null && n.look.v === ver.v ? n.look.t : moved(n.t, n.version, ver.v) ?? n.t);
   const posterUp = () => !$('poster').hidden;
   function showPoster() {
     const on = ver.poster != null;
@@ -1090,7 +1090,18 @@
 
   // ---------------------------------------------------------------- list of notes
   const visible = (n) => filter === 'all' || (filter === 'pend' ? n.status === 'open' || n.status === 'still_there' || n.status === 'fixed' : n.status === 'fixed' || n.status === 'approved');
-  document.querySelectorAll('#filt button').forEach((b) => (b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('#filt button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
+  document.querySelectorAll('#filt button').forEach((b) => (b.onclick = () => { filter = b.dataset.f; tabbed = true; document.querySelectorAll('#filt button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
+  // On a scene the tabs say what there is for the reviewer to do: fixes to check first, then what is open, each counted.
+  let tabbed = false, tabsOf = null;
+  function tabs(count, item) {
+    const box = $('filt'), by = (f) => box.querySelector(`[data-f=${f}]`);
+    if (item !== tabsOf) { tabsOf = item; tabbed = false; }
+    if (count) { if (!tabbed) filter = count.fixed ? 'fixed' : 'pend'; } else if (!box.dataset.scene) return filter; else filter = 'pend';
+    box.dataset.scene = count ? '1' : '';
+    const order = count ? ['fixed', 'pend', 'all'] : ['pend', 'fixed', 'all'], name = count ? { fixed: W.fCheck, pend: W.fOpen, all: W.fAll } : { fixed: W.fFixed, pend: W.fPending, all: W.fAll };
+    for (const f of order) { const b = by(f); b.textContent = count ? `${name[f]} ${count[f]}` : name[f]; b.classList.toggle('on', f === filter); b.setAttribute('aria-pressed', f === filter); box.append(b); }
+    return filter;
+  }
   const when = (n) => (isPic() ? W.show : n.t2 != null ? `${fmt(n.t)} → ${fmt(n.t2)}` : fmt(n.t));
   function goNote(n) {
     if (isPic()) { stopEditing(); selected = n.id; if (n.version !== ver.v) { location.hash = `#/${video.id}/v${n.version}`; setVersion(n.version, false); pic.decode().then(() => focusMark(n)).catch(() => {}); } else focusMark(n); render(); return; }
@@ -1239,6 +1250,7 @@
   function render() {
     if (!video) return;
     if (!ver) return window.SCRIPT.cards();      // a script's talks
+    tabs(null, video.id);
     const L = $('notes'), typing = L.contains(document.activeElement) && document.activeElement.closest('.replybox'), keep = L.scrollTop; L.innerHTML = '';
     const shown = notes.filter(visible);
     for (const n of shown) {
@@ -1528,7 +1540,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();

@@ -44,6 +44,46 @@
   const nowText = (x) => mineNow(x) || x.text || '';
   const going = (n) => n.status !== 'approved' && n.status !== 'discarded';
   const talk = (x) => notes.filter((n) => home(n) === x).sort((a, b) => a.id - b.id);
+  // ---------------------------------------------------------------- a note belongs to a picture, not only to a shot
+  const fileOf = (image) => String(image || '').split('~').pop();
+  const isFixed = (n) => n.status === 'fixed', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
+  function aim(n) {      // {cell, k}: the picture a note is about now — where its fix shows, else where it was written
+    const look = n.status === 'fixed' || n.status === 'approved' ? n.look : null;
+    const name = look?.shot || (look?.picture ? n.of || String(n.shot || '').split('~').pop() : n.of);
+    const picture = look?.shot || look?.picture ? look.picture : n.pic;
+    if (!name && picture == null && n.shot == null) return null;
+    const cell = data.shots?.find((s) => !s.gap && (name ? s.name === name : String(s.id) === String(n.shot)));
+    if (!cell || !(cell.images || []).length) return null;
+    const i = /^\d{1,2}$/.test(String(picture)) ? +picture - 1 : cell.images.findIndex((m) => fileOf(m) === picture);
+    return { cell, k: Math.max(0, Math.min(cell.images.length - 1, i)) };
+  }
+  const leading = (x) => { const all = talk(x); return [...all].reverse().find((n) => isFixed(n) && aim(n)) || [...all].reverse().find((n) => going(n) && aim(n)) || (all.some(going) ? null : [...all].reverse().find(aim)); };
+  let pin = null;      // the picture held on screen for the line or shot that was opened, until anything else moves the time
+  function show(x) {
+    const n = leading(x), at = n && aim(n);
+    if (!at) return seek(x.t0 ?? 0);
+    if (at.cell.board && at.cell.board !== board) setBoard(at.cell.board);
+    const a = shotsAt(at.cell.board || '').find((a) => a.s === at.cell), into = at.cell.at ? at.cell.at[at.k] : (at.k / at.cell.images.length) * (a.end - a.t);
+    seek(a.t + into + 0.02); pin = { id: x.id, cell: at.cell, k: at.k }; screen();
+  }
+  function before(x) {      // beside a fix: the picture as it was, with the reviewer's drawing on it
+    const box = $('bStage'); let b = $('bBefore');
+    const n = x && [...talk(x)].reverse().find((n) => isFixed(n) && n.image);
+    if (!n) return void b?.remove();
+    const url = `${server().base}/img/${vid}/${n.id}.jpg`;
+    if (!b) { b = el('button'); b.id = 'bBefore'; b.type = 'button'; b.append(el('img'), el('span')); box.append(b); }
+    b.lastChild.textContent = server().words().before; b.firstChild.alt = server().words().before;
+    if (b.firstChild.dataset.of !== url) { b.firstChild.dataset.of = url; b.firstChild.src = url; }
+    b.onclick = () => server().big({ kind: 'picture' }, url);
+  }
+  async function decide(x, status) {      // "good" or "not yet" on every fix of this line or shot that waits
+    if (!server().author()) return server().askName(() => decide(x, status));
+    for (const n of talk(x).filter(isFixed)) {
+      const r = await server().post(`/api/notes/${vid}/${n.id}`, { action: 'status', status, author: server().author() });
+      notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
+    }
+    redraw(x);
+  }
   function home(n) {
     const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
     const byId = all.find((x) => (shot ? String(x.shot.id) === String(n.shot) : String(x.id) === String(n.line_id)));
@@ -160,7 +200,7 @@
       if (last) {
         const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
         notes = notes.map((n) => (n.id === last.id ? { ...r.note, mine: n.mine } : n));
-      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.kind === 'shot' ? moment(x) : x.t0 ?? 0, text, ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who })).note);
+      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.kind === 'shot' ? moment(x) : x.t0 ?? 0, text, ...onScreen(), ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who })).note);
     } catch { return false; }
     allTalk.delete(x.id); read(x); redraw(x); return true;
   }
@@ -414,7 +454,7 @@
   // ---------------------------------------------------------------- the side: the box, the versions, the talks
   function openLine(x, { scroll = false, hear = false } = {}) {
     const before = openId; openId = x.id; heardLast = null; allTalk.delete(x.id); read(x);
-    audio.pause(); hush(); seek(x.t0 ?? 0); unfollow();
+    audio.pause(); hush(); show(x); unfollow();
     if (before != null && before !== x.id && lineOf(before)) redraw(lineOf(before));
     redraw(x); loadBox(x);
     const r = rows.find((r) => r.line === x), box = $('sScroll');
@@ -552,18 +592,20 @@
   }
   let pendingNote = null;
   function toNote() {
-    const n = pendingNote != null && notes.find((n) => n.id === pendingNote), x = n && lineOf(n.line_id);
+    const n = pendingNote != null && notes.find((n) => n.id === pendingNote), x = n && home(n);
     if (!x) return;
     pendingNote = null; openLine(x, { scroll: true });
   }
   // one card per discussed line, made by the same code as a film's notes
   function cards() {
     if (!data) return;
-    const L = $('notes'), keep = L.scrollTop, filter = server().filter();
+    const L = $('notes'), keep = L.scrollTop;
     L.replaceChildren();
     const inOrder = [], seenShot = new Set();
     for (const x of data.lines) { for (const id of x.shots || []) if (!seenShot.has(id)) { seenShot.add(id); const p = pics.find((p) => String(p.shot.id) === String(id)); if (p) inOrder.push(p); } inOrder.push(x); }
-    const all = inOrder.filter((x) => talk(x).length), shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? open(x) : !open(x)) || x.id === openId);
+    const all = inOrder.filter((x) => talk(x).length), toCheck = (x) => talk(x).some(isFixed), stillOpen = (x) => open(x) && talk(x).some(isOpen), gone = notes.filter((n) => !home(n));
+    const filter = server().tabs({ fixed: all.filter(toCheck).length + gone.filter(isFixed).length, pend: all.filter(stillOpen).length + gone.filter(isOpen).length, all: all.length + gone.length }, vid);
+    const shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? stillOpen(x) : toCheck(x)) || x.id === openId);
     for (const x of shown) {      // in the order of the script
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
@@ -575,16 +617,21 @@
       if (out_) n.nid = out_.id;
       const d = server().noteCard(n, {
         picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), onV: talk(x).some((n) => n.onv) ? W.onVersion(talk(x).findLast((n) => n.onv).onv) : '', label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
-        state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
+        state: toCheck(x) ? { cls: 'fixed', text: server().words().s_fixed } : unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
         remove: n.mine && msgs.length === 1 ? async () => { await server().post(`/api/notes/${vid}/${first.id}`, { action: 'delete', author: server().author(), browser: server().browser }); notes = notes.filter((m) => m.id !== first.id); redraw(x); } : null,
       });
+      if (toCheck(x)) {
+        const row = el('div', 'acts'), W_ = server().words(), say = (label, status, cls) => { const b = button(cls, label, (e) => { e.stopPropagation(); decide(x, status); }); row.append(b); };
+        say(W_.good, 'approved', 'btn small primary'); say(W_.notYet, 'still_there', 'btn small');
+        d.querySelector('.nbody').append(row);
+      }
       L.append(d);
     }
-    for (const note of notes.filter((n) => !home(n))) {      // its shot or line is gone: kept, and it says from where
+    for (const note of gone) {      // its shot or line is gone: kept, and it says from where
       const picked = openGone === note.id;
-      if (filter !== 'all' && (filter === 'pend') !== (note.status !== 'approved') && !picked) continue;
+      if (filter !== 'all' && !(filter === 'pend' ? isOpen(note) : isFixed(note)) && !picked) continue;
       L.append(server().noteCard({ ...note, mine: false }, { plain: true, picked, label: W.onVersion(note.version), onV: short(note.line || '', 5), state: note.status === 'approved' ? { cls: 'approved', text: W.settled } : null,
         go: () => { openGone = openGone === note.id ? null : note.id; cards(); } }));
     }
@@ -688,8 +735,15 @@
     const c = $('bDraw'), im = $('bPic'); if (!im.naturalWidth) return;
     const k = Math.min($('bStage').clientWidth / im.naturalWidth, $('bStage').clientHeight / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * 2; c.height = h * 2;
-    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
+    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver && isOpen(n) && (!n.pic || n.pic === fileOf(stageKey.split('|')[1]))).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
+  }
+  function onScreen() {      // the picture a note written now is about
+    if (!boarded() || $('bPic').hidden) return {};
+    const [shot, image] = stageKey.split('|'), cell = data.shots.find((s) => String(s.id) === shot);
+    if (!cell || !image) return {};
+    const a = shotsAt(cell.board || '').find((a) => a.s === cell);
+    return { pic: fileOf(image), of: cell.name ?? String(cell.id), into: Math.max(0, Math.round((audio.currentTime - (a?.t ?? 0)) * 100) / 100) };
   }
   async function drawn() {      // what goes with a note on a picture: the shapes, and the picture with them on it
     if (!strokes.length) return {};
@@ -706,9 +760,14 @@
   }
   function screen() {      // the picture of this moment
     if (!boarded()) return;
-    const t = audio.currentTime, open = openId != null && lineOf(openId), a = shotNow(t), held = open?.kind === 'shot' && audio.paused ? shotsAt().find((b) => b.s === open.shot) : null, now = held || a;
-    const files = now.s.images || [], into = t - now.t, k = now.s.at ? Math.max(0, now.s.at.findLastIndex((a) => a <= into + 0.001))
+    const t = audio.currentTime, open = openId != null && lineOf(openId), a = shotNow(t), held = open?.kind === 'shot' && audio.paused ? shotsAt().find((b) => b.s === open.shot) : null;
+    let now = held || a;
+    if (!audio.paused || (pin && pin.id !== openId)) pin = null;
+    const held_ = pin && shotsAt(pin.cell.board || '').find((a) => a.s === pin.cell);
+    if (held_) now = held_;
+    const files = now.s.images || [], into = t - now.t, k = held_ ? pin.k : now.s.at ? Math.max(0, now.s.at.findLastIndex((a) => a <= into + 0.001))
       : Math.max(0, Math.min(files.length - 1, Math.floor((into / Math.max(0.1, now.end - now.t)) * files.length)));      // else an even share each
+    before(open || null);
     const key = `${now.s.id}|${files[k]}`;
     const film = data.scene?.film, reel = filmEl(film);
     reel.hidden = !film || !!files[k]; if (!reel.hidden && !audio.paused) reel.pause();
@@ -927,7 +986,7 @@
   // ---------------------------------------------------------------- the player
   const dur = () => audio.duration || wave?.peaks.length / wave?.rate || Math.max(0, ...data.lines.map((x) => x.t1 || 0));
   const when = (n) => lineOf(n.line_id)?.t0 ?? n.t;
-  const seek = (t) => { audio.currentTime = Math.max(0, Math.min(t, dur() || t)); tick(); };
+  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, dur() || t)); tick(); };
   const play = () => { if (audio === live) unlock(); hush(); return audio.play().catch(() => {}); };
   const toggle = () => (audio.paused ? play() : audio.pause());
   function lineNow(t) { let at = -1; data.lines.forEach((x, i) => { if (x.kind !== 'cut' && x.t0 != null && x.t0 <= t + 0.02) at = i; }); return at; }

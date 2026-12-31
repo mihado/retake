@@ -239,6 +239,7 @@ def main(argv=None):
     s = sub.add_parser('fixed', help='mark a note fixed, say what changed and where to look')
     s.add_argument('project'); s.add_argument('video'); s.add_argument('note', type=int); s.add_argument('text')
     s.add_argument('--at', help='where to look in the fixed version, e.g. 1:09.5'); s.add_argument('--version', type=int)
+    s.add_argument('--shot', help="storyboard: the shot to look at, e.g. S3-bowl"); s.add_argument('--picture', help='and its picture: a number from 1, or the file name')
     s.add_argument('--as', dest='author', default='Agent')
     s = sub.add_parser('answers', help='the choices tapped on the page'); s.add_argument('project'); s.add_argument('--take', help='item id: acted on, it can no longer be changed')
     s = sub.add_parser('take', help="say who is fixing a note ('' to clear)")
@@ -416,8 +417,8 @@ def main(argv=None):
                 m, _, s = a.at.rpartition(':')
                 at = int(m or 0) * 60 + float(s)
             n = store.fixed_note(store.get_project(a.project), a.video, a.note, a.text, author=a.author,
-                                 version=a.version, at=at)
-            print(f'Note #{n["id"]}: fixed in v{n["fixed_in"]}' + (f', look at {a.at}' if a.at else ''))
+                                 version=a.version, at=at, shot=a.shot, picture=a.picture)
+            print(f'Note #{n["id"]}: fixed in v{n["fixed_in"]}' + (f', look at {a.at}' if a.at else '') + (f', look at {a.shot or "its shot"} picture {a.picture or 1}' if a.shot or a.picture else ''))
     except store.RetakeError as e:
         print(f'retake: {e}', file=sys.stderr)
         return 1

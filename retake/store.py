@@ -487,20 +487,23 @@ def take_note(project: dict, vid: str, nid: int, who: str) -> dict:
 
 
 def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'Agent', version: int | None = None,
-               at: float | None = None) -> dict:
-    """Mark fixed, say what changed, and optionally where to look in the fixed version."""
+               at: float | None = None, shot: str | None = None, picture: str | None = None) -> dict:
+    """Mark fixed, say what changed, and optionally where to look: a second of the fixed version, or on a
+    storyboard a shot and its picture (its number from 1, or its file)."""
     n = reply_note(project, vid, nid, text=text, author=author, fixed=True, fixed_in=version)
     video = get_video(project, vid, with_probe=False)
     with editing_notes(project, video['id'], video) as data:
         m = _find(data, nid)
         m['taken_by'] = (author or 'Agent')[:40]
-        m['look'] = {'v': n['fixed_in'], 't': round(at, 3)} if at is not None else None
+        look = ({'t': round(at, 3)} if at is not None else {}) | ({'shot': str(shot)[:120]} if shot else {}) \
+            | ({'picture': os.path.basename(str(picture))[:160]} if picture else {})
+        m['look'] = {'v': n['fixed_in']} | look if look else None
     return m
 
 
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None, lang=None, line_id=None, shot=None) -> dict:
+             browser: str | None = None, lang=None, line_id=None, shot=None, pic=None, into=None, of=None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -542,6 +545,10 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
             if x:
                 note['line_id'] = x.get('id')
                 note['line'] = (x.get('text') or ' '.join(w for k, w in x.get('parts') or [] if k == '-'))[:500]
+        if pic:      # the picture that was on screen: its file, the shot's name, and how far into the shot
+            note['pic'] = os.path.basename(str(pic))[:160]
+            note['of'] = str(of or '')[:120]
+            note['into'] = round(max(0.0, _num(into or 0)), 2)
         if lang in (ver.get('langs') or []):
             note['lang'] = lang      # which sound the person was hearing
         if browser_hash(browser):

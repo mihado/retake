@@ -600,7 +600,8 @@ class Handler(BaseHTTPRequestHandler):
             if kind == 'note':
                 made = store.add_note(p, iid, text=str(b.get('text') or ''), author=by, version=b.get('version'), t=b.get('t') or 0, t2=b.get('t2'),
                                       pin=b.get('pin'), drawing=b.get('drawing'), image_data_url=b.get('image'), browser=b.get('browser'),
-                                      lang=b.get('lang'), line_id=b.get('line_id'), shot=b.get('shot'))['id']
+                                      lang=b.get('lang'), line_id=b.get('line_id'), shot=b.get('shot'),
+                                      pic=b.get('pic'), into=b.get('into'), of=b.get('of'))['id']
             elif kind == 'reply':
                 store.reply_note(p, iid, int(b['note']), text=b.get('text') or '', author=by, kind='person')
                 made = b['note']
@@ -861,7 +862,8 @@ class Handler(BaseHTTPRequestHandler):
             n = store.add_note(p, m.group(1), text=str(data.get('text') or ''), author=str(data.get('author') or ''),
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
-                               browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'), shot=data.get('shot'))
+                               browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'), shot=data.get('shot'),
+                               pic=data.get('pic'), into=data.get('into'), of=data.get('of'))
             return self.send_json({'note': n | {'mine': True, 'browser': None}, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:
