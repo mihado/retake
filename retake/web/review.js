@@ -750,6 +750,7 @@
     if (location.hash !== hash || thingKey !== key) return;
     if (!inbox) { thingKey = ''; return; }
     const row = rowOf(id); if (!row) { thingKey = ''; return; }
+    if (row.kind !== 'sound' && versionOf(row.id)) { thingKey = ''; return; }      // it has its own page with the same buttons: no window on top
     const host = (inbox.items || []).find((r) => (r.questions || []).some((q) => q.id === id));
     let media = itemCardMedia(row, host && !row.picture ? host : row);
     const fv = versionOf(row.id);
