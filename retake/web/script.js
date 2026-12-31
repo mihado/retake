@@ -86,7 +86,7 @@
     x ? redraw(x) : cards();
   }
   function verdictRow(d, list, x) {      // always in view: one tap
-    const row = el('div', 'checks'), W_ = server().words(), say = (label, status, cls) => row.append(button(cls, label, (e) => { e.stopPropagation(); decide(list, status, x); }));
+    const row = el('div', 'checks'), W_ = server().words(), say = (label, status, cls) => row.append(button(cls, label, () => decide(list, status, x)));
     say(W_.good, 'approved', 'btn small primary'); say(W_.notYet, 'still_there', 'btn small');
     d.querySelector('.nbody').append(row);
   }
