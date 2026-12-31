@@ -24,7 +24,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import film, inbox, mcp, media, script, store, tunnel, voice
+from . import film, filmmap, inbox, mcp, media, script, store, tunnel, voice
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -33,7 +33,7 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 DEFAULT_PORT = 8780
 MAX_BODY = 12 * 1024 * 1024
 TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
-STATIC = {'grafite.css', 'timing.js', 'script.js', 'review.js', 'review.css', 'icon.svg'}
+STATIC = {'grafite.css', 'timing.js', 'script.js', 'scene.js', 'review.js', 'review.css', 'icon.svg'}
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
 VOICE_LIMIT = (1500, 600.0)      # new lines the voice makes for one link; what is kept costs nothing
@@ -385,6 +385,10 @@ class Handler(BaseHTTPRequestHandler):
                 base, n = store.split_version(os.path.splitext(store.EXAMPLE_FILE)[0])
                 cfg |= {'folder': p['folder'], 'example': [store.EXAMPLE_FILE, n, base]}
             return self.page('review.html', cfg)
+        if rest == '/api/map':
+            return self.send_json(filmmap.overview(p, self.who()[1]))
+        if (m := re.fullmatch(r'/(?:api/(script|notes|open)|shot|img|attach)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
+            return self.scene_get(p, rest.split('/')[2] if m.group(1) else rest.split('/')[1], m.group(2), m.group(3) or '')
         if rest == '/api/project':
             vids = store.scan(p)
             out = []
@@ -396,9 +400,15 @@ class Handler(BaseHTTPRequestHandler):
                     media.thumb(p, v['id'], x)
                 out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
                             'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
+            for part in filmmap.overview(p, self.who()[1]).get('parts') or []:      # each scene is a thing to open
+                for sc in part['scenes']:
+                    out.append({'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'latest': 1, 'kind': 'sound', 'notes': {'total': 0}, 'notes_mtime': 0,
+                                'versions': [{'v': 1, 'script': True, 'ready': True}]})
             return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner(), 'app': app_version()})
         if rest == '/api/list':
-            return self.send_json(inbox.listing(p))
+            got = inbox.listing(p)
+            self.by_scene(p, got)
+            return self.send_json(got)
         m = re.fullmatch(r'/api/open/([a-z0-9-]{1,120})', rest)
         if m:
             inbox.open_item(p, m.group(1))
@@ -471,6 +481,104 @@ class Handler(BaseHTTPRequestHandler):
                                    os.path.join(p['folder'], 'review'), cache='max-age=30')
         return self.not_found()
 
+    # ------------------------------------------------ a scene's page: put together from its script and boards
+    def item_notes(self, p, item):
+        """An item's notes as its own page gets them."""
+        who, name = self.who()
+        taps = inbox.answers(p)
+        notes = [{k: x for k, x in n.items() if k not in ('browser', 'history')} | {'mine': store.mine(n, who, name)}
+                 for n in store.read_notes(p, item)['notes']]
+        for n in notes:
+            n['replies'] = [r | {'chosen': taps.get(f'{item}#{n["id"]}.{i}', {}).get('choice')} if r.get('choices') else r
+                            for i, r in enumerate(n.get('replies') or [])]
+        return notes
+
+    def scene_get(self, p, what, sid, tail):
+        if what == 'open':
+            return self.send_json({'ok': True})
+        sc = filmmap.build(p, sid, self.who()[1])
+        here = lambda i: store.version_of(store.get_video(p, i), None)
+        if what == 'script':
+            have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
+            d = sc['doc']
+            return self.send_json({'script': d, 'agent': p.get('agent') or '', 'prev': None, 'next': None, 'moved': {},
+                                   'verdicts': filmmap.verdicts(p, sc), 'voice': bool(voice.configured()),
+                                   'wording': script.wording(p, sc['script'], script.load(p, here(sc['script']))) if have(sc['script']) else {}})
+        if what == 'notes':
+            items = {v['id'] for v in store.scan(p, with_probe=False)}
+            mtime = max([store.notes_mtime(p, i) for i in sc['items'] if i in items] or [0])
+            return self.send_json({'notes': filmmap.notes(p, sc, lambda i: self.item_notes(p, i) if i in items else []), 'mtime': mtime})
+        if what == 'img' and (m := re.fullmatch(r'(\d{1,8})\.jpg', tail)):
+            k, nid = divmod(int(m.group(1)), filmmap.STEP)
+            if k < len(sc['items']):
+                return self.serve_file(os.path.join(p['folder'], store.image_rel(sc['items'][k], nid)), p['folder'], cache='no-cache')
+        if what == 'attach' and re.fullmatch(r'[\w-]{1,60}\.[a-z0-9]{2,5}', tail):
+            for item in sc['items']:
+                f = os.path.join(p['folder'], 'review', item, 'attach', tail)
+                if os.path.isfile(f):
+                    return self.serve_file(f, p['folder'])
+        if what == 'shot':
+            name = unquote(tail.partition('/')[2])
+            got = next((f for s in sc['doc']['shots'] for f in s['images'] if f == name), None)
+            if got:
+                item, v, file = got.split('~', 2)
+                if v == '0':
+                    return self.serve_file(os.path.join(inbox.source(), file), inbox.source(), cache='no-cache')
+                return self.serve_file(script.picture(p, item, store.version_of(store.get_video(p, item), int(v)), file), p['folder'], cache='no-cache')
+        return self.not_found()
+
+    def scene_post(self, p, rest, kind, sid, data):
+        """Send a write made on a scene's page to the item it belongs to, and answer in the scene's terms.
+        Returns the new path, or None when it has been answered here."""
+        sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''))
+        if kind == 'verdict':      # about the line as this page shows it, with what it was before
+            changes = {x['id'] for x in sc['doc']['lines'] if script.changed(x)}
+            done = filmmap.verdicts(p, sc)
+            if data.get('all'):
+                skip = {str(x) for x in (data.get('skip') or [])[:2000]}
+                for i in changes - set(done) - skip:
+                    script.record(p, sc['script'], sc['doc'], line_id=i, verdict='good', by=str(data.get('author') or ''))
+            else:
+                script.record(p, sc['script'], sc['doc'], line_id=data.get('line'), verdict=data.get('verdict'), by=str(data.get('author') or ''))
+            self.send_json({'verdicts': filmmap.verdicts(p, sc)})
+            return None
+        to, item = filmmap.route(sc, rest, data)
+        if kind == 'voice' and data.get('which') == 'old':      # the earlier words are on this page's line, not the script's
+            x = script.line_of(sc['doc'], data.get('line'))
+            if x:
+                data.update(which='text', text=script.spoken(x, 'old')[0])
+        send = self.send_json
+
+        def back(obj, *a):
+            if isinstance(obj, dict) and isinstance(obj.get('note'), dict) and item in sc['items']:
+                obj = obj | {'note': filmmap.place(p, sc, item, obj['note'])}
+            return send(obj, *a)
+        self.send_json = back
+        return to
+
+    def by_scene(self, p, got):
+        """On the list of what waits, a board is its scene: one row, with the board's questions on it."""
+        over = filmmap.overview(p, self.who()[1])
+        if not over:
+            return
+        of = {b: sc for part in over['parts'] for sc in part['scenes'] for b in sc['boards']}
+        rows, seen_ = [], {}
+        for r in got['items']:
+            sc = of.get(r['id'])
+            if not sc:
+                rows.append(r)
+                continue
+            if sc['id'] not in seen_:
+                seen_[sc['id']] = r | {'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'choices': [], 'answer': None, 'questions': []}
+                rows.append(seen_[sc['id']])
+            row = seen_[sc['id']]
+            row['text'] = f'{sc["shots"]} shot{"" if sc["shots"] == 1 else "s"}, {sc["drawn"]} of {sc["lines"]} lines have pictures'
+            row['questions'] += [q for q in r.get('questions') or [] if q['what'] != 'tracks']
+            if r['choices']:      # the item that is judged now comes before what it took over
+                row['questions'] = [q for q in row['questions'] if q['what'] != 'board'] + [{'id': r['id'], 'what': 'board'}]
+            got['replaced'].append(r)
+        got['items'] = rows
+
     def project_post(self, token, rest):
         p = store.project_by_token(token)
         if not p:
@@ -481,6 +589,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
+        if (m := re.fullmatch(r'/api/(notes|wording|voice|verdict|choose)/(scene-[a-z0-9-]{1,40})(/.*)?', rest)) and filmmap.is_scene(p, m.group(2)):
+            rest = self.scene_post(p, rest, m.group(1), m.group(2), data)
+            if rest is None:
+                return
         m = re.fullmatch(r'/api/verdict/([a-z0-9-]{1,120})', rest)
         if m:
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(data.get('version') or 0) or None))
