@@ -129,7 +129,7 @@
   try { lang = localStorage.getItem('retake-lang') || ''; } catch {}
   const LANGS = { vie: 'Tiếng Việt', eng: 'English' };
   const track = (vid, n) => Math.max(0, (project?.videos.find((x) => x.id === vid)?.versions.find((y) => y.v === n)?.langs || []).indexOf(lang));
-  const curLang = () => (ver.langs || [])[track(video.id, ver.v)];
+  const curLang = () => (ver?.langs || [])[track(video.id, ver.v)];
   const mediaUrl = (vid, n) => `${CFG.base}/media/${vid}/${n}` + (track(vid, n) ? `?a=${track(vid, n)}` : '');
   let switching = false;
   // the new file shows black until it has sought: hold the old picture, and take no drawing or note meanwhile
@@ -231,6 +231,7 @@
     if (!isPic() && v.readyState < 1) v.addEventListener('loadedmetadata', () => goNote(note), { once: true });
   }
   function route() {
+    window.SCENE.header();
     const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(\d+))?/);
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
@@ -604,6 +605,7 @@
 
   // ---------------------------------------------------------------- player
   function tick() {
+    if (!video || !ver) return;      // the film element still reports after its page is left
     const t = v.currentTime;
     if (loopOn && range.a != null && range.b != null && !v.paused && t >= range.b) v.currentTime = range.a;
     const seen = posterUp() ? ver.poster : t;      // the clock names the picture on the screen
@@ -1034,7 +1036,7 @@
       if (!o.plain && isPicked) sawNote(n);
       const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
       const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
-      d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.id)}</div>
+      d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.num ?? n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
         ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${unread ? `<span class="label fixed">${esc(W.newAnswer)}</span>` : n.taken_by && !answered && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
@@ -1382,6 +1384,6 @@
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
     noteCard, toast, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => { seenApp(project); route(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
