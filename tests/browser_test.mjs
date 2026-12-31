@@ -597,6 +597,38 @@ try {
   await shot(2).click();
   assert.match(await page.locator('.note.picked').innerText(), /about the red one/, 'it followed its shot to the new number');
   assert.doesNotMatch(await page.locator('.note.picked').innerText(), /on version/);
+  // a mark is drawn on its own picture only: nothing before it, nothing on a later one
+  await page.goto(url + '#/f');
+  await page.locator('#txt').waitFor();
+  const seek = (t) => page.evaluate((t) => new Promise((ok) => { const v = document.querySelector('video'); v.pause(); v.addEventListener('seeked', () => setTimeout(ok, 150), { once: true }); v.currentTime = t; }), t);
+  await seek(1.51);
+  await page.locator('[data-tool="pin"]').click();
+  await page.locator('#ov').click({ position: await page.locator('#ov').evaluate((o) => ({ x: o.clientWidth * 0.4, y: o.clientHeight * 0.3 })) });
+  await page.locator('#txt').fill('a mark for one picture');
+  await page.locator('#add').click();
+  await page.locator('.note', { hasText: 'a mark for one picture' }).waitFor();
+  const inked = () => page.locator('#ov').evaluate((o) => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].filter((x, i) => i % 4 === 3 && x > 0).length; });
+  await seek(1.0); assert.equal(await inked(), 0, 'not before its time');
+  await seek(1.51); assert.ok((await inked()) > 0, 'on its picture');
+  await seek(1.9); assert.equal(await inked(), 0, 'not on a later picture while paused');
+  await seek(1.3); assert.equal(await inked(), 0);
+  await page.locator('.note', { hasText: 'a mark for one picture' }).locator('.t').click();
+  await page.waitForTimeout(500); assert.ok((await inked()) > 0, 'selecting the note goes to its picture');
+  // playing: the mark stays a moment after its picture, and goes at once where the picture changes
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=320x180:r=25:d=2', '-f', 'lavfi', '-i', 'color=blue:s=320x180:r=25:d=2', '-filter_complex', '[0][1]concat=n=2,format=yuv420p', path.join(films, 'cutty_v1.mp4')]);
+  const markAt = async (t, wait) => {
+    fs.mkdirSync(path.join(films, 'review'), { recursive: true });
+    fs.writeFileSync(path.join(films, 'review', 'cutty.json'), JSON.stringify({ next_id: 2, notes: [{ id: 1, version: 1, t, t2: null, frame: Math.round(t * 25), frame2: null, text: 'here', author: 'T', created: '2026-01-01T00:00:00+0000', pin: [0.4, 0.3], drawing: [], status: 'open', fixed_in: null, replies: [], image: null }] }));
+    await page.goto(url + '#/cutty');
+    await page.reload();
+    await page.locator('.note').waitFor();
+    await seek(t);
+    await page.locator('#ov').evaluate((o) => { window.__ink = () => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].some((x, i) => i % 4 === 3 && x > 0); }; });
+    return page.evaluate((wait) => new Promise((ok) => { const v = document.querySelector('video'); v.muted = true; v.play(); const look = () => (v.currentTime >= wait ? (ok(window.__ink()), v.pause()) : requestAnimationFrame(look)); look(); }), wait);
+  };
+  assert.equal(await markAt(0.5, 1.0), true, 'still there half a second later while playing');
+  assert.equal(await markAt(0.5, 1.8), false, 'gone after a second');
+  assert.equal(await markAt(1.6, 2.3), false, 'never across a cut');
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
