@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -110,6 +110,7 @@
 
   let toastT = null;
   function toast(msg, opts = {}) {
+    if (justQueued && (msg === W.saved || msg === W.saved1)) msg = W.keptUnsent;
     const el = $('toast'); el.className = 'toast' + (opts.warn ? ' warn' : ''); el.innerHTML = ''; el.append(document.createTextNode(msg));
     if (opts.action) { const b = document.createElement('button'); b.textContent = opts.action[0]; b.onclick = () => { el.hidden = true; opts.action[1](); }; el.append(b); }
     el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (el.hidden = true), opts.ms || 2600);
@@ -560,10 +561,12 @@
     paintWays();
   }
   const queueable = (path, body) => /^\/api\/(notes|verdict|wording|answer|choose|discard)\//.test(path) && !body?.undo && !['edit', 'delete', 'fixed'].includes(body?.action);
+  let justQueued = false;      // the last write waits: don't say it has been delivered
   async function post(path, body) {
     if (queueable(path, body)) {
       if ((forced || mainWay()) === 'queue') body = { ...body, queue: true };
       forced = null;
+      justQueued = !!body.queue;
     }
     try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; setTimeout(loadQueue); return r; }
     catch (e) { toast(String(e.message || '').length > 3 && !/^\d+$/.test(e.message) ? e.message : W.notSaved, { warn: true, ms: 5000 }); throw e; }
