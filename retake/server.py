@@ -608,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
         return script.edition(d, iid, language)
 
     def script_voice(self, d):
-        return bool(voice.configured()) and (not d.get('translation') or os.environ.get('RETAKE_ENGLISH_VOICE', '1') == '1')
+        return bool(voice.configured()) and (not d.get('translation') or os.environ.get('RETAKE_ENGLISH_VOICE') == '1')
 
     def script_notes(self, notes):
         query = parse_qs(urlparse(self.path).query)
