@@ -511,6 +511,55 @@ try {
   await page.locator('.note.picked .nimg').waitFor();
   assert.match(await page.locator('.note.picked').innerText(), /shot 2/);
   assert.match(run('notes', 'T'), /the river should be wider[\s\S]*on shot 2: Blue/);
+  // two sets of pictures over the same words: one above the other on one clock; press a row to switch; pauses in the rows
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'c_v1x.wav'));
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'two_v1.wav'));
+  fs.writeFileSync(path.join(films, 'two_v1.script.json'), JSON.stringify({ lang: 'en',
+    boards: [{ id: 'A', title: 'say it', shots: [{ id: '1', title: 'Red', images: ['a.png'], secs: 1.5 }, { id: '2', title: 'Blue', images: ['b.png'], secs: 20 }] },
+      { id: 'B', title: 'show it', shots: [{ id: '1', title: 'Red', images: ['a.png'], secs: 1.5 }, { id: '2', title: 'Green', images: ['c.png'], secs: 10 }, { id: '3', title: 'Gray', images: ['d.png'], secs: 10 }] }],
+    lines: [{ id: 'a', kind: 'say', text: 'The red one stands by the water.', shots: { A: ['1'], B: ['1'] } }, { id: 'b', kind: 'say', text: 'Incomprehensibilities.', shots: { A: ['2'], B: ['2'] } }, { id: 'c', kind: 'pause', secs: 1, shots: { A: ['2'], B: ['3'] } }] }));
+  await page.goto(url + '#/two');
+  await page.reload();
+  await page.locator('.bshots').nth(1).waitFor();
+  await made();
+  assert.deepEqual(await page.locator('.bname').allInnerTexts(), ['A · say it', 'B · show it']);
+  assert.equal(await page.locator('.bshots[data-board="B"] .bshot.same').count(), 1, 'what both boards show alike is quiet');
+  assert.equal(await page.locator('.bshots[data-board="A"] .bshot.same').count(), 0);
+  const starts = () => page.locator('.bline').evaluateAll((x) => x.map((b) => +b.dataset.start));
+  const timesBefore = await starts();
+  await page.locator('#sPlay').click();
+  await page.waitForTimeout(900);
+  await page.locator('.bname', { hasText: 'B · show it' }).click();
+  assert.equal(await page.locator('#sPlay').getAttribute('class').then((c) => c.includes('playing')), true, 'switching keeps playing');
+  assert.deepEqual(await starts(), timesBefore, 'the words keep their time');
+  await page.locator('#sPlay').click();
+  assert.equal(await page.locator('.bshots[data-board="A"] .bshot.same').count(), 1);
+  await page.locator('.bshot[data-shot="B.3"]').click();
+  assert.equal(await page.locator('#sAt').innerText(), 'B, shot 3');
+  await page.locator('#sTxt').fill('too grey');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked').waitFor();
+  assert.match(run('notes', 'T'), /too grey[\s\S]*on B, shot 3: Gray/);
+  await page.locator('body').press('Escape');
+  const short_ = page.locator('.bline[data-of="b"]');
+  assert.equal(await short_.locator('span').evaluate((e) => getComputedStyle(e).visibility), 'hidden');
+  const place = await short_.boundingBox();
+  await short_.hover();
+  assert.equal(await short_.locator('span').evaluate((e) => getComputedStyle(e).visibility), 'visible', 'a short line says itself when pointed at');
+  assert.deepEqual(await short_.boundingBox(), place, 'and nothing moves');
+  const second = async () => (await starts())[1];
+  const was = await second();
+  await short_.hover();
+  await page.locator('.bline[data-of="b"] + .bgap').click();
+  await page.locator('.btrack .pausepick button', { hasText: /^2$/ }).click();
+  await settle();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(films, 'wording.json'), 'utf8')).items.two.b.pause_before, 2);
+  assert.ok((await second()) > was, 'the line starts later');
+  await page.locator('.bline.bpause').click();
+  await page.locator('.btrack .pausepick button', { hasText: /^0\.5$/ }).click();
+  await settle();
+  await settle();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(films, 'wording.json'), 'utf8')).items.two.c.secs, 0.5);
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
