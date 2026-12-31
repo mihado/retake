@@ -74,7 +74,7 @@
     const url = `${server().base}/img/${vid}/${n.id}.jpg`;
     if (!b) { b = el('button'); b.id = 'bBefore'; b.type = 'button'; b.append(el('img'), el('span')); box.append(b); }
     b.lastChild.textContent = server().words().before; b.firstChild.alt = server().words().before;
-    if (b.firstChild.dataset.of !== url) { b.firstChild.dataset.of = url; b.firstChild.src = url; }
+    if (b.firstChild.dataset.url !== url) { b.firstChild.dataset.url = url; b.firstChild.src = url; }
     b.onclick = () => server().big({ kind: 'picture' }, url);
   }
   async function decide(list, status, x) {      // "good" or "not yet" on fixes that wait
