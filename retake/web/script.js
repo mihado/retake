@@ -966,7 +966,10 @@
         const snippet = el('span', null, words_), notice = languageNotice(r.x);
         if (r.x.translation === 'missing' && r.x.kind !== 'pause') snippet.lang = 'vi';
         b.title = notice ? `${words_} · ${notice}` : words_;
-        if (notice) b.setAttribute('aria-label', b.title);
+        if (notice) {
+          b.setAttribute('aria-label', b.title);
+          b.append(el('small', 'langmark', notice));
+        }
         b.append(snippet);
         if (r.over) b.append(el('small', 'over', `+${r.over.toFixed(1)} s`));
         if (talk(r.x).length) b.append(el('i', 'dot'));
