@@ -46,7 +46,9 @@
   const talk = (x) => notes.filter((n) => home(n) === x).sort((a, b) => a.id - b.id);
   // ---------------------------------------------------------------- a note belongs to a picture, not only to a shot
   const fileOf = (image) => String(image || '').split('~').pop();
-  const isFixed = (n) => n.status === 'fixed', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
+  const isFixed = (n) => n.status === 'fixed' || n.status === 'approved', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
+  // what of a line's talk waits on the reviewer: buttons to tap, a wording or a proposal to decide
+  const wants = (x) => talk(x).some(going) && (talk(x).some((n) => server().needs(n) && !n.proposal && !(n.replies || []).some((r) => r.wording)) || (!picked_(x) && talk(x).some((n) => server().needs(n))) || proposed_(x) && !verdicts[x.id]?.verdict);
   function aim(n) {      // {cell, k}: the picture a note is about now — where its fix shows, else where it was written
     const look = n.status !== 'open' ? n.look : null;      // fixed, and still so after "good" or "not yet"
     const name = look?.shot || (look?.picture ? n.of || String(n.shot || '').split('~').pop() : n.of);
@@ -85,16 +87,16 @@
     }
     x ? redraw(x) : cards();
   }
-  function verdictRow(d, list, x) {      // always in view: one tap
-    const row = el('div', 'checks'), W_ = server().words(), say = (label, status, cls) => row.append(button(cls, label, () => decide(list, status, x)));
-    say(W_.good, 'approved', 'btn small primary'); say(W_.notYet, 'still_there', 'btn small');
+  function verdictRow(d, list, x) {      // silence means it is good
+    const row = el('div', 'checks');
+    row.append(button('btn small', server().words().notRight, () => decide(list, 'still_there', x)));
     d.querySelector('.nbody').append(row);
   }
   function checkCard(x, note) {      // one fixed note: what was said, the answer, its own picture, two taps
     const replies = (note.replies || []).filter((r) => r.text || r.attach).slice(-1);
     const d = server().noteCard({ ...note, mine: false, image: null, replies, t: x?.t0 ?? note.t, t2: null }, {
       plain: true, picked: !!x && openId === x.id && pin?.note === note.id, label: !x ? W.onVersion(note.version) : x.kind === 'shot' ? shotName([x.shot.id]) : short(nowText(x), 3), onV: '',
-      state: { cls: 'fixed', text: server().words().s_fixed }, go: () => (x ? openLine(x, { scroll: true, note }) : null) });
+      state: null, go: () => (x ? openLine(x, { scroll: true, note }) : null) });
     verdictRow(d, [note], x);
     return d;
   }
@@ -109,7 +111,7 @@
   }
   const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
-  const unread = (x) => answers(x) > (seen[x.id] || 0);
+  const unread = (x) => answers(x) > (seen[x.id] || 0) && talk(x).some((n) => n.proposal || server().asked(n));      // an answer to a question or offer of theirs, or a new proposal
   // chosen means settled, unless the reviewer's last word there is still waiting for an answer
   const picked_ = (x) => !!(verdicts[x.id]?.verdict || own[x.id]?.own || own[x.id]?.say_as || own[x.id]?.pause_before != null || own[x.id]?.secs != null);
   const waiting = (x) => { const m = said(x).at(-1); return !!m && m.kind !== 'agent' && !isWording(x, m.text || ''); };
@@ -618,11 +620,16 @@
     const inOrder = [], seenShot = new Set();
     for (const x of data.lines) { for (const id of x.shots || []) if (!seenShot.has(id)) { seenShot.add(id); const p = pics.find((p) => String(p.shot.id) === String(id)); if (p) inOrder.push(p); } inOrder.push(x); }
     inOrder.push(...pics.filter((p) => !seenShot.has(String(p.shot.id)) && !seenShot.has(p.shot.id)));      // a shot with no words is still a picture to talk about
-    const all = inOrder.filter((x) => talk(x).length), toCheck = (x) => talk(x).some(isFixed), stillOpen = (x) => open(x) && talk(x).some(isOpen), gone = notes.filter((n) => !home(n));
-    const filter = server().tabs({ fixed: notes.filter(isFixed).length, pend: all.filter(stillOpen).length + gone.filter(isOpen).length, all: all.length + gone.length }, vid);
-    if (filter === 'fixed') for (const x of all) for (const note of talk(x).filter(isFixed)) L.append(checkCard(x, note));
-    const shown = all.filter((x) => (filter === 'fixed' ? x.id === openId && !toCheck(x) : filter === 'all' || stillOpen(x) || x.id === openId));
-    for (const x of shown) {      // in the order of the script
+    const all = inOrder.filter((x) => talk(x).length), toCheck = (x) => talk(x).some(isFixed), stillOpen = (x) => !wants(x) && talk(x).some(isOpen), gone = notes.filter((n) => !home(n));
+    const done = notes.filter(isFixed), mine = all.filter(wants), theirs = all.filter(stillOpen);
+    let filter = server().filter();
+    server().tabs({ pend: mine.length + gone.filter(server().needs).length, fresh: filter === 'fixed' ? 0 : server().freshFixes(vid, done) });
+    if (filter === 'fixed') { server().sawFixes(vid, done); for (const x of all) for (const note of talk(x).filter(isFixed)) L.append(checkCard(x, note)); }
+    const listed = filter === 'all' ? all : filter === 'pend' ? mine : [];
+    // the line that is open is in view whatever the tab
+    const shown = all.filter((x) => listed.includes(x) || (x.id === openId && !(filter === 'fixed' && toCheck(x))));
+    const threads = [];
+    const thread = (x) => {      // in the order of the script
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
@@ -633,21 +640,27 @@
       if (out_) n.nid = out_.id;
       const d = server().noteCard(n, {
         picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), onV: talk(x).some((n) => n.onv) ? W.onVersion(talk(x).findLast((n) => n.onv).onv) : '', label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
-        state: toCheck(x) ? { cls: 'fixed', text: server().words().s_fixed } : unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
+        state: talk(x).some((n) => n.status === 'fixed') ? { cls: 'fixed', text: server().words().s_fixed } : unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
         remove: n.mine && msgs.length === 1 ? async () => { await server().post(`/api/notes/${vid}/${first.id}`, { action: 'delete', author: server().author(), browser: server().browser }); notes = notes.filter((m) => m.id !== first.id); redraw(x); } : null,
       });
       if (toCheck(x)) verdictRow(d, talk(x).filter(isFixed), x);
       L.append(d);
-    }
-    for (const note of gone) {      // its shot or line is gone: kept, and it says from where
+    };
+    const lost = (note) => {      // its shot or line is gone: kept, and it says from where
       const picked = openGone === note.id;
-      if (filter !== 'all' && !(filter === 'pend' ? isOpen(note) : isFixed(note)) && !picked) continue;
-      if (filter === 'fixed') { L.append(checkCard(null, note)); continue; }
+      if (filter === 'fixed' && isFixed(note)) return void L.append(checkCard(null, note));
       L.append(server().noteCard({ ...note, mine: false }, { plain: true, picked, label: W.onVersion(note.version), onV: short(note.line || '', 5), state: note.status === 'approved' ? { cls: 'approved', text: W.settled } : null,
         go: () => { openGone = openGone === note.id ? null : note.id; cards(); } }));
+    };
+    shown.forEach(thread);
+    if (filter === 'pend') {
+      const quiet = theirs.filter((x) => !shown.includes(x)), loose = gone.filter((n) => isOpen(n) && !server().needs(n));
+      if (!mine.length && !gone.some(server().needs) && notes.length) L.append(el('p', 'none', server().words().noneForYou));
+      server().onItLine(L, vid, theirs.length + loose.length, () => { quiet.forEach(thread); loose.filter((n) => openGone !== n.id).forEach(lost); }, helper());
     }
+    for (const note of gone) if (filter === 'all' || openGone === note.id || (filter === 'pend' ? server().needs(note) : isFixed(note))) lost(note);
     L.scrollTop = keep;
     L.querySelector('.picked')?.scrollIntoView({ block: 'nearest' });
     $('nonotes').hidden = L.children.length > 0; $('nonotes').textContent = W.noTalk;

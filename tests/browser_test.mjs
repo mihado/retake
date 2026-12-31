@@ -379,7 +379,9 @@ try {
   run('name', 'T', 't-2', 'The second part');
   await page.reload();
   await page.locator('.sl').first().waitFor();
-  assert.ok((await cards()).includes('is this right?'), 'an unanswered question stays to do');
+  assert.ok(!(await cards()).includes('is this right?'), 'their own question waits on the other side, not on them');
+  await page.locator('.notes .onit', { hasText: 'is on it:' }).click();
+  assert.ok((await cards()).includes('is this right?'), 'and is one tap away');
   assert.match(await page.locator('#sTxt').getAttribute('placeholder'), /Robin/);
   await line(1).click();
   await page.locator('#sTxt').fill('asked last, on an early line?');
@@ -592,6 +594,7 @@ try {
   fs.writeFileSync(path.join(films, 'h_v2.script.json'), heldBoard([{ id: '1', title: 'New first', images: ['c.png'], secs: 2 }, { ...door, id: '2' }], [{ id: 'a', kind: 'say', text: 'Other words now.', shots: ['1', '2'] }]));
   await page.reload();
   await page.locator('.bshot[data-shot="2"] .dot').waitFor();
+  await page.locator('.notes .onit').click();      // nothing to do there: it waits on the other side
   const gone = page.locator('.note', { hasText: 'still wanted here' });
   assert.match(await gone.innerText(), /on version 1/);
   await shot(2).click();
@@ -651,6 +654,7 @@ try {
   assert.match(run('notes', 'T', '--status', 'all'), /thought about it/);
   assert.match(run('answers', 'T'), /Words I am trying out/);
   await page.locator('.queuebar').waitFor({ state: 'hidden', timeout: 10000 });
+  await page.locator('.notes .onit[aria-expanded=false]').click();      // sent: it is being worked on
   await page.locator('.note:not(.queued)', { hasText: 'thought about it' }).waitFor({ timeout: 10000 });
   await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await other.close();
@@ -699,7 +703,7 @@ try {
     fs.writeFileSync(path.join(films, 'review', 'cutty.json'), JSON.stringify({ next_id: 2, notes: [{ id: 1, version: 1, t, t2: null, frame: Math.round(t * 25), frame2: null, text: 'here', author: 'T', created: '2026-01-01T00:00:00+0000', pin: [0.4, 0.3], drawing: [], status: 'open', fixed_in: null, replies: [], image: null }] }));
     await page.goto(url + '#/cutty');
     await page.reload();
-    await page.locator('.note').waitFor();
+    await page.locator('.notes .onit').waitFor();      // an open note: listed quietly, its mark still on the film
     await seek(t);
     await page.locator('#ov').evaluate((o) => { window.__ink = () => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].some((x, i) => i % 4 === 3 && x > 0); }; });
     return page.evaluate((wait) => new Promise((ok) => { const v = document.getElementById('v'); v.muted = true; v.play(); const look = () => (v.currentTime >= wait ? (ok(window.__ink()), v.pause()) : requestAnimationFrame(look)); look(); }), wait);

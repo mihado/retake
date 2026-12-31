@@ -15,11 +15,11 @@
       tPin: 'Point', tPen: 'Pen', tArrow: 'Arrow', tBox: 'Box', tCircle: 'Circle', cRed: 'Red', cYellow: 'Yellow', cBlue: 'Blue', undo: 'Undo last drawing (⌘Z)',
       playPause: 'Play / pause (space)', back1s: 'Back 1 second (shift ←)', back1f: 'Back 1 frame (←)', fwd1f: 'Forward 1 frame (→)', fwd1s: 'Forward 1 second (shift →)', speed: 'Speed', loop: 'Repeat the marked range (\\)',
       tlHint: 'Tap or drag to move · dots are notes', notePh: 'What should change here? E.g. the caption covers the face; the cut comes too early.',
-      rangeStart: 'Range start', rangeEnd: 'Range end', add: 'Add note', at: 'at', notes: 'Notes', fPending: 'To do', fFixed: 'Fixed', fAll: 'All', fCheck: 'Check', fOpen: 'Open', notYet: 'not yet', good: 'good', before: 'before',
+      rangeStart: 'Range start', rangeEnd: 'Range end', add: 'Add note', at: 'at', notes: 'Notes', fPending: 'To do', fFixed: 'Fixed', fAll: 'All', notRight: 'still not right', before: 'before', noneForYou: 'Nothing for you here.', onIt2: (who, n) => `${who} is on it: ${n}`,
       nameQ: 'What is your name?', nameWhy: 'It shows on your notes, so the editor knows who asked.', namePh: 'Your name', continue: 'Continue',
       helpTitle: 'How it works', frame: 'frame', range: 'range', drawing: 'drawing', drawings: 'drawings', point: 'point', remove: 'Remove',
       edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
-      waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed, check`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Scroll to move, pinch or ⌘ + scroll to zoom. On a phone: one finger moves until you pick a tool; two fingers move and zoom.', soundHint: 'Tap for a moment, drag for a stretch.',
+      waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Scroll to move, pinch or ⌘ + scroll to zoom. On a phone: one finger moves until you pick a tool; two fingers move and zoom.', soundHint: 'Tap for a moment, drag for a stretch.',
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
@@ -44,7 +44,7 @@
       tPin: 'Ponto', tPen: 'Caneta', tArrow: 'Seta', tBox: 'Caixa', tCircle: 'Círculo', cRed: 'Vermelho', cYellow: 'Amarelo', cBlue: 'Azul', undo: 'Desfazer o último desenho (⌘Z)',
       playPause: 'Tocar / pausar (espaço)', back1s: 'Voltar 1 segundo (shift ←)', back1f: 'Voltar 1 quadro (←)', fwd1f: 'Avançar 1 quadro (→)', fwd1s: 'Avançar 1 segundo (shift →)', speed: 'Velocidade', loop: 'Repetir o trecho marcado (\\)',
       tlHint: 'Toque ou arraste para ir · bolinhas são notas', notePh: 'O que mudar aqui? Ex.: a legenda cobre o rosto; o corte vem cedo demais.',
-      rangeStart: 'Início do trecho', rangeEnd: 'Fim do trecho', add: 'Adicionar nota', at: 'em', notes: 'Notas', fPending: 'A fazer', fFixed: 'Corrigidas', fAll: 'Todas', fCheck: 'Conferir', fOpen: 'Abertas', notYet: 'ainda não', good: 'bom', before: 'antes',
+      rangeStart: 'Início do trecho', rangeEnd: 'Fim do trecho', add: 'Adicionar nota', at: 'em', notes: 'Notas', fPending: 'A fazer', fFixed: 'Corrigidas', fAll: 'Todas', notRight: 'ainda não está certo', before: 'antes', noneForYou: 'Nada para você aqui.', onIt2: (who, n) => `${who} está vendo: ${n}`,
       nameQ: 'Qual é o seu nome?', nameWhy: 'Ele aparece nas suas notas, para quem edita saber quem pediu.', namePh: 'Seu nome', continue: 'Continuar',
       helpTitle: 'Como funciona', frame: 'quadro', range: 'trecho', drawing: 'desenho', drawings: 'desenhos', point: 'ponto', remove: 'Tirar',
       edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
@@ -329,7 +329,7 @@
       const me = d.querySelector('.me'), add = (t, cls) => { const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; me.append(s); };
       if (open) add(r.seen ? W.seen : W.isNew, r.seen ? '' : 'new');
       add(W['k_' + r.kind] || r.kind);
-      if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed), 'new');
+      if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed));
       if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
       if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(`${CFG.base}/${r.picture}`)}")`;
       for (const q of r.questions || []) {      // a storyboard carries the questions of what it took over
@@ -928,6 +928,7 @@
     const c = contentRect(), t = v.currentTime, col = STCOL();
     for (const n of notes) {
       if ((n.status === 'approved' || n.status === 'discarded') && n.id !== selected) continue;
+      if (isDone(n) && n.version !== ver.v) continue;
       if (!isPic() && !onItsPicture(n, t)) continue;
       (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
       if (n.pin) paintPin(g, n.pin, String(n.id), col[n.status] || col.open, c, 13);
@@ -1078,7 +1079,7 @@
         clearDraft(); grow(); render(); toast(W.saved); return;
       }
       const r = await post(`/api/notes/${video.id}`, n);
-      notes.push(r.note); notes.sort((a, b) => a.t - b.t || a.id - b.id);
+      written.add(r.note.id); notes.push(r.note); notes.sort((a, b) => a.t - b.t || a.id - b.id);
       txt.value = ''; keepNote(); clearDraft(); grow(); selected = null; render(); toast(W.saved);
       if (n.image && !r.note.image) toast(W.imageFailed, { warn: true });
     } catch {} finally { adding = false; updateAdd(); }
@@ -1089,22 +1090,43 @@
   txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('addAlt') : $('add')).click(); if (e.key === 'Escape') txt.blur(); });
 
   // ---------------------------------------------------------------- list of notes
-  const visible = (n) => filter === 'all' || (filter === 'pend' ? n.status === 'open' || n.status === 'still_there' || n.status === 'fixed' : n.status === 'fixed' || n.status === 'approved');
-  document.querySelectorAll('#filt button').forEach((b) => (b.onclick = () => { filter = b.dataset.f; tabbed = true; document.querySelectorAll('#filt button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
-  // On a scene the tabs say what there is for the reviewer to do: fixes to check first, then what is open, each counted.
-  let tabbed = false, tabsOf = null;
-  function tabs(count, item) {
-    const box = $('filt'), by = (f) => box.querySelector(`[data-f=${f}]`);
-    if (item !== tabsOf) { tabsOf = item; tabbed = false; }
-    if (count) { if (!tabbed) filter = count.fixed ? 'fixed' : 'pend'; } else if (!box.dataset.scene) return filter; else filter = 'pend';
-    box.dataset.scene = count ? '1' : '';
-    const order = count ? ['fixed', 'pend', 'all'] : ['pend', 'fixed', 'all'], name = count ? { fixed: W.fCheck, pend: W.fOpen, all: W.fAll } : { fixed: W.fFixed, pend: W.fPending, all: W.fAll };
-    for (const f of order) { const b = by(f); b.textContent = count ? `${name[f]} ${count[f]}` : name[f]; b.classList.toggle('on', f === filter); b.setAttribute('aria-pressed', f === filter); box.append(b); }
+  const visible = (n) => filter === 'all' || (filter === 'pend' ? needs(n) || n.queued || n.queued_status || ((written.has(n.id) || n.id === selected) && isOpen(n)) : isDone(n));      // what was just written stays in view
+  document.querySelectorAll('#filt button').forEach((b) => (b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('#filt button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); render(); }));
+  const written = new Set();      // notes written since the page was opened
+  // Three tabs, the same everywhere. A number on "To do" for what waits on the reviewer, one on "Fixed" for fixes not yet looked at.
+  function tabs(count) {
+    for (const [f, name, n] of [['pend', W.fPending, count.pend], ['fixed', W.fFixed, count.fresh], ['all', W.fAll, 0]]) {
+      const b = $('filt').querySelector(`[data-f=${f}]`); b.textContent = name; if (n) { const i = document.createElement('i'); i.className = 'badge'; i.textContent = n; b.append(i); }
+    }
     return filter;
+  }
+  // a fix is new until the Fixed tab has been opened on it (fixed again: new again)
+  const fixKey = (n) => `${n.id}:${(n.replies || []).filter((r) => r.kind === 'agent').length}`;
+  const seenFixes = (item) => { try { return new Set(JSON.parse(localStorage.getItem(`retake-fixed-${item}`) || '[]')); } catch { return new Set(); } };
+  const freshFixes = (item, list) => { const s = seenFixes(item); return list.filter((n) => !s.has(fixKey(n))).length; };
+  function sawFixes(item, list) { try { localStorage.setItem(`retake-fixed-${item}`, JSON.stringify([...new Set([...seenFixes(item), ...list.map(fixKey)])].slice(-600))); } catch {} }
+  const isDone = (n) => n.status === 'fixed' || n.status === 'approved';
+  const isOpen = (n) => n.status === 'open' || n.status === 'still_there';
+  // buttons offered and not yet tapped, or a wording offered and nothing said since
+  function needs(n) {
+    if (n.status === 'discarded' || n.status === 'approved') return false;
+    const reps = n.replies || [], after = (i) => reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text);
+    const c = reps.findLastIndex((r) => r.choices), w = reps.findLastIndex((r) => r.kind === 'agent' && r.wording);
+    return (c >= 0 && !reps[c].chosen && !after(c)) || (w >= 0 && isOpen(n) && !after(w)) || (!!n.proposal && isOpen(n) && !reps.some((r) => r.kind !== 'agent' && r.text));
+  }
+  // "new answer" is for what the reviewer asked or offered, not for every remark of theirs that gets a reply
+  const ASKS = /\?|\b(maybe|something like|how about|what if|wdyt|should we|could we)\b/i;
+  const asked = (n) => ASKS.test([n, ...(n.replies || [])].filter((r) => r.kind !== 'agent' && r.text).at(-1)?.text || '');
+  const folded_ = new Set();      // items whose "is on it" line is open
+  function onItLine(box, item, n, fill, who) {
+    if (!n) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'onit'; b.textContent = W.onIt2(who || notes.flatMap((x) => x.replies || []).find((r) => r.kind === 'agent')?.author || 'Agent', n); b.setAttribute('aria-expanded', folded_.has(item));
+    b.onclick = () => { folded_.has(item) ? folded_.delete(item) : folded_.add(item); window.RT.redraw(); };
+    box.append(b); if (folded_.has(item)) fill();
   }
   const when = (n) => (isPic() ? W.show : n.t2 != null ? `${fmt(n.t)} → ${fmt(n.t2)}` : fmt(n.t));
   function goNote(n) {
-    if (isPic()) { stopEditing(); selected = n.id; if (n.version !== ver.v) { location.hash = `#/${video.id}/v${n.version}`; setVersion(n.version, false); pic.decode().then(() => focusMark(n)).catch(() => {}); } else focusMark(n); render(); return; }
+    if (isPic()) { stopEditing(); selected = n.id; const to = isDone(n) && n.fixed_in ? n.fixed_in : n.version; if (to !== ver.v) { location.hash = `#/${video.id}/v${to}`; setVersion(to, false); pic.decode().then(() => focusMark(n)).catch(() => {}); } else focusMark(n); render(); return; }
     stopEditing(); selected = n.id; hidePoster(); seekTo(T.mid(here(n), fps()));
     range = n.t2 != null ? { a: here(n), b: here(n) + n.t2 - n.t } : { a: null, b: null };
     refreshDraft(); render();
@@ -1184,7 +1206,7 @@
       const d = document.createElement('div'); d.className = `note st-${n.status}` + (o.picked ?? n.id === selected ? ' picked' : '') + (n.t2 != null ? ' ranged' : ''); d.dataset.id = n.id; d.tabIndex = 0;
       const own = o.plain ? !!o.remove : CFG.owner || !!n.mine, isPicked = o.picked ?? n.id === selected;
       if (!o.plain && isPicked) sawNote(n);
-      const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
+      const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0) && (asked(n) || needs(n));
       const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
       d.innerHTML = `<div class="num" aria-hidden="true">${n.id < 0 ? '…' : esc(n.num ?? n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
@@ -1223,7 +1245,8 @@
       if (!o.plain) {
       const acts = document.createElement('div'); acts.className = 'acts';
       const mk = (label, fn, cls = 'btn small') => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
-      if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
+      if (!CFG.owner && isDone(n)) { if (!n.queued) mk(W.notRight, () => { const go = () => act(n, { action: 'status', status: 'still_there' }); if (author) go(); else askName(go); }); }
+      else if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
       else if (n.status === 'approved' || n.status === 'still_there') mk(W.reopen, () => act(n, { action: 'status', status: 'open' }), 'btn small ghost');
       // the reviewer's word is final: they may close a note that is still open (Reopen undoes it)
       if (!CFG.owner && !n.queued && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
@@ -1250,19 +1273,27 @@
   function render() {
     if (!video) return;
     if (!ver) return window.SCRIPT.cards();      // a script's talks
-    tabs(null, video.id);
     const L = $('notes'), typing = L.contains(document.activeElement) && document.activeElement.closest('.replybox'), keep = L.scrollTop; L.innerHTML = '';
+    const done = notes.filter(isDone);
+    tabs({ pend: notes.filter(needs).length, fresh: filter === 'fixed' ? 0 : freshFixes(video.id, done) });
+    if (filter === 'fixed') sawFixes(video.id, done);
     const shown = notes.filter(visible);
-    for (const n of shown) {
+    const put = (n) => {
       const d = noteCard(n);
       L.append(d);
       if (replying && replying.id === n.id) openReply(n, d.querySelector('.nbody'), !!typing);   // a new note from someone else must not erase a reply being typed
+    };
+    shown.forEach(put);
+    if (filter === 'pend') {
+      const theirs_ = notes.filter((n) => isOpen(n) && !visible(n));
+      if (!notes.some(needs) && notes.length) L.append(Object.assign(document.createElement('p'), { className: 'none', textContent: W.noneForYou }));
+      onItLine(L, video.id, theirs_.length, () => theirs_.forEach(put));
     }
     L.scrollTop = keep;
     if (selected !== shownSel) { shownSel = selected; const el = L.querySelector('.picked'); if (el) el.scrollIntoView({ block: 'nearest' }); }
     const fixed = notes.filter((n) => n.status === 'fixed').length;
-    $('tourBtn').hidden = !fixed || !!tour; $('tourBtn').textContent = W.checkFixes(fixed);
-    $('nonotes').hidden = shown.length > 0;
+    $('tourBtn').hidden = !CFG.owner || !fixed || !!tour; $('tourBtn').textContent = W.checkFixes(fixed);
+    $('nonotes').hidden = L.children.length > 0;
     $('nonotes').textContent = notes.length ? W.noneHere : W.noNotes;
     const pend = notes.filter((n) => n.status === 'open' || n.status === 'still_there').length;
     $('count').textContent = notes.length ? W.pendingOf(pend, notes.length) : '';
@@ -1540,7 +1571,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
