@@ -549,7 +549,12 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
             note['pic'] = os.path.basename(str(pic))[:160]
             note['of'] = str(of or '')[:120]
             note['into'] = round(max(0.0, _num(into or 0)), 2)
-        if lang in (ver.get('langs') or []):
+        if read and lang in ('vie', 'eng'):
+            note['lang'] = lang
+            if lang == 'eng' and note.get('line_id') is not None:
+                translated = script.line_of(script.edition(read, vid, 'en'), note['line_id'])
+                note['line'] = translated['text'][:500] if translated and translated.get('translation') != 'missing' else ''
+        elif lang in (ver.get('langs') or []):
             note['lang'] = lang      # which sound the person was hearing
         if browser_hash(browser):
             note['browser'] = browser_hash(browser)

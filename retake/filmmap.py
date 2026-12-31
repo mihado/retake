@@ -385,7 +385,9 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
             return n
         if str(n.get('line_id')) not in lines:
             return None
-        n.update(version=1, line=lines[str(n['line_id'])].get('text') or '')
+        n.update(version=1)
+        if n.get('lang') != 'eng':
+            n['line'] = lines[str(n['line_id'])].get('text') or ''
         return n
     board = next(b for b in scene['boards'] if b['item'] == item)
     latest = board['version']

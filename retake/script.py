@@ -73,6 +73,41 @@ def load(project: dict, version: dict) -> dict | None:
     return d
 
 
+def english_file(iid: str) -> str | None:
+    inbox = os.environ.get('RETAKE_INBOX')
+    if inbox and re.fullmatch(r'script-part-[1-9]', iid):
+        return os.path.join(inbox, '_english', iid + '.json')
+    return None
+
+
+def edition(d: dict, iid: str, language: str | None) -> dict:
+    """Keep the line IDs and board timing; substitute only verified English words."""
+    path_ = english_file(iid)
+    if d.get('lang') != 'vi' or not path_ or not os.path.isfile(path_):
+        if language == 'en' and d.get('lang') != 'en':
+            raise store.RetakeError('No English view for this script.')
+        return d
+    if language != 'en':
+        return d | {'bilingual': True}
+    pairs = store.jload(path_, {}).get('lines', {})
+    lines = []
+    for x in d['lines']:
+        pair = pairs.get(str(x['id']), {})
+        english = pair.get('en')
+        old = english and (pair.get('older') or pair.get('vi') != x.get('text'))
+        row = {k: x[k] for k in ('id', 'scene', 'kind', 'speaker', 'shots', 'track', 'of', 'gap', 'secs') if k in x}
+        state = 'missing' if not english else 'older' if old else 'current'
+        row.update(text=english or x.get('text', ''), translation=state)
+        lines.append(row)
+    if d.get('scene'):
+        d = d | {'scene': d['scene'] | {'news': [], 'film': None}}
+    return d | {'lang': 'en', 'bilingual': True, 'translation': True, 'lines': lines}
+
+
+def wording_key(iid: str, d: dict) -> str:
+    return f'en:{iid}' if d.get('translation') else iid
+
+
 def changed(line: dict) -> bool:
     return line.get('kind') == 'cut' or bool(line.get('parts'))
 
@@ -164,7 +199,7 @@ def one_pause(recs: dict, d: dict) -> list:
 
 
 def wording(project: dict, iid: str, d: dict) -> dict:
-    got = dict(all_wording(project).get(iid, {}))
+    got = dict(all_wording(project).get(wording_key(iid, d), {}))
     one_pause(got, d)
     out = {}
     for x in d['lines']:
@@ -187,11 +222,11 @@ def own_take(line: dict) -> int:
 def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, keep=None, pause=None, say_as=None, by: str = '') -> dict:
     """own: new words, '' to drop them, None to leave them. take_no: the take to keep, None to leave it."""
     x = line_of(d, line_id)
-    if not x:
+    if not x or (d.get('translation') and x.get('translation') == 'missing' and (own is not None or keep is not None or say_as is not None)):
         raise store.RetakeError('That line is no longer there. Reload the page.')
     with store.locked(wording_file(project)):
         items = all_wording(project)
-        mine = items.setdefault(iid, {})
+        mine = items.setdefault(wording_key(iid, d), {})
         key = str(x['id'])
         r = mine.get(key)
         if r and ('pause_before' in r or 'secs' in r):
@@ -232,6 +267,8 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
         if {k: v for k, v in r.items() if k not in ('at', 'by', 'taken')} | {'paused_at': None} != said_before | {'paused_at': None}:      # something new to act on
             r['taken'] = None
         r.update(at=store.now_iso(), by=by[:60])
+        if d.get('translation'):
+            r['lang'] = 'en'
         mine[key] = r
         _save_wording(project, items)
     return wording(project, iid, d)

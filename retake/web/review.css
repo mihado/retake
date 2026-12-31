@@ -283,6 +283,10 @@ body.reviewing .iconbtn { width: 32px; height: 32px; }
 body.reviewing .who, body.reviewing .cmp { height: 32px; font-size: 13px; padding: 0 10px; }
 body.reviewing .vers { flex-wrap: nowrap; }
 body.reviewing .tabs button { min-height: 26px; padding: 0 9px; font-size: 13px; }
+.langmark { color: var(--muted); font: 500 12px/1.2 var(--font); white-space: nowrap; }
+.carried-note p { margin: 4px 0; overflow-wrap: anywhere; }
+#sPlay:has(.no-voice) { width: auto; padding: 0 10px; font-size: 12px; }
+#sPlay:has(.no-voice) svg { display: none; }
 body.reviewing .review { max-width: none; margin: 0; padding: 0; gap: 0; }
 body.reviewing .stage { width: 100%; margin: 0; border-radius: 0; box-shadow: none; }
 body.reviewing .side { padding: 8px; gap: 8px; font-size: 14px; }

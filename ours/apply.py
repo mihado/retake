@@ -8,7 +8,7 @@ makes the views again into the review folder, and marks what it did as taken. An
 still says what the reviewer was looking at; the rest is listed and left alone. Nothing the reviewer did goes unsaid:
 every record not yet acted on is in the output, and is marked as taken only when nothing in it is left.
 """
-import argparse, datetime, importlib.util, json, os, shutil, subprocess, sys
+import argparse, datetime, importlib.util, json, os, re, shutil, subprocess, sys
 
 HOME = os.path.expanduser('~/Work/samu')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -80,7 +80,7 @@ def main(argv=None):
     # first, one spot, one pause: a silence saved before a line goes onto the pause line before it, or gives way to it
     folded = set()
     for item, recs in script.all_wording(project).items():
-        if not item.startswith('script-part-'):
+        if not re.fullmatch(r'script-part-\d+', item):
             continue
         part = S.views(md).get(f'{item}.script.json')
         if not part:
@@ -104,7 +104,10 @@ def main(argv=None):
             own, said, pause, secs = r.get('own') or '', r.get('say_as') or '', r.get('pause_before'), r.get('secs')
             tried, norm = r.get('earlier') or [], lambda t: ' '.join(t.split())
             holds = '; '.join(f'{k} {json.dumps(r[k], ensure_ascii=False)}' for k in ('own', 'say_as', 'pause_before', 'secs', 'take', 'earlier') if r.get(k) not in (None, '', 0, []))
-            if not item.startswith('script-part-'):
+            if item.startswith('en:') or r.get('lang') == 'en':
+                left.append(f'{i}: English wording, kept for English only: {holds}')
+                continue
+            if not re.fullmatch(r'script-part-\d+', item):
                 left.append(f'{item} {i}: on an old board page, not applied here: {holds}')
                 continue
             x = lines().get(i)

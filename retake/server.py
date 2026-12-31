@@ -438,16 +438,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_file(media.strip_path(p, video['id'], int(m.group(2))), p['folder'], cache='max-age=60')
         m = re.fullmatch(r'/api/script/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
-            d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(m.group(2))))
+            iid = m.group(1)
+            d = script.load(p, store.version_of(store.get_video(p, iid), int(m.group(2))))
             if not d:
                 return self.not_found()
+            d = self.script_edition(d, iid)
             known = {inbox.vid_of(s) for s in inbox.files()} | {v['id'] for v in store.scan(p, with_probe=False)}
             by = self.who()[1]
-            earlier = {x['v']: script.load(p, x) for x in store.get_video(p, m.group(1))['versions'] if x['v'] < int(m.group(2))}
+            earlier = {x['v']: script.load(p, x) for x in store.get_video(p, iid)['versions'] if x['v'] < int(m.group(2))}
             return self.send_json({'script': d, 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known),
                                    'moved': {v: script.moved(old, d) for v, old in earlier.items() if old},
-                                   'verdicts': drafts.verdicts(p, m.group(1), by, script.verdicts(p, m.group(1), d)),
-                                   'wording': drafts.wording(p, m.group(1), by, d, script.wording(p, m.group(1), d)), 'voice': bool(voice.configured())})
+                                   'verdicts': {} if d.get('translation') else drafts.verdicts(p, iid, by, script.verdicts(p, iid, d)),
+                                   'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d)), 'voice': self.script_voice(d)})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -489,7 +491,7 @@ class Handler(BaseHTTPRequestHandler):
                                 for i, r in enumerate(n.get('replies') or [])]
             if name:
                 notes = drafts.notes(p, m.group(1), name, notes, self.line_of(p, m.group(1)))
-            return self.send_json({'notes': notes, 'mtime': max(store.notes_mtime(p, m.group(1)), drafts.changed_at(p))})
+            return self.send_json({'notes': self.script_notes(notes), 'mtime': max(store.notes_mtime(p, m.group(1)), drafts.changed_at(p))})
         m = re.fullmatch(r'/attach/([a-z0-9-]{1,120})/([\w-]{1,60}\.[a-z0-9]{2,5})', rest)
         if m:
             return self.serve_file(os.path.join(p['folder'], 'review', m.group(1), 'attach', m.group(2)),
@@ -514,7 +516,10 @@ class Handler(BaseHTTPRequestHandler):
             if d and b.get('shot') is not None:
                 words = next((str(s.get('title') or '') for s in d.get('shots') or [] if str(s.get('id')) == str(b['shot'])), '')
             elif d and b.get('line_id') is not None:
-                words = (script.line_of(d, b['line_id']) or {}).get('text') or ''
+                if b.get('lang') == 'eng' and script.english_file(vid):
+                    d = script.edition(d, vid, 'en')
+                line = script.line_of(d, b['line_id']) or {}
+                words = (line.get('text') or '') if line.get('translation') != 'missing' else ''
             return ver['v'], ver.get('fps') or 30, words[:500]
         return of
 
@@ -560,7 +565,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'verdicts': drafts.verdicts(p, iid, by, script.verdicts(p, iid, d))})
             if kind == 'wording':
                 d = self.script_of(p, iid, data)
-                if not script.line_of(d, data.get('line')):
+                x = script.line_of(d, data.get('line'))
+                if not x or (x.get('translation') == 'missing' and any(data.get(k) is not None for k in ('own', 'keep', 'say_as'))):
                     raise store.RetakeError('That line is no longer there. Reload the page.')
                 drafts.add(p, kind, iid, data, by)
                 return self.send_json({'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d))})
@@ -592,7 +598,25 @@ class Handler(BaseHTTPRequestHandler):
         d = script.load(p, store.version_of(store.get_video(p, iid), int(data.get('version') or 0) or None))
         if not d:
             raise store.RetakeError('This has no script.')
-        return d
+        return script.edition(d, iid, data.get('script_lang'))
+
+    def script_edition(self, d, iid):
+        language = parse_qs(urlparse(self.path).query).get('script_lang', [None])[0]
+        path_ = script.english_file(iid)
+        if not path_ or not os.path.isfile(path_):
+            language = None
+        return script.edition(d, iid, language)
+
+    def script_voice(self, d):
+        return bool(voice.configured()) and (not d.get('translation') or os.environ.get('RETAKE_ENGLISH_VOICE', '1') == '1')
+
+    def script_notes(self, notes):
+        query = parse_qs(urlparse(self.path).query)
+        language = query.get('script_lang', [None])[0]
+        if language not in ('vi', 'en'):
+            return notes
+        include = query.get('include_note', [''])[0]
+        return [n for n in notes if (n.get('lang') == 'eng') == (language == 'en') or str(n['id']) == include]
 
     def send_queue(self, p, by):
         def apply(x, n):
@@ -654,15 +678,20 @@ class Handler(BaseHTTPRequestHandler):
         here = lambda i: store.version_of(store.get_video(p, i), None)
         if what == 'script':
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
-            d = sc['doc']
+            d = self.script_edition(sc['doc'], sc['script'])
+            if d.get('bilingual'):
+                d = d | {'wording_item': sc['script']}
+            source = script.load(p, here(sc['script'])) if have(sc['script']) else None
+            whole = self.script_edition(source, sc['script']) if source else None
             return self.send_json({'script': d, 'agent': p.get('agent') or '', 'prev': None, 'next': None, 'moved': {},
-                                   'verdicts': drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc)), 'voice': bool(voice.configured()),
-                                   'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], script.load(p, here(sc['script'])))) if have(sc['script']) else {}})
+                                   'verdicts': {} if d.get('translation') else drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc)), 'voice': self.script_voice(d),
+                                   'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {}})
         if what == 'notes':
             items = {v['id'] for v in store.scan(p, with_probe=False)}
             mtime = max([store.notes_mtime(p, i) for i in sc['items'] if i in items] + [drafts.changed_at(p)])
             seen = lambda i: drafts.notes(p, i, by, self.item_notes(p, i), self.line_of(p, i)) if by else self.item_notes(p, i)
-            return self.send_json({'notes': filmmap.notes(p, sc, lambda i: seen(i) if i in items else []), 'mtime': mtime})
+            notes = filmmap.notes(p, sc, lambda i: seen(i) if i in items else [])
+            return self.send_json({'notes': self.script_notes(notes), 'mtime': mtime})
         if what == 'img' and (m := re.fullmatch(r'(\d{1,8})\.jpg', tail)):
             k, nid = divmod(int(m.group(1)), filmmap.STEP)
             if k < len(sc['items']):
@@ -692,6 +721,8 @@ class Handler(BaseHTTPRequestHandler):
             if shot:
                 data['shown'] = f'shot {shot["num"]}'
         if kind == 'verdict':      # about the line as this page shows it, with what it was before
+            if data.get('script_lang') == 'en':
+                raise store.RetakeError('English has no Vietnamese changes to accept.')
             changes = {x['id'] for x in sc['doc']['lines'] if script.changed(x)}
             by = str(data.get('author') or '').strip()[:60]
             seen = lambda: drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc))
@@ -712,7 +743,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({'verdicts': seen()})
             return None
         to, item = filmmap.route(sc, rest, data)
-        if kind == 'voice' and data.get('which') == 'old':      # the earlier words are on this page's line, not the script's
+        if kind == 'voice' and data.get('which') == 'old' and data.get('script_lang') != 'en':      # the earlier words are on this page's line, not the script's
             x = script.line_of(sc['doc'], data.get('line'))
             if x:
                 data.update(which='text', text=script.spoken(x, 'old')[0])
@@ -819,15 +850,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'verdicts': got})
         m = re.fullmatch(r'/api/(voice|wording)/([a-z0-9-]{1,120})', rest)
         if m:
-            d = script.load(p, store.version_of(store.get_video(p, m.group(2)), int(data.get('version') or 0) or None))
-            if not d:
-                raise store.RetakeError('This has no script.')
+            d = self.script_of(p, m.group(2), data)
             if m.group(1) == 'wording':
                 got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), say_as=data.get('say_as'), by=str(data.get('author') or ''))
                 return self.send_json({'wording': got})
             x = script.line_of(d, data.get('line'))
             if not x:
                 raise store.RetakeError('That line is no longer there. Reload the page.')
+            if d.get('translation') and (not self.script_voice(d) or x.get('translation') == 'missing'):
+                return self.fail('No voice for this line.', 503)
             which = data.get('which')
             if which == 'new' and x.get('audio'):
                 f = script.recording(p, x['audio'])

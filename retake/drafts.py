@@ -50,7 +50,9 @@ def _edit(project: dict, change):
 def _target(x: dict):
     """A later tap on the same thing replaces the earlier one; notes and replies are each their own."""
     b = x['body']
-    if x['kind'] in ('verdict', 'wording'):
+    if x['kind'] == 'wording':
+        return x['kind'], x['item'], str(b.get('line')), b.get('script_lang') == 'en'
+    if x['kind'] == 'verdict':
         return x['kind'], x['item'], str(b.get('line'))
     if x['kind'] == 'answer':
         return x['kind'], x['item']
@@ -121,6 +123,7 @@ def notes(project: dict, vid: str, by: str, real: list, line_of) -> list:
                         'created': x['at'], 'pin': b.get('pin'), 'drawing': store._clean_shapes(b.get('drawing')), 'status': 'open',
                         'fixed_in': None, 'replies': [], 'image': None, 'mine': True, 'queued': True,
                         **({'line_id': b['line_id']} if b.get('line_id') is not None else {}),
+                        **({'lang': b['lang']} if b.get('lang') else {}),
                         **({'shot': b['shot']} if b.get('shot') is not None else {}), **({'line': words} if words else {})})
             continue
         if x['kind'] == 'discard':
@@ -157,6 +160,8 @@ def wording(project: dict, vid: str, by: str, d: dict, real: dict) -> dict:
         if x['kind'] != 'wording' or x['item'] != vid:
             continue
         b, key = x['body'], str(x['body'].get('line'))
+        if (b.get('script_lang') == 'en') != bool(d.get('translation')):
+            continue
         line = next((y for y in d['lines'] if str(y.get('id')) == key), None)
         if not line:
             continue

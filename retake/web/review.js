@@ -129,6 +129,20 @@
   let lang = '';
   try { lang = localStorage.getItem('retake-lang') || ''; } catch {}
   const LANGS = { vie: 'Tiếng Việt', eng: 'English' };
+  function rememberLang(l) {
+    lang = l;
+    try { localStorage.setItem('retake-lang', l); } catch {}
+  }
+  function languageTabs(languages, active, select) {
+    const tabs = document.createElement('div'); tabs.className = 'tabs languages'; tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Language');
+    for (const l of languages) {
+      const b = document.createElement('button'), on = l === active; b.textContent = LANGS[l] || l; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
+      b.onclick = () => { if (!on) select(l); };
+      tabs.append(b);
+    }
+    return tabs;
+  }
   const track = (vid, n) => Math.max(0, (project?.videos.find((x) => x.id === vid)?.versions.find((y) => y.v === n)?.langs || []).indexOf(lang));
   const curLang = () => (ver?.langs || [])[track(video.id, ver.v)];
   const mediaUrl = (vid, n) => `${CFG.base}/media/${vid}/${n}` + (track(vid, n) ? `?a=${track(vid, n)}` : '');
@@ -136,7 +150,7 @@
   // the new file shows black until it has sought: hold the old picture, and take no drawing or note meanwhile
   function setLang(l) {
     if (switching || l === curLang()) return;
-    lang = l; try { localStorage.setItem('retake-lang', l); } catch {}
+    rememberLang(l);
     const t = v.currentTime, playing = !v.paused, rate = v.playbackRate, hold = document.createElement('canvas');
     v.pause(); switching = true; updateAdd();
     hold.className = 'hold'; hold.width = v.videoWidth; hold.height = v.videoHeight; hold.getContext('2d').drawImage(v, 0, 0);
@@ -455,15 +469,7 @@
   }
   function renderVers() {
     const el = $('vers'); el.innerHTML = '';
-    if ((ver.langs || []).length > 1) {
-      const tabs = document.createElement('div'); tabs.className = 'tabs'; tabs.setAttribute('role', 'group');
-      for (const l of ver.langs) {
-        const b = document.createElement('button'), on = l === curLang(); b.textContent = LANGS[l] || l; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on);
-        b.onclick = () => setLang(l);
-        tabs.append(b);
-      }
-      el.append(tabs);
-    }
+    if ((ver.langs || []).length > 1) el.append(languageTabs(ver.langs, curLang(), setLang));
     if (video.versions.length > 1) {
       const tabs = document.createElement('div'); tabs.className = 'tabs'; tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', W.version);
       for (const y of video.versions) {
@@ -1590,6 +1596,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
+    languageTabs, rememberLang, preferredLang: () => lang,
     noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), has: (id) => project.videos.some((x) => x.id === id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => window.SCENE.load()).then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });

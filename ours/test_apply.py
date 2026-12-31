@@ -34,6 +34,23 @@ Eight. ^p1-008
 
 @unittest.skipUnless(os.path.isfile(TOOL), 'the source script tool is not here')
 class Apply(unittest.TestCase):
+    def test_english_wording_of_same_line_never_reaches_vietnamese_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp, 'story.md')
+            md.write_text(STORY, encoding='utf-8')
+            project = {'folder': tmp}
+            row = {'id': 'p1-001', 'kind': 'say', 'text': 'One.'}
+            vi = {'lines': [row], 'lang': 'vi'}
+            en = {'lines': [row], 'lang': 'en', 'translation': True}
+            script.word(project, 'script-part-1', vi, row['id'], own='Keep these words.')
+            script.word(project, 'script-part-1', en, row['id'], own='English draft.')
+            self.assertEqual(script.wording(project, 'script-part-1', vi)[row['id']]['own'], 'Keep these words.')
+            self.assertEqual(script.wording(project, 'script-part-1', en)[row['id']]['own'], 'English draft.')
+            with contextlib.redirect_stdout(io.StringIO()):
+                apply.main(['--project', tmp, '--script', str(md), '--tools', TOOL, '--out', tmp])
+            self.assertIn('Keep these words. ^p1-001', md.read_text())
+            self.assertNotIn('English draft.', md.read_text())
+
     def test_every_record_waiting_is_applied_or_named(self):
         tmp = tempfile.mkdtemp()      # left behind on purpose: no recursive deletes
         md = Path(tmp, 'story.md')
