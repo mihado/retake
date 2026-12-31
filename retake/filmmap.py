@@ -339,9 +339,13 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
             end = ci
             if to:
                 end = next((j for j in range(ci, len(placed)) if placed[j].get('name') == to or placed[j].get('id') == to), ci)
+            off = 0.0
             for j in range(ci, end + 1):
                 placed[j]['clip'] = clip
                 placed[j]['clip_base'] = placed[ci]['id']
+                placed[j]['clip_from'] = round(off, 3)      # this shot's own part of the clip starts here
+                placed[j]['clip_len'] = placed[j]['secs']   # and is as long as the board says this shot is
+                off += placed[j]['secs']
         for cell, (_, _, _, ids) in zip(placed, mine):      # a line over several shots belongs to each of them
             for i in ids:
                 if i not in cell['lines']:

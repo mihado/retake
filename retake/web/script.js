@@ -27,6 +27,7 @@
   let audio = recorded;      // the recording, or the live reading that stands in for one
   let agent = '', parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
   let id = null, vid = null, ver = 0, data = null, verdicts = {}, moved = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1, seen = {};
+  let cachedShapes = new Map(), boardReady = false;
   let sigs = {}, verdictSigs = {}, hist = {};      // the words each line was read with, and what can be undone on it
   let openId = null, heardLast = null, playing = null; const settledShown = new Set();
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
@@ -55,7 +56,7 @@
   const going = (n) => n.status !== 'approved' && n.status !== 'discarded';
   const noteLanguage = (n) => n.lang === 'eng' ? 'en' : 'vi';
   const hereNote = (n) => !data.bilingual || noteLanguage(n) === data.lang;
-  const talk = (x) => notes.filter((n) => hereNote(n) && home(n) === x).sort((a, b) => a.id - b.id);
+  const talk = (x) => data ? notes.filter((n) => hereNote(n) && home(n) === x).sort((a, b) => a.id - b.id) : [];
   // ---------------------------------------------------------------- a note belongs to a picture, not only to a shot
   const fileOf = (image) => String(image || '').split('~').pop();
   const isFixed = (n) => n.status === 'fixed' || n.status === 'approved', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
@@ -74,6 +75,32 @@
     return { cell, k: Math.max(0, Math.min(cell.images.length - 1, i)) };
   }
   const leading = (x) => { const all = talk(x); return [...all].reverse().find((n) => isFixed(n) && aim(n)) || [...all].reverse().find((n) => going(n) && aim(n)) || (all.some(going) ? null : [...all].reverse().find(aim)); };
+  // while another scene's board is on its way: empty the stage and lock the note box at once
+  function lockStage() {
+    boardReady = false;
+    $('scriptView').classList.add('loading-scene');
+    $('sBox').classList.add('locked');
+    for (const i of ['sTxt', 'sAskBtn', 'sAskAlt']) { const b = $(i); if (b) b.disabled = true; }
+    if ($('sTxt')) $('sTxt').value = '';
+    $('sAt').textContent = W.loading;
+    $('bPic').hidden = true; $('bPic').removeAttribute('src');
+    $('bDraw').hidden = true;
+    if ($('bClip')) { const v = $('bClip'); v.pause(); v.hidden = true; v.removeAttribute('src'); v.dataset.name = ''; }
+    if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
+    if ($('bTime')) $('bTime').replaceChildren();
+    if ($('bText')) $('bText').replaceChildren();
+    if ($('notes')) $('notes').replaceChildren();
+    if ($('sVers')) $('sVers').hidden = true;
+    if ($('bStage')) { $('bStage').classList.add('nopic'); $('bStage').dataset.none = W.loading; }
+    stageKey = ''; strokes = []; pin = null;
+  }
+  function unlockStage() {
+    $('scriptView').classList.remove('loading-scene');
+    $('sBox').classList.remove('locked');
+    for (const i of ['sTxt', 'sAskBtn', 'sAskAlt']) { const b = $(i); if (b) b.disabled = false; }
+    if ($('bStage')) $('bStage').dataset.none = W.noPicture;
+    boardReady = true;
+  }
   let pin = null;      // the picture held on screen for the line or shot that was opened, until anything else moves the time
   function show(x, note) {
     const n = note || leading(x), sp = n && noteSpot(n), at = n && aim(n);
@@ -152,7 +179,7 @@
   const pauseAsked = (x) => proposals(x).filter((n) => n.pause_before != null).at(-1)?.pause_before;
   const state = (x) => (unread(x) ? 'answered' : looked(x) || (talk(x).length && !open(x)) ? 'decided' : asks(x) || talk(x).length ? 'toDecide' : '');
   function read(x) {
-    if (seen[x.id] === answers(x)) return;
+    if (!data || seen[x.id] === answers(x)) return;
     seen[x.id] = answers(x);
     try { localStorage.setItem(`retake-seen-${langKey()}`, JSON.stringify(seen)); } catch {}
   }
@@ -263,6 +290,8 @@
     return a && t >= a.t && (t < a.end || a === all.at(-1)) ? Math.round(t * 1000) / 1000 : x.t0 ?? 0;
   }
   async function send(x, text) {
+    if (!data || !boardReady || $('sBox').classList.contains('locked')) return false;
+    if (!x || (x.kind === 'shot' ? !data.shots?.includes(x.shot) : !data.lines.includes(x))) return false;
     if (!server().author()) { server().askName(() => send(x, text)); return false; }
     const who = { author: server().author(), browser: server().browser }, last = talk(x).filter(going).at(-1);
     const lang = data.bilingual ? (data.translation ? 'eng' : 'vie') : undefined;
@@ -270,11 +299,13 @@
     try {
       if (last) {
         const r = await post(`/api/notes/${item}/${last.id}`, { action: 'reply', text, ...who });
+        if (at !== visit || !data) return false;
         notes = notes.map((n) => (n.id === last.id ? { ...r.note, mine: n.mine } : n));
       } else {
         const body = { version: ver, lang, t: x.kind === 'shot' ? moment(x) : x.t0 ?? 0, text, ...onScreen(), ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who };
         if (at !== visit) return false;
         const { note } = await post(`/api/notes/${item}`, body);
+        if (at !== visit || !data || !note) return false;
         notes.push(note);
       }
     } catch { return false; }
@@ -959,7 +990,8 @@
   };
   function setBoard(b) { if (b === board) return; board = b; stageKey = ''; strokes = []; renderBoard(); }
   const keyOf = (x) => JSON.stringify(nowSaid(x));
-  const lengthOf = (x) => (x.kind === 'pause' ? own[x.id]?.secs ?? (+x.secs || 1.5) : made.get(keyOf(x))?.dur || Math.max(1, nowText(x).length / 14));
+  const shapeOf = (x) => cachedShapes.get(keyOf(x));
+  const lengthOf = (x) => (x.kind === 'pause' ? own[x.id]?.secs ?? (+x.secs || 1.5) : made.get(keyOf(x))?.dur || shapeOf(x)?.dur || Math.max(1, nowText(x).length / 14));
   // a line starts with its shot, or when the one before it has ended; words may run over a border, and that is shown
   // the words keep one time on every board (they wait for the later of the pictures), so a moment compares with itself
   function timing(t) {
@@ -979,7 +1011,12 @@
   function plan() {      // hand the lit row to the player
     const rows_ = timing(track), last = total(), lead = rows_[0]?.start || 0;
     live.plan([...(lead ? [{ dur: lead, gap: 0 }] : []), ...rows_.map((r, k) => ({ dur: r.dur, gap: (rows_[k + 1]?.start ?? last) - r.end }))]);
-    for (const s of live.segs) { const got = s.say && made.get(keyOf(s.line)); if (got) { s.url = got.url; s.peaks = got.peaks; } }
+    for (const s of live.segs) {
+      if (!s.say) continue;
+      const got = made.get(keyOf(s.line)), sh = cachedShapes.get(keyOf(s.line));
+      if (got) s.url = got.url;
+      s.peaks = got ? got.peaks : sh ? sh.peaks : null;
+    }
   }
   function useTrack(t, from) {
     const was = !live.paused, at = from ?? live.currentTime;
@@ -989,27 +1026,41 @@
     live.currentTime = at; if (was) play();
     renderBoard(); pumpBoard();
   }
-  async function pumpBoard() {      // every line's voice is loaded on the board page, so its shape shows on the timeline
-    const at = visit; if (!voice || pumping === at || switchingLanguage) return;
-    pumping = at; let dirty = false;
-    while (visit === at && !switchingLanguage) {
-      const says = data.lines.filter((x) => x.kind === 'say' && x.translation !== 'missing');
+  async function pumpBoard() {      // make the voice only when it is needed to play, never just for the picture
+    const at = visit;
+    if (!voice || pumping === at || switchingLanguage || live.paused || audio !== live) return;
+    const all = () => data.lines.filter((x) => x.kind === 'say' && x.translation !== 'missing');
+    const upNext = () => data.bilingual ? live.segs.slice(live.index).filter((s) => s.say).slice(0, 2).map((s) => s.line) : all();
+    if (!upNext().some((x) => !made.has(keyOf(x)))) return;
+    pumping = at;
+    while (visit === at && !switchingLanguage && !live.paused) {
+      const says = upNext();
       const left = says.filter((x) => !made.has(keyOf(x)));
-      $('sMade').textContent = !live.paused && left.length ? W.making(says.length - left.length, says.length) : '';
+      $('sMade').textContent = left.length ? W.making(says.length - left.length, says.length) : '';
       const x = left.find((x) => x.track === track) || left[0];
       if (!x) break;
       try {
         const k = keyOf(x), got = await make(nowSaid(x));
         if (visit !== at || switchingLanguage) break;
-        made.set(k, got); trouble(''); dirty = true;
-        if (!live.paused) { plan(); renderBoard(); dirty = false; }
+        made.set(k, got); trouble('');
+        plan(); renderBoard();
       } catch { if (visit !== at || switchingLanguage) break; trouble(W.down); await new Promise((r) => setTimeout(r, 8000)); }
     }
-    if (visit === at && !switchingLanguage) {
-      if (dirty) { const armed = clipArmed; clipArmed = false; plan(); renderBoard(); clipArmed = armed; }
-      $('sMade').textContent = '';
-    }
     if (pumping === at) pumping = null;
+    if (visit === at) $('sMade').textContent = '';
+  }
+  // all cached voice shapes for this scene in one small answer; a line without a voice stays a plain bar
+  function applyShapes(r) {
+    if (!r || !boarded()) return false;
+    const got = r.peaks || {}; let any = false;
+    for (const x of data.lines) {
+      if (x.kind !== 'say' || x.translation === 'missing') continue;
+      const info = got[String(x.id)]; if (!info || typeof info.peaks !== 'string') continue;
+      let peaks;
+      try { const bin = atob(info.peaks); peaks = new Array(bin.length); for (let i = 0; i < bin.length; i++) peaks[i] = bin.charCodeAt(i) / 255; } catch { continue; }
+      cachedShapes.set(keyOf(x), { dur: +info.dur || 0, peaks }); any = true;
+    }
+    return any;
   }
   function paint(g, list, w, h) {
     g.lineWidth = Math.max(2, w / 260); g.lineCap = 'round'; g.lineJoin = 'round';
@@ -1099,7 +1150,10 @@
     if (range) {
       const v = clipEl();
       if (v.dataset.name === range.name && v.readyState >= 2 && !v.error) {
-        const ct = Math.max(0, t - range.base), maxT = (v.duration || 0) > 0 ? Math.max(0, v.duration - 0.02) : ct, target = Math.min(ct, maxT);
+        const local = Math.max(0, t - now.t), from = Number.isFinite(now.s.clip_from) ? now.s.clip_from : 0;
+        const part = Number.isFinite(now.s.clip_len) ? now.s.clip_len : (now.end - now.t);
+        const ct = from + Math.min(local, Math.max(0, part - 0.001));      // this shot's own part; its last frame is held if the voice stretches it
+        const maxT = (v.duration || 0) > 0 ? Math.max(0, v.duration - 0.02) : ct, target = Math.min(ct, maxT);
         v.muted = true;
         if (!audio.paused) {
           if (v.paused) v.play().catch(() => {});
@@ -1249,7 +1303,7 @@
     if (data.scene) sceneScale(scale, whole, at); else { $('bTime').replaceChildren(scale); $('bTime').scrollLeft = at; }
     const under_ = scale.querySelector('.btrack')?.previousElementSibling; scale.querySelectorAll('.bsep').forEach((i) => (i.style.top = `${under_ ? under_.offsetTop + under_.offsetHeight : 58}px`));
     const qs = questions(); $('bAsk').replaceChildren(...(data.scene ? [sceneSum()] : []), ...qs.map(ask), ...(data.scene || server().rowOf(vid)?.discarded ? [] : [server().discarder(vid)]));
-    $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
+    $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`)); $('sTime').dataset.total = String(whole);
     narrowBlocks(); textRoom(); underKey = ''; light(); screen(); draw();
   }
   // ---------------------------------------------------------------- a whole scene: clear ends, its scale, how complete it is
@@ -1375,7 +1429,13 @@
   const dur = () => audio.duration || wave?.peaks.length / wave?.rate || Math.max(0, ...data.lines.map((x) => x.t1 || 0));
   const when = (n) => lineOf(n.line_id)?.t0 ?? n.t;
   const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); };
-  const play = () => { if (switchingLanguage || (data?.translation && !voice)) return; if (audio === live) unlock(); hush(); return audio.play().catch(() => {}); };
+  const play = () => {
+    if (switchingLanguage || (data?.translation && !voice)) return;
+    if (audio === live) unlock(); hush();
+    const p = audio.play().catch(() => {});
+    if (boarded()) pumpBoard();
+    return p;
+  };
   const toggle = () => (audio.paused ? play() : audio.pause());
   function lineNow(t) { let at = -1; data.lines.forEach((x, i) => { if (x.kind !== 'cut' && x.t0 != null && x.t0 <= t + 0.02) at = i; }); return at; }
   function place(d, smooth) {      // a third of the way down the reading area
@@ -1385,9 +1445,9 @@
   function tick() {
     if (!data) return;
     if (boarded()) {
-      if (data.bilingual && !audio.paused) pumpBoard();
+      if (!audio.paused) pumpBoard();
       const t = audio.currentTime;
-      $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`)); $('sPlay').classList.toggle('playing', !audio.paused); $('sNow').textContent = '';
+      $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`)); $('sTime').dataset.total = String(total()); $('sPlay').classList.toggle('playing', !audio.paused); $('sNow').textContent = '';
       ensureClip(t); screen(); if (openId == null && !$('sTxt').value.trim()) loadBox(boxLine()); else label(lineOf(boxFor));
       draw();
       cancelAnimationFrame(frame); if (!audio.paused) frame = requestAnimationFrame(tick);
@@ -1564,7 +1624,7 @@
     const t = $('sTxt'), ask = $('sAskBtn');
     t.oninput = typed;
     t.onfocus = () => { if (openId == null && boxLine()) openLine(boxLine(), { keep: true }); };
-    const sendBox = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
+    const sendBox = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; try { if (await send(x, words)) emptyBox(); } finally { ask.disabled = false; } };
     server().ways(ask, $('sAskAlt'), ask, sendBox);
     t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('sAskAlt') : ask).click(); if (e.key === 'Escape') { t.blur(); shut(); } };
     const box = $('sScroll');      // a hand on the text stops the following
@@ -1599,7 +1659,9 @@
   function leaveAll() {
     if (data?.scene && audio.currentTime > 0.5) try { localStorage.setItem(`retake-at-${id}${data.translation ? '-en' : ''}`, `${audio.currentTime}`); } catch {}
     visit++; voiceRequests.abort(); voiceRequests = new AbortController(); again.clear(); pending = null;
-    placed = null; fit = 'drawn'; clipLoaded = ''; clipArmed = false; if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
+    placed = null; fit = 'drawn'; clipLoaded = ''; clipArmed = false; boardReady = false; cachedShapes = new Map();
+    if ($('sWave')) delete $('sWave').dataset.shapes;
+    if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
     if ($('bClip')) { const v = $('bClip'); v.pause(); v.hidden = true; v.removeAttribute('src'); v.dataset.name = ''; v.load(); }
     audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
@@ -1660,13 +1722,16 @@
         const back = server().goLine; server().goLine = null;
         return back != null && lineOf(back) ? openLine(lineOf(back), { scroll: true }) : panel();
       }
-      const want = pendingNote; leaveAll(); pendingNote = want; $('sBox').hidden = false;
+      const want = pendingNote; leaveAll(); pendingNote = want; $('sBox').hidden = false; lockStage();
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       const at = visit;
       id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
       const language = canTranslate(vid) ? server().preferredLang() : '';
-      let [s, n] = await Promise.all([response || server().api(scriptUrl(key, language)), server().api(notesUrl(language))]);
+      const peaksP = vid.startsWith('scene-') ? (server().earlyPeaks?.(vid, language) || server().api(`/api/peaks/${vid}${language === 'eng' ? '?script_lang=en' : ''}`).catch(() => null)) : Promise.resolve(null);
+      if (!keep && vid.startsWith('scene-')) server().loadList().then(() => { if (visit === at && data) renderBoard(); }).catch(() => {});
+      const early = !response ? server().earlyData?.(vid, language) : null;
+      let [s, n, peaksR] = await Promise.all([response || early?.script || server().api(scriptUrl(key, language)), early?.notes || server().api(notesUrl(language)), peaksP]);
       if (visit !== at) return;
       if (!s.script.bilingual && canTranslate(vid)) n = await server().api(`/api/notes/${vid}`);
       if (visit !== at) return;
@@ -1695,13 +1760,14 @@
       audio.playbackRate = +$('sSpeed').value;
       $('scriptView').classList.toggle('boarded', boarded()); $('reviewView').classList.toggle('kind-board', boarded()); $('scriptView').classList.toggle('scene', !!data.scene);
       if (boarded()) {
-        if (!keep) await server().loadList().catch(() => {});
-        if (visit !== at) return;
+        applyShapes(peaksR);
         boards().flatMap((b) => shotsAt(b.id)).forEach((a) => { const p = pics.find((p) => p.shot === a.s); if (p) p.t0 = a.t; });      // every board's
         if (!data.bilingual) data.shots.forEach((s) => (s.images || []).forEach((f) => (new Image().src = shotUrl(f))));
         board = keep?.board ?? boards()[0].id; $('sLines').textContent = ''; $('sRest').hidden = true; tools(); audio = live;
         let from = 0; if (data.scene) try { from = +localStorage.getItem(`retake-at-${id}${data.translation ? '-en' : ''}`) || drawnSpan()[0]; } catch {}
-        useTrack(keep?.track ?? tracks()[0].id, from); render(); loadBox(boxLine());
+        useTrack(keep?.track ?? tracks()[0].id, from);
+        if ($('sWave')) $('sWave').dataset.shapes = 'ready';
+        counts(); panel(); loadBox(boxLine());
       } else { render(); loadBox(boxLine()); pump(); }
       if (keep) {
         const line = keep.line && lineOf(keep.line);
@@ -1723,6 +1789,7 @@
       if (back != null && lineOf(back)) openLine(lineOf(back), { scroll: true });
       toNote();
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
+      if (visit === at) unlockStage();
       clipArmed = true;
     },
     async note(n) {

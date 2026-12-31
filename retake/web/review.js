@@ -164,7 +164,7 @@
 
   async function loadProject() {
     project = await api('/api/project');
-    await loadInbox().catch(() => {});
+    loadInbox().catch(() => {});
     $('eyebrow').innerHTML = '<b>Retake</b>';
     document.title = `${project.title} · Retake`;
     return project;
@@ -278,6 +278,7 @@
       const vid = project.videos.find((x) => x.id === m[1]);
       if (vid) { openVideo(vid, m[2] ? +m[2] : null); return toNote(); }
     }
+    if (m && !project) return;
     showList();
   }
   window.addEventListener('hashchange', route);
@@ -444,7 +445,7 @@
     if (read) {
       v.pause(); v.removeAttribute('src'); v.load(); ver = null; cmpVer = null; tour = null; notes = []; selected = null;
       const title = rowOf(x.id)?.title || x.title;
-      $('h1').textContent = title; $('eyebrow').textContent = project.title; document.title = `${title} · Retake`;
+      $('h1').textContent = title; $('eyebrow').textContent = project?.title || CFG.title; document.title = `${title} · Retake`;
       $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = true;
       document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome(); window.scrollTo(0, 0);
       renderAsk();
@@ -455,7 +456,7 @@
     $('listView').hidden = true; $('reviewView').hidden = false; $('back').hidden = false; $('vers').hidden = false;
     window.SCRIPT.close();
     const title = rowOf(x.id)?.title || x.title;
-    $('h1').textContent = title; $('eyebrow').textContent = project.title;
+    $('h1').textContent = title; $('eyebrow').textContent = project?.title || CFG.title;
     document.title = `${title} · Retake`;
     $('reviewView').className = `review kind-${x.kind}`;
     document.body.classList.add('reviewing'); $('foldBtn').hidden = false; showHome();
@@ -1596,10 +1597,37 @@
   // ---------------------------------------------------------------- start
   showWho();
   $('h1').textContent = CFG.title;
+  // a scene's cached voice shapes and words can start with the page, before the map and project arrive
+  const earlyScene = (location.hash.match(/^#\/(scene-[a-z0-9-]+)/) || [])[1] || null;
+  const earlyEn = lang === 'eng';
+  const earlyPeaks = earlyScene ? api(`/api/peaks/${earlyScene}${earlyEn ? '?script_lang=en' : ''}`).catch(() => null) : null;
+  const earlyScript = earlyScene ? api(`/api/script/${earlyScene}/1${earlyEn ? '?script_lang=en' : ''}`).catch(() => null) : null;
+  const earlyNotes = earlyScene ? api(`/api/notes/${earlyScene}?script_lang=${earlyEn ? 'en' : 'vi'}`).catch(() => null) : null;
+  let earlyUsed = false;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
+    earlyPeaks: (scene, language) => earlyScene === scene && (language === 'eng') === earlyEn ? earlyPeaks : null,
+    earlyData: (scene, language) => {
+      if (earlyUsed || earlyScene !== scene || (language === 'eng') !== earlyEn) return null;
+      earlyUsed = true; return { script: earlyScript, notes: earlyNotes };
+    },
     languageTabs, rememberLang, preferredLang: () => lang,
-    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), has: (id) => project.videos.some((x) => x.id === id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project?.videos?.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), has: (id) => !!project?.videos?.some((x) => x.id === id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project?.videos?.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => window.SCENE.load()).then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  // a scene in the address can open from its early script, notes and shapes before project and map arrive
+  function openEarly() {
+    const m = (location.hash || '').match(/^#\/(scene-[a-z0-9-]+)(?:\/(film|board))?\b/);
+    if (!m || m[2] === 'film' || project) return false;
+    openVideo({ id: m[1], title: m[1].replace(/^scene-/, '').toUpperCase(), latest: 1, versions: [{ v: 1, script: true, ready: true }] }, null);
+    return true;
+  }
+  openEarly();
+  const earlyReady = earlyScene ? Promise.allSettled([earlyPeaks, earlyScript, earlyNotes]) : Promise.resolve();
+  const start = () => earlyReady.then(() => {
+    const mapP = window.SCENE.load();
+    return loadProject().then(() => {
+      seenApp(project); route(); loadQueue();
+      mapP.then(() => { if (project && /^#\/scene-/.test(location.hash)) route(); });
+    });
+  }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();

@@ -525,14 +525,14 @@ try {
   await page.goto(url + '#/two');
   await page.reload();
   await page.locator('.bshots').nth(1).waitFor();
-  await made();
   assert.deepEqual(await page.locator('.bname').allInnerTexts(), ['A · say it', 'B · show it']);
   assert.equal(await page.locator('.bshots[data-board="B"] .bshot.same').count(), 1, 'what both boards show alike is quiet');
   assert.equal(await page.locator('.bshots[data-board="A"] .bshot.same').count(), 0);
   const starts = () => page.locator('.bline').evaluateAll((x) => x.map((b) => +b.dataset.start));
+  // voices are made while playing, not on opening; let them settle first so the clock is fixed
+  await page.locator('#sPlay').click(); await page.waitForTimeout(200);
+  await waitFn(page, () => !document.getElementById('sMade').textContent, null, { timeout: 30000 });
   const timesBefore = await starts();
-  await page.locator('#sPlay').click();
-  await page.waitForTimeout(900);
   await page.locator('.bname', { hasText: 'B · show it' }).click();
   assert.equal(await page.locator('#sPlay').getAttribute('class').then((c) => c.includes('playing')), true, 'switching keeps playing');
   assert.deepEqual(await starts(), timesBefore, 'the words keep their time');
@@ -758,6 +758,7 @@ try {
   await page.locator('.sview button', { hasText: 'Words' }).click();
   await page.locator('#bTime', { hasText: 'S1 starts here' }).waitFor();
   // one queue over everything: a film, a picture, a sound and a button on the list, sent once
+  await page.waitForTimeout(61_000);      // a visitor may write 30 times a minute, and the tests above have
   fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'tune_v1.wav'));
   fs.copyFileSync(path.join(films, 'pic.png'), path.join(films, 'still_v1.png'));
   let n = 0;
@@ -776,7 +777,6 @@ try {
   for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) assert.match(read(id), new RegExp(words), `${words} arrived`);
   assert.match(run('round', 'T'), /3 items/);
   // a button on the list of what waits goes into the same queue
-  await page.waitForTimeout(61_000);      // a visitor may write 30 times a minute, and the tests above have
   await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await page.goto(url + '#/f');
   await page.reload();

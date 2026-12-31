@@ -8,6 +8,7 @@ RETAKE_VOICE_ID when the voice itself changes.
 from __future__ import annotations
 
 import array
+import base64
 import hashlib
 import io
 import json
@@ -110,6 +111,52 @@ def played(f: str) -> bytes:
     """A recording, at the loudness of everything else."""
     with open(f, 'rb') as fh:
         return wav(level(pcm(fh.read())))
+
+
+def peaks(project: dict, text: str, lang: str, seed: int, exact: bool = False, rate: int = 10) -> dict | None:
+    """Small waveform for a cached voice, kept beside it. None when that voice has not been made yet."""
+    src = path(project, text, lang, seed, exact)
+    if not os.path.isfile(src):
+        return None
+    cache = src + '.peaks.json'
+    try:
+        with open(cache, encoding='utf-8') as fh:
+            got = json.load(fh)
+        if isinstance(got, dict) and isinstance(got.get('peaks'), str) and 'dur' in got:
+            return got
+    except (OSError, ValueError):
+        pass
+    try:
+        with wave.open(src, 'rb') as w:
+            ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate() or RATE, w.getnframes()
+            if sw != 2:
+                return None
+            a = array.array('h')
+            raw = w.readframes(n)
+            a.frombytes(raw[:len(raw) // 2 * 2])
+        if ch > 1:
+            a = a[::ch]
+        dur = len(a) / sr if sr else 0.0
+        per = max(1, int(sr / rate))
+        vals = bytearray()
+        for i in range(0, len(a), per):
+            chunk = a[i:i + per]
+            if not chunk:
+                break
+            mx, mn = max(chunk), min(chunk)
+            m = mx if mx >= -mn else -mn
+            vals.append(min(255, int(m * 255 / 32768)))
+        out = {'dur': round(dur, 3), 'rate': rate, 'peaks': base64.b64encode(bytes(vals)).decode()}
+        try:
+            tmp = cache + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(out, fh, separators=(',', ':'))
+            os.replace(tmp, cache)
+        except OSError:
+            pass
+        return out
+    except (OSError, wave.Error, ValueError):
+        return None
 
 
 def cached(project: dict, text: str, lang: str, seed: int, exact: bool = False) -> bytes | None:

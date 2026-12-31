@@ -12,6 +12,8 @@ const voices=[]; page.on('request', r => { if (r.url().includes('/api/voice/')) 
 await page.addInitScript(() => { if (!localStorage.getItem('retake-author')) localStorage.setItem('retake-author','Minh'); });
 const wording = () => JSON.parse(fs.readFileSync(T+'/wording.json')).items['script-part-2'];
 const row = (id) => page.locator(`.sl[data-id="${id}"]`);
+const untilOn = async (pg, fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return; await pg.waitForTimeout(100); } throw new Error('timed out waiting for the page'); };
+const until = (fn, ms) => untilOn(page, fn, ms);
 try {
   await page.goto(U + '#/script-part-2');
   await row('p2-064b').waitFor();
@@ -107,13 +109,11 @@ try {
   await page.waitForTimeout(1800);
   await page.locator('.btrack .bline[data-of="p2-064b"]').click();
   await page.locator('.vhistory button', {hasText:'Undo'}).waitFor();
-  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), false);
+  await until(() => page.locator('.vhistory button', {hasText:'Undo'}).isDisabled().then((d) => !d));
   await page.locator('.vhistory button', {hasText:'Undo'}).click();
-  await page.waitForTimeout(1200);
-  assert.ok(await page.locator('.btrack .bline[data-of="p2-064b"]').innerText().then(t => !t.includes(sceneText)));
+  await until(() => page.locator('.btrack .bline[data-of="p2-064b"]').innerText().then((t) => !t.includes(sceneText)));
   await page.locator('.vhistory button', {hasText:'Redo'}).click();
-  await page.waitForTimeout(1200);
-  assert.ok((await page.locator('.btrack .bline[data-of="p2-064b"]').innerText()).includes(sceneText));
+  await until(() => page.locator('.btrack .bline[data-of="p2-064b"]').innerText().then((t) => t.includes(sceneText)));
   // choices on a scene page, as another reader (so the changed line shows Old / New)
   const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const p2 = await ctx2.newPage();
@@ -124,15 +124,12 @@ try {
   await bl.waitFor({ timeout: 15000 });
   await bl.click();
   await p2.locator('#sVers .ver', { hasText: 'Old' }).locator('.mark2 button').click();
-  await p2.waitForTimeout(700);
-  assert.ok((await bl.innerText()).includes('Cái bát sứt một miếng ở miệng.'));
+  await untilOn(p2, () => bl.innerText().then((t) => t.includes('Cái bát sứt một miếng ở miệng.')));
   await bl.click();
   await p2.locator('.vhistory button', { hasText: 'Undo' }).click();
-  await p2.waitForTimeout(700);
-  assert.ok((await bl.innerText()).includes('Cái bát mẻ một miếng. Nhưng cơm rất ngon.'));
+  await untilOn(p2, () => bl.innerText().then((t) => t.includes('Cái bát mẻ một miếng. Nhưng cơm rất ngon.')));
   await p2.locator('.vhistory button', { hasText: 'Redo' }).click();
-  await p2.waitForTimeout(700);
-  assert.ok((await bl.innerText()).includes('Cái bát sứt một miếng ở miệng.'));
+  await untilOn(p2, () => bl.innerText().then((t) => t.includes('Cái bát sứt một miếng ở miệng.')));
   await ctx2.close();
   // screenshots desktop + phone
   if (process.env.RETAKE_TEST_SHOTS) await page.screenshot({path:process.env.RETAKE_TEST_SHOTS+'/desktop-script-part-2-1440.png'});

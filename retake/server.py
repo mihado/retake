@@ -303,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        self.__dict__.pop('send_json', None)
         if not self.host_ok():
             return self.send_error(403)
         try:
@@ -311,6 +312,7 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(str(e), 404)
 
     def do_POST(self):
+        self.__dict__.pop('send_json', None)
         if not self.host_ok() or not self.origin_ok():
             return self.send_error(403)
         try:
@@ -391,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.page('review.html', cfg)
         if rest == '/api/map':
             return self.send_json(filmmap.overview(p, self.who()[1]))
-        if (m := re.fullmatch(r'/(?:api/(script|notes|open)|shot|img|attach|clip)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
+        if (m := re.fullmatch(r'/(?:api/(script|notes|open|peaks)|shot|img|attach|clip)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
             return self.scene_get(p, rest.split('/')[2] if m.group(1) else rest.split('/')[1], m.group(2), m.group(3) or '')
         if rest == '/api/project':
             vids = store.scan(p)
@@ -713,6 +715,45 @@ class Handler(BaseHTTPRequestHandler):
             seen = lambda i: drafts.notes(p, i, by, self.item_notes(p, i), self.line_of(p, i)) if by else self.item_notes(p, i)
             notes = filmmap.notes(p, sc, lambda i: seen(i) if i in items else [])
             return self.send_json({'notes': self.script_notes(notes), 'mtime': mtime})
+        if what == 'peaks':      # every cached line's small shape in one answer; never makes a voice
+            d = self.script_edition(sc['doc'], sc['script'])
+            have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
+            source = script.load(p, here(sc['script'])) if have(sc['script']) else None
+            whole = self.script_edition(source, sc['script']) if source else None
+            wording = drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {}
+            verdicts = {} if d.get('translation') else drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc))
+            out = {}
+            for x in d['lines']:
+                if x.get('kind') != 'say' or x.get('translation') == 'missing':
+                    continue
+                key = str(x['id']); w = wording.get(key) or {}; own = w.get('own') or ''
+                verdict = (verdicts.get(key) or {}).get('verdict')
+                has_old = script.changed(x) or (bool(x.get('earlier')) and x.get('kind') != 'cut')
+                which = 'text' if own else ('old' if has_old and verdict == 'old' else 'new')
+                if which == 'text':
+                    text, exact = own, False
+                elif which == 'old':
+                    text, exact = script.spoken(x, 'old')
+                else:
+                    text, exact = script.spoken(x, 'new')
+                    if w.get('say_as'):
+                        text, exact = w['say_as'], True
+                if which == 'new' and x.get('audio'):
+                    continue
+                if not text:
+                    continue
+                if which == 'old':
+                    take = 0
+                elif w.get('take') is not None:
+                    take = w['take']
+                else:
+                    take = script.own_take(x)
+                seed = 1 + max(0, min(99, int(take)))
+                lang = 'en' if d.get('lang') == 'en' else str(d.get('lang') or 'en')[:8]
+                got = voice.peaks(p, text, lang, seed, exact)
+                if got:
+                    out[key] = got
+            return self.send_json({'peaks': out})
         if what == 'img' and (m := re.fullmatch(r'(\d{1,8})\.jpg', tail)):
             k, nid = divmod(int(m.group(1)), filmmap.STEP)
             if k < len(sc['items']):

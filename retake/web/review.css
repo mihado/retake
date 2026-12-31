@@ -803,3 +803,9 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .att:has(> .pick):has(> img, > video) > span { display: none; }
 .att:has(> .pick) > img, .att:has(> .pick) > video { flex: 0 0 100%; width: 100%; max-width: 100%; height: auto; min-height: 90px; max-height: none; aspect-ratio: 16 / 9; }
 .carried > .att:has(> .pick) { flex: none; }
+
+/* while the next scene's board is on its way */
+#scriptView.loading-scene .bstage { background: var(--fill); }
+#scriptView.loading-scene .bstage.nopic::after { color: var(--muted); }
+.side .compose.locked { opacity: .45; pointer-events: none; }
+.side .compose.locked textarea { background: transparent; }
