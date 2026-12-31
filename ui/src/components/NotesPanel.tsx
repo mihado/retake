@@ -10,6 +10,7 @@ type Col = ReturnType<typeof import('../db').notesCollection>
 type Props = {
   col: Col
   script: SceneScript
+  agent: string
   vid: string
   engine: SceneEngine
   snap: EngineSnap
@@ -20,7 +21,7 @@ type Props = {
 
 const NOTE_COL: Record<string, string> = { open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }
 
-export function NotesPanel({ col, script, vid, engine, snap, links, selectedNote, onSelectNote }: Props) {
+export function NotesPanel({ col, script, agent, vid, engine, snap, links, selectedNote, onSelectNote }: Props) {
   const [tab, setTab] = useState<'todo' | 'fixed' | 'all'>('todo')
   const allQ = useLiveQuery({ query: (q) => q.from({ note: col }) })
   const openQ = useLiveQuery({ query: (q) => q.from({ note: col }).where(({ note }) => eq(note.status, 'open')) })
@@ -71,7 +72,7 @@ export function NotesPanel({ col, script, vid, engine, snap, links, selectedNote
       ))}
       <div className="card compose">
         <div className="when"><span className="moment">{moment}</span></div>
-        <div className="placeholder">{W.askBox(askWho(script, engine.notes))}</div>
+        <div className="placeholder">{W.askBox(askWho(script, engine.notes, agent))}</div>
       </div>
       <div className="listhead">
         <h2>{W.notes}</h2>
@@ -104,9 +105,9 @@ export function NotesPanel({ col, script, vid, engine, snap, links, selectedNote
   )
 }
 
-function askWho(script: SceneScript, notes: Note[]) {
+function askWho(script: SceneScript, notes: Note[], agent: string) {
   const helper = notes.flatMap((n) => n.replies || []).find((r) => r.kind === 'agent')?.author
-  return helper || script.title.split(' ')[0] || 'Anya'
+  return agent || helper || 'Agent'
 }
 
 function clockTenth(t: number) {

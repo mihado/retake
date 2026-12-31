@@ -113,6 +113,7 @@ export function SceneRoute() {
       wording={res.wording || {}}
       shapes={shapes}
       voiceAvailable={res.voice !== false && (!script.translation || res.voice === true)}
+      agent={res.agent || ''}
       notes={notes}
       col={col!}
       map={mapQ.data || null}
@@ -130,6 +131,7 @@ type SessionProps = {
   wording: Record<string, Wording>
   shapes: Map<string, { dur: number; peaks: number[] }>
   voiceAvailable: boolean
+  agent: string
   notes: Note[]
   col: NonNullable<ReturnType<typeof notesCollection>>
   map: SceneMap | null
@@ -138,7 +140,7 @@ type SessionProps = {
   onLang: (l: 'vie' | 'eng') => void
 }
 
-function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable, notes, col, map, sceneInfo, projectVideos, onLang }: SessionProps) {
+function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable, agent, notes, col, map, sceneInfo, projectVideos, onLang }: SessionProps) {
   const { vid, lang, board, filmMode, noteId } = meta
   const [engine, setEngine] = useState<SceneEngine | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -208,6 +210,7 @@ function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable,
       engine={engine}
       meta={meta}
       script={script}
+      agent={agent}
       verdicts={verdicts}
       wording={wording}
       notes={notes}
@@ -230,6 +233,7 @@ type ViewProps = {
   engine: SceneEngine
   meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null }
   script: SceneScript
+  agent: string
   verdicts: Record<string, Verdict>
   wording: Record<string, Wording>
   notes: Note[]
@@ -370,6 +374,7 @@ function SceneView(p: ViewProps) {
           <NotesPanel
             col={col}
             script={script}
+            agent={p.agent}
             vid={meta.vid}
             engine={engine}
             snap={snap}
