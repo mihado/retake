@@ -19,3 +19,7 @@ __pycache__/
 /mac/.build/
 /mac/Retake.app/
 /mac/dist/
+
+# new page (slice build output and packages)
+/ui/node_modules/
+/ui/dist/

@@ -155,6 +155,28 @@ DEFAULT_PORT = 8780
 MAX_BODY = 12 * 1024 * 1024
 TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
 STATIC = {'grafite.css', 'timing.js', 'script.js', 'scene.js', 'review.js', 'review.css', 'icon.svg'}
+# the new page (ui/dist), cut over by kind of page: scene, clip, picture, front -> old | new
+UI_DIST = os.path.realpath(os.environ.get('RETAKE_UI') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'dist'))
+PAGE_KINDS = ('scene', 'clip', 'picture', 'front')
+
+
+def page_settings() -> dict:
+    """Which page kind is served by the new build. data/pages.json, overridden by RETAKE_PAGES=scene=new,front=old."""
+    out = {k: 'old' for k in PAGE_KINDS}
+    try:
+        with open(os.path.join(store.HOME, 'pages.json'), encoding='utf-8') as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            for k in PAGE_KINDS:
+                if data.get(k) in ('old', 'new'):
+                    out[k] = data[k]
+    except (OSError, ValueError):
+        pass
+    for part in os.environ.get('RETAKE_PAGES', '').split(','):
+        k, _, v = part.partition('=')
+        if k.strip() in out and v.strip() in ('old', 'new'):
+            out[k.strip()] = v.strip()
+    return out
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
 VOICE_LIMIT = (1500, 600.0)      # new lines the voice makes for one link; what is kept costs nothing
@@ -435,17 +457,41 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def page(self, name: str, cfg: dict):
-        with open(os.path.join(WEB, name), encoding='utf-8') as fh:
+    def page(self, name: str, cfg: dict, path: str | None = None):
+        with open(path or os.path.join(WEB, name), encoding='utf-8') as fh:
             html = fh.read()
         nonce = secrets.token_urlsafe(16)
         inj = '<script>window.RETAKE = ' + json.dumps(cfg, ensure_ascii=False).replace('<', '\\u003c') + ';</script>'
+        if cfg.get('cutover'):
+            # the old page stays as it is; this small gate sends a kind that moved over to the new address, same #/ link
+            cut = json.dumps(cfg['cutover'], ensure_ascii=False).replace('<', '\\u003c')
+            inj += ('<script>window.RETAKE_CUTOVER = ' + cut + ';'
+                    '(function(){var C=window.RETAKE_CUTOVER;'
+                    'function kind(h){if(/^#\\/scene-/.test(h))return "scene";if(h===""||h==="#"||h==="#/")return "front";return "";}'
+                    'function check(){var h=location.hash||"#/";var k=kind(h);'
+                    'if(k&&C.pages&&C.pages[k]==="new"){location.replace(C.newBase+"/"+h);return true;}return false;}'
+                    'if(check())return;window.addEventListener("hashchange",check);})();</script>')
         html = html.replace('<!--RETAKE-CONFIG-->', inj, 1).replace('<script', f'<script nonce="{nonce}"')
         # only our own scripts run, even if some text ever slipped into the page as HTML
         self.csp = (f"default-src 'self'; script-src 'nonce-{nonce}' 'self'; style-src 'self' 'unsafe-inline'; "
                     "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
                     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         self.send_bytes(html.encode(), 'text/html; charset=utf-8')
+
+    def new_page(self, cfg: dict):
+        index = os.path.join(UI_DIST, 'index.html')
+        if not os.path.isfile(index):
+            return self.not_found()
+        return self.page('index.html', cfg, path=index)
+
+    def ui_asset(self, rest: str):
+        """Static files of the new build: /assets/... at the root, /new/assets/... under the preview address."""
+        rel = rest.lstrip('/')
+        if rel.startswith('new/'):
+            rel = rel[4:]
+        if not rel.startswith('assets/') or '..' in rel.split('/'):
+            return None
+        return self.serve_file(os.path.join(UI_DIST, rel), UI_DIST, cache='public, max-age=31536000, immutable')
 
     def owner_door(self):
         """/ on this computer: with ?key=<owner key> set the owner cookie; without the cookie, say how to get in."""
@@ -548,6 +594,23 @@ class Handler(BaseHTTPRequestHandler):
         p = store.project_by_token(token)
         if not p:
             return self.not_found()
+        if rest.startswith('/new/assets/') or rest.startswith('/assets/'):
+            got = self.ui_asset(rest)
+            if got is not None:
+                return got
+        if rest in ('/new', '/new/'):
+            if not self.path.split('?')[0].endswith('/'):
+                return self.redirect(f'/p/{token}/new/')
+            if not os.path.isfile(os.path.join(UI_DIST, 'index.html')):
+                return self.not_found()
+            cfg = {'base': f'/p/{token}', 'title': p['title'], 'owner': self.is_owner(), 'preview': True,
+                   'pages': page_settings(), 'oldBase': f'/p/{token}', 'newBase': f'/p/{token}/new'}
+            return self.new_page(cfg)
+        if rest in ('/old', '/old/'):
+            if not self.path.split('?')[0].endswith('/'):
+                return self.redirect(f'/p/{token}/old/')
+            cfg = {'base': f'/p/{token}', 'title': p['title'], 'owner': self.is_owner()}
+            return self.page('review.html', cfg)
         if rest in ('/', ''):
             if not self.path.split('?')[0].endswith('/'):
                 self.send_response(301)
@@ -555,7 +618,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
+            settings = page_settings()
             cfg = {'base': f'/p/{token}', 'title': p['title'], 'owner': self.is_owner()}
+            if any(v == 'new' for v in settings.values()):
+                cfg['cutover'] = {'pages': settings, 'newBase': f'/p/{token}/new'}
             if cfg['owner']:    # guests never learn where the videos are on this computer
                 base, n = store.split_version(os.path.splitext(store.EXAMPLE_FILE)[0])
                 cfg |= {'folder': p['folder'], 'example': [store.EXAMPLE_FILE, n, base]}
