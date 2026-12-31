@@ -42,6 +42,7 @@
   let pics = [];      // the shots of a storyboard, each able to be talked about like a line
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
+  const going = (n) => n.status !== 'approved' && n.status !== 'discarded';
   const talk = (x) => notes.filter((n) => home(n) === x).sort((a, b) => a.id - b.id);
   function home(n) {
     const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
@@ -58,11 +59,11 @@
   // chosen means settled, unless the reviewer's last word there is still waiting for an answer
   const picked_ = (x) => !!(verdicts[x.id]?.verdict || own[x.id]?.own || own[x.id]?.say_as || own[x.id]?.pause_before != null || own[x.id]?.secs != null);
   const waiting = (x) => { const m = said(x).at(-1); return !!m && m.kind !== 'agent' && !isWording(x, m.text || ''); };
-  const open = (x) => talk(x).some((n) => n.status !== 'approved') && (proposed_(x) || !picked_(x) || waiting(x));
-  const proposed_ = (x) => talk(x).some((n) => n.proposal && n.status !== 'approved' && !(own[x.id]?.at > n.created));
+  const open = (x) => talk(x).some(going) && (proposed_(x) || !picked_(x) || waiting(x));
+  const proposed_ = (x) => talk(x).some((n) => n.proposal && going(n) && !(own[x.id]?.at > n.created));
   // a proposal asks for a decision, on a changed line or not; talking about a line doesn't make one
   const proposals = (x) => talk(x).filter((n) => n.proposal);
-  const proposed = (x) => proposals(x).some((n) => n.status !== 'approved');
+  const proposed = (x) => proposals(x).some(going);
   const asks = (x) => changed(x) || proposals(x).length > 0;
   const looked = (x) => !proposed(x) && (!!verdicts[x.id]?.verdict || !!mineNow(x) || proposals(x).length > 0);
   const pauseAsked = (x) => proposals(x).filter((n) => n.pause_before != null).at(-1)?.pause_before;
@@ -142,7 +143,7 @@
     if (next) openLine(next, { scroll: true, hear: true });
   }
   async function settle(x) {
-    for (const n of talk(x).filter((n) => n.status !== 'approved')) {
+    for (const n of talk(x).filter(going)) {
       const r = await server().post(`/api/notes/${vid}/${n.id}`, { action: 'status', status: 'approved', author: server().author() });
       notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
     }
@@ -153,7 +154,7 @@
   }
   async function send(x, text) {
     if (!server().author()) { server().askName(() => send(x, text)); return false; }
-    const who = { author: server().author(), browser: server().browser }, last = talk(x).filter((n) => n.status !== 'approved').at(-1);
+    const who = { author: server().author(), browser: server().browser }, last = talk(x).filter(going).at(-1);
     try {
       if (last) {
         const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
@@ -452,7 +453,7 @@
     if (x.why) { const w = el('p', 'why'); w.append(el('b', null, W.why), ` ${x.why}`); card.append(w); }
     if (vs.length > 3) card.append(button('fold', allOf.has(x.id) ? W.fewer : W.older(vs.length - some.length), () => { allOf.has(x.id) ? allOf.delete(x.id) : allOf.add(x.id); versionsCard(true); }));
     some.forEach((v, n) => {
-      const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
+      const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${on && (own[x.id]?.queued || verdicts[x.id]?.queued) ? ' queued' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
       const key = `${x.id}|${v.name}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
         if (!altered()) return hearVersion(x, v);
@@ -530,12 +531,14 @@
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
-      const n = { id: first.id, num: first.num, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing,
+      const out_ = !open(x) && talk(x).findLast((n) => n.status === 'discarded');
+      const n = { id: first.id, num: first.num, version: ver, status: out_ ? 'discarded' : open(x) ? 'open' : 'approved', discarded: out_?.discarded, t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing, queued: first.queued, queued_status: talk(x).some((n) => n.queued_status),
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
+      if (out_) n.nid = out_.id;
       const d = server().noteCard(n, {
-        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), onV: talk(x).some((n) => n.onv) ? W.onVersion(talk(x).findLast((n) => n.onv).onv) : '', label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), plain: true,
-        state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
+        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), onV: talk(x).some((n) => n.onv) ? W.onVersion(talk(x).findLast((n) => n.onv).onv) : '', label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
+        state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
         remove: n.mine && msgs.length === 1 ? async () => { await server().post(`/api/notes/${vid}/${first.id}`, { action: 'delete', author: server().author(), browser: server().browser }); notes = notes.filter((m) => m.id !== first.id); redraw(x); } : null,
@@ -716,16 +719,17 @@
     }
     if (!data.scene) box.querySelector('.btext.on')?.scrollIntoView({ block: 'nearest' });      // on a short screen the area scrolls to the lit version
   }
-  const questions = () => (data.scene ? data.scene.asks.map((item) => ({ what: boards().length > 1 ? 'boards' : 'board', item, row: server().rowOf(item) })).filter((q, i, all) => q.row?.choices.length && all.findIndex((o) => `${o.row?.choices}` === `${q.row.choices}`) === i) : [['tracks', data.replaces?.tracks], ['boards', data.replaces?.boards], ['board', data.replaces?.board], [boards().length > 1 ? 'boards' : 'board', vid]].map(([what, item]) => ({ what, item, row: item && server().rowOf(item) })).filter((q) => q.row?.choices.length));
+  const questions = () => (data.scene ? data.scene.asks.map((item) => ({ what: boards().length > 1 ? 'boards' : 'board', item, row: server().rowOf(item) })).filter((q, i, all) => q.row?.choices.length && !q.row.discarded && all.findIndex((o) => `${o.row?.choices}` === `${q.row.choices}`) === i) : [['tracks', data.replaces?.tracks], ['boards', data.replaces?.boards], ['board', data.replaces?.board], [boards().length > 1 ? 'boards' : 'board', vid]].map(([what, item]) => ({ what, item, row: item && server().rowOf(item) })).filter((q) => q.row?.choices.length));
   function ask(q) {
     const box = el('div', `bask ${q.what}`);
     box.append(el('span', null, q.what === 'tracks' ? W.which : q.what === 'boards' ? W.pictures : W.board), ...q.row.choices.map((c) => {
-      const on = q.row.answer?.choice === c, k = button(on ? 'on' : '', c, async () => {
+      const on = q.row.answer?.choice === c, k = button(on ? `on${q.row.answer.queued ? ' queued' : ''}` : '', c, async () => {
         if (!server().author()) return server().askName(() => k.click());
         await server().post(`/api/answer/${q.item}`, { choice: c, author: server().author() }); await server().loadList(); renderBoard();
       });
       k.setAttribute('aria-pressed', on); return k;
     }));
+    if (data.scene) box.append(server().discarder(q.item, null, true));
     return box;
   }
   function renderBoard() {
@@ -797,7 +801,7 @@
     const at = $('bTime').scrollLeft;
     if (data.scene) sceneScale(scale, whole, at); else { $('bTime').replaceChildren(scale); $('bTime').scrollLeft = at; }
     const under_ = scale.querySelector('.btrack')?.previousElementSibling; scale.querySelectorAll('.bsep').forEach((i) => (i.style.top = `${under_ ? under_.offsetTop + under_.offsetHeight : 58}px`));
-    const qs = questions(); $('bAsk').replaceChildren(...(data.scene ? [sceneSum()] : []), ...qs.map(ask));
+    const qs = questions(); $('bAsk').replaceChildren(...(data.scene ? [sceneSum()] : []), ...qs.map(ask), ...(data.scene || server().rowOf(vid)?.discarded ? [] : [server().discarder(vid)]));
     $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
     narrowBlocks(); textRoom(); underKey = ''; light(); screen();
   }
@@ -1006,8 +1010,9 @@
     const t = $('sTxt'), ask = $('sAskBtn');
     t.oninput = typed;
     t.onfocus = () => { if (openId == null && boxLine()) openLine(boxLine()); };
-    ask.onclick = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
-    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') ask.onclick(); if (e.key === 'Escape') { t.blur(); shut(); } };
+    const sendBox = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; if (await send(x, words)) emptyBox(); ask.disabled = false; };
+    server().ways(ask, $('sAskAlt'), ask, sendBox);
+    t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('sAskAlt') : ask).click(); if (e.key === 'Escape') { t.blur(); shut(); } };
     const box = $('sScroll');      // a hand on the text stops the following
     box.addEventListener('wheel', unfollow, { passive: true }); box.addEventListener('touchmove', unfollow, { passive: true });
     box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button')) shut(); });

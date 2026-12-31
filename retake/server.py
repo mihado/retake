@@ -24,7 +24,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import film, filmmap, inbox, mcp, media, script, store, tunnel, voice
+from . import drafts, film, filmmap, inbox, mcp, media, script, store, tunnel, voice
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -406,9 +406,25 @@ class Handler(BaseHTTPRequestHandler):
                                 'versions': [{'v': 1, 'script': True, 'ready': True}]})
             return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner(), 'app': app_version()})
         if rest == '/api/list':
-            got = inbox.listing(p)
+            got, by = inbox.listing(p), self.who()[1]
+            if by:
+                pend, tapped = drafts.answers(p, by), drafts.chosen(p, by)
+                for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []):
+                    if r['id'] in pend and pend[r['id']]['choice'] in r['choices']:
+                        r['answer'] = pend[r['id']]
+                got['asks'] = [a for a in got['asks'] if (a['id'], a['note'], a['reply']) not in tapped]
+                out = drafts.discarded(p, by)
+                if out:
+                    moved = [r | {'discarded': out[r['id']]} for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []) if r['id'] in out]
+                    for k in ('items', 'older', 'replaced'):
+                        got[k] = [r for r in got[k] if r['id'] not in out]
+                    got['main'] = None if got['main'] and got['main']['id'] in out else got['main']
+                    got['discarded'] = moved + got['discarded']
+                    got['asks'] = [a for a in got['asks'] if a['id'] not in out]
             self.by_scene(p, got)
             return self.send_json(got)
+        if rest == '/api/queue':
+            return self.send_json({'items': self.queued(p, self.who()[1])})
         m = re.fullmatch(r'/api/open/([a-z0-9-]{1,120})', rest)
         if m:
             inbox.open_item(p, m.group(1))
@@ -423,10 +439,12 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 return self.not_found()
             known = {inbox.vid_of(s) for s in inbox.files()} | {v['id'] for v in store.scan(p, with_probe=False)}
+            by = self.who()[1]
             earlier = {x['v']: script.load(p, x) for x in store.get_video(p, m.group(1))['versions'] if x['v'] < int(m.group(2))}
             return self.send_json({'script': d, 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known),
-                                   'moved': {v: script.moved(old, d) for v, old in earlier.items() if old}, 'verdicts': script.verdicts(p, m.group(1), d),
-                                   'wording': script.wording(p, m.group(1), d), 'voice': bool(voice.configured())})
+                                   'moved': {v: script.moved(old, d) for v, old in earlier.items() if old},
+                                   'verdicts': drafts.verdicts(p, m.group(1), by, script.verdicts(p, m.group(1), d)),
+                                   'wording': drafts.wording(p, m.group(1), by, d, script.wording(p, m.group(1), d)), 'voice': bool(voice.configured())})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -466,7 +484,9 @@ class Handler(BaseHTTPRequestHandler):
             for n in notes:
                 n['replies'] = [r | {'chosen': taps.get(f'{m.group(1)}#{n["id"]}.{i}', {}).get('choice')} if r.get('choices') else r
                                 for i, r in enumerate(n.get('replies') or [])]
-            return self.send_json({'notes': notes, 'mtime': store.notes_mtime(p, m.group(1))})
+            if name:
+                notes = drafts.notes(p, m.group(1), name, notes, self.line_of(p, m.group(1)))
+            return self.send_json({'notes': notes, 'mtime': max(store.notes_mtime(p, m.group(1)), drafts.changed_at(p))})
         m = re.fullmatch(r'/attach/([a-z0-9-]{1,120})/([\w-]{1,60}\.[a-z0-9]{2,5})', rest)
         if m:
             return self.serve_file(os.path.join(p['folder'], 'review', m.group(1), 'attach', m.group(2)),
@@ -481,6 +501,132 @@ class Handler(BaseHTTPRequestHandler):
                                    os.path.join(p['folder'], 'review'), cache='max-age=30')
         return self.not_found()
 
+    def line_of(self, p, vid):
+        """For a queued note: the version it is on, that version's frame rate, and the words or shot it is about."""
+        def of(b):
+            video = store.get_video(p, vid)
+            ver = store.version_of(video, int(b.get('version') or 0) or None)
+            d = script.load(p, ver)
+            words = ''
+            if d and b.get('shot') is not None:
+                words = next((str(s.get('title') or '') for s in d.get('shots') or [] if str(s.get('id')) == str(b['shot'])), '')
+            elif d and b.get('line_id') is not None:
+                words = (script.line_of(d, b['line_id']) or {}).get('text') or ''
+            return ver['v'], ver.get('fps') or 30, words[:500]
+        return of
+
+    def queued(self, p, by) -> list:
+        titles = {}
+        waiting = drafts.mine(p, by) if by else []
+        got = inbox.listing(p) if waiting else {'items': [], 'older': [], 'main': None, 'discarded': []}
+        under = {q['id']: r['id'] for r in got['items'] + got['older'] + got['discarded'] + ([got['main']] if got['main'] else []) for q in r.get('questions') or []}
+        over = filmmap.overview(p, by) if waiting else {}
+        scenes = {filmmap.vid(s['id']): s for part in over.get('parts') or [] for s in part['scenes']}
+        under.update({b: v for v, s in scenes.items() for b in s['boards']})
+
+        def title(iid):
+            if iid in scenes:
+                return f'{scenes[iid]["id"]} · {scenes[iid]["title"]}'
+            if iid not in titles:
+                row = inbox.item(p, iid)
+                titles[iid] = row['title'] if row else p.get('titles', {}).get(iid) or iid
+            return titles[iid]
+        out = []
+        for x in waiting:
+            at = x['body'].get('scene') or under.get(x['item'], x['item'])
+            out.append(drafts.summary(x, title(at)) | {'item': at})
+        return out
+
+    def queue_write(self, p, rest, data, by):
+        """"Add to queue": keep the write, answer as if it were done, for its author's eyes only."""
+        data.pop('author', None)
+        browser = data.pop('browser', None)
+        m = re.fullmatch(r'/api/(verdict|wording|answer|choose|discard)/([a-z0-9-]{1,120})', rest)
+        if m:
+            kind, iid = m.group(1), m.group(2)
+            if kind == 'verdict':
+                d = self.script_of(p, iid, data)
+                if data.get('all'):
+                    seen = drafts.verdicts(p, iid, by, script.verdicts(p, iid, d))
+                    skip = {str(x) for x in (data.get('skip') or [])[:2000]}
+                    for x in d['lines']:
+                        if script.changed(x) and str(x.get('id')) not in seen and str(x.get('id')) not in skip:
+                            drafts.add(p, kind, iid, {'line': x['id'], 'verdict': 'good', 'version': data.get('version')}, by)
+                else:
+                    drafts.add(p, kind, iid, data, by)
+                return self.send_json({'verdicts': drafts.verdicts(p, iid, by, script.verdicts(p, iid, d))})
+            if kind == 'wording':
+                d = self.script_of(p, iid, data)
+                if not script.line_of(d, data.get('line')):
+                    raise store.RetakeError('That line is no longer there. Reload the page.')
+                drafts.add(p, kind, iid, data, by)
+                return self.send_json({'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d))})
+            if kind == 'discard':
+                drafts.add(p, kind, iid, {'note': data.get('note'), 'why': ' '.join(str(data.get('why') or '').split())[:600], 'question': bool(data.get('question'))}, by)
+                return self.send_json({'ok': True, 'queued': True})
+            drafts.add(p, kind, iid, data, by)
+            return self.send_json({'answer': {'choice': data.get('choice'), 'at': store.now_iso(), 'by': by, 'queued': True}})
+        m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})(?:/(\d{1,6}))?', rest)
+        if not m:
+            raise store.RetakeError('Unknown action.')
+        vid = m.group(1)
+        store.get_video(p, vid)
+        if m.group(2) is None:
+            if not str(data.get('text') or '').strip():
+                raise store.RetakeError('The note is empty.')
+            entry = drafts.add(p, 'note', vid, data | {'browser': store.browser_hash(browser) and browser}, by)
+            note = drafts.notes(p, vid, by, [], self.line_of(p, vid))
+            return self.send_json({'note': next(n for n in note if n['id'] == -entry['id']), 'mtime': drafts.changed_at(p)})
+        nid, action = int(m.group(2)), data.get('action')
+        if action not in ('reply', 'status') or (action == 'reply' and not str(data.get('text') or '').strip()):
+            raise store.RetakeError('Unknown action.')
+        drafts.add(p, action, vid, {'note': nid} | {k: data[k] for k in ('text', 'status', 'scene', 'shown') if k in data}, by)
+        real = store.read_notes(p, vid)['notes']
+        n = next(n for n in drafts.notes(p, vid, by, real, self.line_of(p, vid)) if n['id'] == nid)
+        return self.send_json({'note': {k: x for k, x in n.items() if k not in ('browser', 'history')}, 'mtime': drafts.changed_at(p)})
+
+    def script_of(self, p, iid, data):
+        d = script.load(p, store.version_of(store.get_video(p, iid), int(data.get('version') or 0) or None))
+        if not d:
+            raise store.RetakeError('This has no script.')
+        return d
+
+    def send_queue(self, p, by):
+        def apply(x, n):
+            iid, b, kind = x['item'], x['body'], x['kind']
+            made = None
+            if kind == 'note':
+                made = store.add_note(p, iid, text=str(b.get('text') or ''), author=by, version=b.get('version'), t=b.get('t') or 0, t2=b.get('t2'),
+                                      pin=b.get('pin'), drawing=b.get('drawing'), image_data_url=b.get('image'), browser=b.get('browser'),
+                                      lang=b.get('lang'), line_id=b.get('line_id'), shot=b.get('shot'))['id']
+            elif kind == 'reply':
+                store.reply_note(p, iid, int(b['note']), text=b.get('text') or '', author=by, kind='person')
+                made = b['note']
+            elif kind == 'status':
+                store.set_status(p, iid, int(b['note']), str(b.get('status') or ''), author=by)
+            elif kind == 'verdict':
+                d = filmmap.build(p, b['scene'], by)['doc'] if b.get('scene') else self.script_of(p, iid, b)
+                script.record(p, iid, d, line_id=b.get('line'), verdict=b.get('verdict'), by=by)
+            elif kind == 'wording':
+                script.word(p, iid, self.script_of(p, iid, b), b.get('line'), own=b.get('own'), take_no=b.get('take'), keep=b.get('keep'),
+                            pause=b.get('pause'), say_as=b.get('say_as'), by=by)
+            elif kind == 'answer':
+                inbox.answer(p, iid, str(b.get('choice') or ''), by)
+            elif kind == 'discard':
+                inbox.discard(p, iid, note=b.get('note'), why=b.get('why') or '', by=by, question=bool(b.get('question')))
+                return b.get('note')
+            elif kind == 'choose':
+                inbox.choose(p, iid, int(b.get('note') or 0), int(b.get('reply') or 0), str(b.get('choice') or ''), by)
+            if made is not None:      # the note says which round brought it
+                with store.editing_notes(p, iid, store.get_video(p, iid, with_probe=False)) as notes_:
+                    note = store._find(notes_, made)
+                    (note['replies'][-1] if kind == 'reply' else note)['round'] = n
+            return made
+
+        def title(iid):
+            row = inbox.item(p, iid)
+            return row['title'] if row else p.get('titles', {}).get(iid) or iid
+        return drafts.send(p, by, apply, title)
     # ------------------------------------------------ a scene's page: put together from its script and boards
     def item_notes(self, p, item):
         """An item's notes as its own page gets them."""
@@ -496,18 +642,20 @@ class Handler(BaseHTTPRequestHandler):
     def scene_get(self, p, what, sid, tail):
         if what == 'open':
             return self.send_json({'ok': True})
-        sc = filmmap.build(p, sid, self.who()[1])
+        by = self.who()[1]
+        sc = filmmap.build(p, sid, by)
         here = lambda i: store.version_of(store.get_video(p, i), None)
         if what == 'script':
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
             d = sc['doc']
             return self.send_json({'script': d, 'agent': p.get('agent') or '', 'prev': None, 'next': None, 'moved': {},
-                                   'verdicts': filmmap.verdicts(p, sc), 'voice': bool(voice.configured()),
-                                   'wording': script.wording(p, sc['script'], script.load(p, here(sc['script']))) if have(sc['script']) else {}})
+                                   'verdicts': drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc)), 'voice': bool(voice.configured()),
+                                   'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], script.load(p, here(sc['script'])))) if have(sc['script']) else {}})
         if what == 'notes':
             items = {v['id'] for v in store.scan(p, with_probe=False)}
-            mtime = max([store.notes_mtime(p, i) for i in sc['items'] if i in items] or [0])
-            return self.send_json({'notes': filmmap.notes(p, sc, lambda i: self.item_notes(p, i) if i in items else []), 'mtime': mtime})
+            mtime = max([store.notes_mtime(p, i) for i in sc['items'] if i in items] + [drafts.changed_at(p)])
+            seen = lambda i: drafts.notes(p, i, by, self.item_notes(p, i), self.line_of(p, i)) if by else self.item_notes(p, i)
+            return self.send_json({'notes': filmmap.notes(p, sc, lambda i: seen(i) if i in items else []), 'mtime': mtime})
         if what == 'img' and (m := re.fullmatch(r'(\d{1,8})\.jpg', tail)):
             k, nid = divmod(int(m.group(1)), filmmap.STEP)
             if k < len(sc['items']):
@@ -531,16 +679,30 @@ class Handler(BaseHTTPRequestHandler):
         """Send a write made on a scene's page to the item it belongs to, and answer in the scene's terms.
         Returns the new path, or None when it has been answered here."""
         sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''))
+        if data.get('queue') and kind != 'verdict':
+            data['scene'] = sid
+            shot = next((s for s in sc['doc']['shots'] if s['id'] == str(data.get('shot'))), None)
+            if shot:
+                data['shown'] = f'shot {shot["num"]}'
         if kind == 'verdict':      # about the line as this page shows it, with what it was before
             changes = {x['id'] for x in sc['doc']['lines'] if script.changed(x)}
-            done = filmmap.verdicts(p, sc)
+            by = str(data.get('author') or '').strip()[:60]
+            seen = lambda: drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc))
+            done = seen()
+            queue = data.pop('queue', False)
+
+            def judge(line, verdict):
+                if queue:
+                    drafts.add(p, 'verdict', sc['script'], {'line': line, 'verdict': verdict, 'scene': sid}, by)
+                else:
+                    script.record(p, sc['script'], sc['doc'], line_id=line, verdict=verdict, by=by)
             if data.get('all'):
                 skip = {str(x) for x in (data.get('skip') or [])[:2000]}
                 for i in changes - set(done) - skip:
-                    script.record(p, sc['script'], sc['doc'], line_id=i, verdict='good', by=str(data.get('author') or ''))
+                    judge(i, 'good')
             else:
-                script.record(p, sc['script'], sc['doc'], line_id=data.get('line'), verdict=data.get('verdict'), by=str(data.get('author') or ''))
-            self.send_json({'verdicts': filmmap.verdicts(p, sc)})
+                judge(data.get('line'), data.get('verdict'))
+            self.send_json({'verdicts': seen()})
             return None
         to, item = filmmap.route(sc, rest, data)
         if kind == 'voice' and data.get('which') == 'old':      # the earlier words are on this page's line, not the script's
@@ -577,6 +739,16 @@ class Handler(BaseHTTPRequestHandler):
             if r['choices']:      # the item that is judged now comes before what it took over
                 row['questions'] = [q for q in row['questions'] if q['what'] != 'board'] + [{'id': r['id'], 'what': 'board'}]
             got['replaced'].append(r)
+        for r in got.get('discarded') or []:
+            sc = of.get(r['id'])
+            if not sc:
+                continue
+            vid = filmmap.vid(sc['id'])
+            if sc['id'] not in seen_ and (sc['news'] or sc['check']):
+                seen_[sc['id']] = r | {'id': vid, 'title': f'{sc["id"]} · {sc["title"]}', 'choices': [], 'answer': None, 'questions': [], 'discarded': None,
+                                       'text': f'{sc["shots"]} shots, {sc["drawn"]} of {sc["lines"]} lines have pictures'}
+                rows.append(seen_[sc['id']])
+            r.update(title=f'{sc["id"]} · {r["title"]}', scene=vid)
         got['items'] = rows
 
     def project_post(self, token, rest):
@@ -584,15 +756,52 @@ class Handler(BaseHTTPRequestHandler):
         if not p:
             return self.not_found()
         owner = self.is_owner()
-        if not owner and not re.fullmatch(r'/api/(verdict|voice|wording)/[a-z0-9-]{1,120}', rest):     # taps and lines read aloud have their own bounds
+        if not owner and not re.fullmatch(r'/api/(verdict|voice|wording)/[a-z0-9-]{1,120}|/api/queue/send', rest):     # taps and lines read aloud have their own bounds
             for kind, key in (('visitor', (token, self.visitor())), ('link', token)):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
-        if (m := re.fullmatch(r'/api/(notes|wording|voice|verdict|choose)/(scene-[a-z0-9-]{1,40})(/.*)?', rest)) and filmmap.is_scene(p, m.group(2)):
+        by = str(data.get('author') or '').strip()[:60]
+        if (m := re.fullmatch(r'/api/(notes|wording|voice|verdict|choose|discard)/(scene-[a-z0-9-]{1,40})(/.*)?', rest)) and filmmap.is_scene(p, m.group(2)):
             rest = self.scene_post(p, rest, m.group(1), m.group(2), data)
             if rest is None:
                 return
+        if rest == '/api/queue/send':
+            return self.send_json(self.send_queue(p, by))
+        if rest == '/api/queue/item':      # change or take back what waits
+            text = data.get('text')
+            x = next((x for x in drafts.mine(p, by) if x['id'] == data.get('id')), None)
+            field = {'wording': 'own', 'discard': 'why'}.get(x and x['kind'], 'text')
+            body = None if data.get('delete') else {field: str(text or '').strip()[:4000]}
+            if body is not None and field != 'why' and not any(body.values()):
+                body = None
+            drafts.revise(p, int(data.get('id') or 0), by, body=body)
+            return self.send_json({'items': self.queued(p, by)})
+        m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/-(\d{1,6})', rest)
+        if m:      # a note that is still waiting: edit it or take it back; nothing else can happen to it yet
+            if data.get('action') == 'delete':
+                drafts.revise(p, int(m.group(2)), by, body=None)
+                return self.send_json({'note': None, 'mtime': drafts.changed_at(p)})
+            if data.get('action') == 'edit':
+                drafts.revise(p, int(m.group(2)), by, body={k: data[k] for k in ('text', 'drawing', 'pin', 'image') if data.get(k) is not None})
+            note = next((n for n in drafts.notes(p, m.group(1), by, [], self.line_of(p, m.group(1))) if n['id'] == -int(m.group(2))), None)
+            return self.send_json({'note': note, 'mtime': drafts.changed_at(p)})
+        m = re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest)
+        if m and data.get('undo'):      # taken back: what only waits is dropped; what was sent is brought back at once
+            iid, note = m.group(1), data.get('note')
+            waiting = [x for x in drafts.mine(p, by) if x['kind'] == 'discard' and x['item'] == iid and x['body'].get('note') == note]
+            if waiting:
+                drafts.remove(p, {x['id'] for x in waiting})
+            else:
+                inbox.discard(p, iid, note=note, by=by, undo=True)
+            return self.send_json({'ok': True})
+        if data.pop('queue', False):
+            return self.queue_write(p, rest, data, by)
+        if m := re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest):
+            if not by:
+                raise store.RetakeError('Missing author name.')
+            inbox.discard(p, m.group(1), note=data.get('note'), why=data.get('why') or '', by=by, question=bool(data.get('question')))
+            return self.send_json({'ok': True})
         m = re.fullmatch(r'/api/verdict/([a-z0-9-]{1,120})', rest)
         if m:
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(data.get('version') or 0) or None))

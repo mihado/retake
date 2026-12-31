@@ -66,6 +66,14 @@ class FilmMapTest(unittest.TestCase):
         self.put('house.board.json', {'scene': 'S1', 'shots': [{'id': 'S1-door', 'pictures': ['door.png']}]})
         self.assertEqual(list(inbox.files()), ['loose'])
 
+    def test_dropping_a_question_leaves_the_notes_alone(self):
+        Path(self.box, 'room_v1.png').write_bytes(b'x')
+        store.add_note(self.project, 'room', text='Warmer.', author='R', version=1)
+        inbox.discard(self.project, 'room', by='R', question=True)
+        self.assertEqual(store.read_notes(self.project, 'room')['notes'][0]['status'], 'open')
+        inbox.discard(self.project, 'room', by='R', undo=True)
+        self.assertEqual(inbox.answers(self.project)['room#discard']['choice'], inbox.BACK)
+
     def test_a_line_changed_by_someone_else_shows_what_it_was(self):
         self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'New.', 'earlier': [{'was': 'Old.', 'who': 'Writer'}]}]})
         self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'script': 'tale', 'from': 'l1', 'to': 'l1'}]}]})

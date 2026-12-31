@@ -41,6 +41,7 @@
   <div class="inbox" id="inbox"></div>
   <div class="inbox answered" id="answered"></div>
   <details class="older" id="older" hidden><summary id="olderSum"></summary><div class="inbox" id="olderList"></div></details>
+  <details class="older" id="discarded" hidden><summary id="discardedSum"></summary><div class="inbox" id="discardedList"></div></details>
   <div class="empty" id="listEmpty" hidden>
     <div class="tile"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4-2.5z"/></svg></div>
     <p class="q" id="emptyQ"></p>
@@ -151,7 +152,7 @@
     <div class="card compose" id="sBox" hidden>
       <div class="when"><span class="moment" id="sAt"></span></div>
       <textarea id="sTxt" rows="1"></textarea>
-      <div class="foot" id="sFoot" hidden><span class="spacer"></span><button class="btn primary" id="sAskBtn"></button></div>
+      <div class="foot" id="sFoot" hidden><span class="spacer"></span><button class="btn" id="sAskAlt" type="button"></button><button class="btn primary" id="sAskBtn"></button></div>
     </div>
     <div class="card vcard" id="sVers" hidden></div>
     <div class="card compose" id="compose">
@@ -165,7 +166,7 @@
         <span class="chip" id="drawChip" hidden></span>
         <span class="chip" id="editChip" hidden></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="add" disabled><span id="addWord" data-i18n="add"></span> <kbd>⌘↵</kbd></button>
+        <button class="btn" id="addAlt" type="button" disabled></button><button class="btn primary" id="add" disabled><span id="addWord" data-i18n="add"></span> <kbd>⌘↵</kbd></button>
       </div></div>
 
     <div class="tour card" id="tour" hidden></div>

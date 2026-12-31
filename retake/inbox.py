@@ -222,7 +222,7 @@ def _save_answers(project: dict, a: dict):
 
 def item(project: dict, iid: str) -> dict | None:
     got = listing(project)
-    return next((x for x in got['items'] + got['replaced'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
+    return next((x for x in got['items'] + got['replaced'] + got['discarded'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
 
 
 def outdated(a: dict | None, version: int | None, changed: float) -> bool:
@@ -281,6 +281,44 @@ def choose(project: dict, vid: str, nid: int, ri: int, choice: str, by: str) -> 
     return a[key]
 
 
+GONE, BACK = 'discarded', 'brought back'
+UNDO_IT = "undo it, don't make another version"
+
+
+def discard_key(iid: str, note: int | None = None) -> str:
+    return f'{iid}#discard' if note is None else f'{iid}#{note}#discard'
+
+
+def discard(project: dict, iid: str, *, note: int | None = None, why: str = '', by: str = '', undo: bool = False, question: bool = False) -> None:
+    """"We don't do this, stop." On an item, or on one note. Its open notes close as discarded, not fixed."""
+    why = ' '.join(str(why or '').split())[:600]
+    it = item(project, iid)
+    has = iid in videos(project)
+    if not it and not has:
+        raise store.RetakeError('That is no longer there. Reload the page.')
+    question = question or bool(undo and note is None and (answers(project).get(discard_key(iid)) or {}).get('question'))
+    if has and not question:      # a question alone: what was asked is dropped, the item's notes stay as they are
+        store.discard_notes(project, iid, note=note, why=why, by=by, undo=undo)
+    elif note is not None:
+        raise store.RetakeError('No such note.')
+    with store.locked(answers_path(project)):
+        a = answers(project)
+        key = discard_key(iid, note)
+        old = a.get(key)
+        if undo and not old:
+            return
+        history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
+        a[key] = {'title': (it['title'] if it else videos(project)[iid]['title']) + (f' · note #{note}' if note is not None else ''),
+                  'choice': BACK if undo else GONE, **({'question': True} if question else {}), 'why': why, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
+        _save_answers(project, a)
+
+
+def discards(project: dict) -> list:
+    """One line each for agents: what was discarded and has not been taken yet, or was taken and still holds."""
+    return [f'{k.removesuffix("#discard")}: DISCARDED, {UNDO_IT}' + (f' · why: {x["why"]}' if x.get('why') else '') + f'  ({x.get("by") or ""}, {x["at"]})'
+            for k, x in answers(project).items() if k.endswith('#discard') and x['choice'] == GONE]
+
+
 def open_item(project: dict, iid: str) -> None:
     """Bring the file in (also an older one that is no longer listed) and remember it was seen."""
     found = files()
@@ -329,7 +367,7 @@ def waiting(project: dict, rows: list) -> list:
         for n in store.read_notes(project, iid)['notes']:
             replies = n.get('replies') or []
             i = next((i for i in range(len(replies) - 1, -1, -1) if replies[i].get('choices')), None)
-            if i is None or n.get('status') in ('fixed', 'approved') or f'{iid}#{n["id"]}.{i}' in taps:
+            if i is None or n.get('status') in ('fixed', 'approved', GONE) or f'{iid}#{n["id"]}.{i}' in taps or (taps.get(discard_key(iid)) or {}).get('choice') == GONE:
                 continue
             if any(r.get('kind') != 'status' and (r.get('text') or r.get('attach')) for r in replies[i + 1:]):
                 continue      # answered in words, or the talk has moved on
@@ -389,11 +427,19 @@ def listing(project: dict) -> dict:
         if r['id'] in have and r['version'] is None:
             r['version'] = have[r['id']]['latest']
     replaced = boards(project, items, older)
+    gone = []
+    for r in items + older + replaced:
+        x = ans.get(discard_key(r['id']))
+        if x and x['choice'] == GONE:
+            r['discarded'] = {'why': x.get('why') or '', 'at': x['at']}
     for group in (items, older):
+        gone += [r for r in group if r.get('discarded')]
+        group[:] = [r for r in group if not r.get('discarded')]
         group.sort(key=lambda r: (r['kind'] == 'question', -r['time']))
     # the one thing that is always on top
     named = os.environ.get('RETAKE_MAIN', '')
     pinned = next((x['id'] for x in listed if x['main']), None) or (named if named in aliases().values() else vid_of(named) if named in found else named) or None
     main = next((r for r in items + older if r['id'] == pinned), None)
+    gone.sort(key=lambda r: r['discarded']['at'], reverse=True)
     return {'items': [r for r in items if r is not main], 'older': [r for r in older if r is not main], 'main': main,
-            'asks': waiting(project, items + older + replaced), 'replaced': replaced}
+            'asks': waiting(project, items + older + replaced), 'replaced': replaced, 'discarded': gone}

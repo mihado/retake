@@ -78,6 +78,15 @@ def fmt_t(t):
     return f'{m:02d}:{t - m * 60:05.2f}'
 
 
+def still_thinking(p: dict):
+    from . import drafts, inbox
+    for line in inbox.discards(p):
+        print(line, file=sys.stderr)
+    n = drafts.count(p)
+    if n:
+        print(f'{n} not sent yet, the reviewer is still thinking.', file=sys.stderr)
+
+
 def print_notes(p: dict, videos: list, status: str, as_json: bool):
     out, shown = [], 0
     for v in videos:
@@ -103,6 +112,9 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
                 extra.append(f'{len(n["drawing"])} drawing(s)')
             print(f'  #{n["id"]} [{when} · {fr} · on v{n["version"]}] {n["status"]}' +
                   (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else '') + f' · {n.get("author", "")}')
+            if n['status'] == 'discarded':
+                why = (n.get('discarded') or {}).get('why')
+                print(f'     DISCARDED: undo it, don\'t make another version' + (f' · why: {why}' if why else ''))
             print(f'     {n["text"]}')
             if n.get('line_id') is not None:
                 print(f'     on line {n["line_id"]}: {n.get("line", "")}')
@@ -213,6 +225,8 @@ def main(argv=None):
     s.add_argument('--file', help='many at once: a JSON list of {item, line, wording, pause_before, why, was}; `was` must still be the line')
     s = sub.add_parser('name', help='a title for an item that is not on the list')
     s.add_argument('project'); s.add_argument('item'); s.add_argument('title')
+    s = sub.add_parser('round', help='what the reviewer sent together: the last round, or one by number')
+    s.add_argument('project'); s.add_argument('number', nargs='?', type=int)
     s = sub.add_parser('url', help='the address people open this server by, for the links `reply` prints')
     s.add_argument('project'); s.add_argument('address')
     s = sub.add_parser('agent', help="who answers the reviewer: the name the page asks them by")
@@ -301,6 +315,7 @@ def main(argv=None):
             p = store.get_project(a.project)
             vids = [store.get_video(p, a.video, with_probe=False)] if a.video else store.scan(p, with_probe=False)
             print_notes(p, vids, a.status, a.json)
+            still_thinking(p)
         elif a.cmd == 'reply':
             p = store.get_project(a.project)
             n = store.reply_note(p, a.video, a.note, text=a.text, author=a.author, fixed=a.fixed, fixed_in=a.version, wording=a.wording, attach=a.attach, choices=a.choices, see=a.see, say_as=a.say_as)
@@ -334,6 +349,20 @@ def main(argv=None):
             p = store.get_project(a.project)
             store.update_project(p['id'], titles=p.get('titles', {}) | {a.item: a.title[:120]})
             print(f'{a.item}: {a.title}')
+        elif a.cmd == 'round':
+            from . import drafts
+            p = store.get_project(a.project)
+            all_ = drafts.rounds(p)
+            got = next((r for r in all_ if r['n'] == a.number), None) if a.number else (all_[-1] if all_ else None)
+            if not got:
+                print('No round has been sent.')
+            else:
+                print(f'Round {got["n"]} · {got["at"]} · {got["by"]} · {len(got["items"])} items')
+                for i, x in enumerate(got['items'], 1):
+                    note = f' #{x["note"]}' if x.get('note') else ''
+                    where = f' on {x["where"]}' if x['where'] else ''
+                    print(f'{i:>3}. {x["item"]} · {x["kind"]}{note}{where}: {x["text"]}')
+            still_thinking(p)
         elif a.cmd == 'url':
             store.update_project(store.get_project(a.project)['id'], url=a.address.rstrip('/'))
             print(a.address)
@@ -360,6 +389,10 @@ def main(argv=None):
                 if a.take in inbox.answers(p) or not took:
                     inbox.take(p, a.take)
             for k, x in inbox.answers(p).items():
+                if k.endswith('#discard'):
+                    said = f'DISCARDED: {inbox.UNDO_IT}' if x['choice'] == inbox.GONE else 'brought back: it is wanted again'
+                    print(f'{k:<28} {said}  {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}' + (f' · why: {x["why"]}' if x.get('why') else ''))
+                    continue
                 print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
             for k, lines in script.all_wording(p).items():
                 for n, x in lines.items():
@@ -373,6 +406,7 @@ def main(argv=None):
                 for n, x in lines.items():
                     if x.get('verdict'):
                         print(f'{k:<28} line {n:<6} {"good" if x["verdict"] == "good" else "keep the old":<14} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["text"][:60]}')
+            still_thinking(p)
         elif a.cmd == 'take':
             n = store.take_note(store.get_project(a.project), a.video, a.note, a.who)
             print(f'Note #{n["id"]}: {n.get("taken_by") or "nobody"} is fixing it')

@@ -597,6 +597,84 @@ try {
   await shot(2).click();
   assert.match(await page.locator('.note.picked').innerText(), /about the red one/, 'it followed its shot to the new number');
   assert.doesNotMatch(await page.locator('.note.picked').innerText(), /on version/);
+  // "Add to queue": saved on the server, seen only by its author, on any of their devices; agents get it on Send
+  const other = await browser.newContext();
+  const phone = await other.newPage();
+  phone.on('pageerror', (x) => errors.push(x.stack));
+  await phone.addInitScript(() => localStorage.setItem('retake-author', 'T'));
+  const agentFiles = () => ['review/f.json', 'answers.json', 'wording.json', 'verdicts.json'].map((f) => (fs.existsSync(path.join(films, f)) ? fs.readFileSync(path.join(films, f), 'utf8') : '')).join('|');
+  await page.goto(url + '#/f');
+  await page.locator('#txt').waitFor();
+  const untouched = agentFiles();
+  assert.equal(await page.locator('#add').innerText().then((t) => t.split(' ')[0]), 'Send');
+  await page.locator('#txt').fill('still thinking about this');
+  await page.locator('#addAlt').click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  assert.match(await page.locator('#add').innerText(), /Add to queue/, 'with something waiting the queue is the main button');
+  await page.locator('.note.queued', { hasText: 'still thinking about this' }).waitFor();
+  await page.goto(url + '#/r');
+  await page.locator('.sl').first().waitFor();
+  await line(21).click();
+  await page.locator('#sTxt').fill('and about this line');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.queuebar', { hasText: '2 not sent' }).waitFor();
+  await line(15).click();
+  await page.locator('.ver .say').first().fill('Words I am trying out.');
+  await page.locator('.ver .isnt, .ver .is').first().click();
+  await page.locator('.queuebar', { hasText: '3 not sent' }).waitFor();
+  assert.equal(agentFiles(), untouched, 'nothing an agent reads has changed');
+  assert.doesNotMatch(run('notes', 'T', '--status', 'all'), /still thinking about this|and about this line/);
+  assert.doesNotMatch(run('answers', 'T'), /Words I am trying out/);
+  assert.match(execFileSync('sh', ['-c', 'python3 -m retake notes T 2>&1'], { env }).toString(), /3 not sent yet, the reviewer is still thinking/);
+  // another device of the same reviewer sees them, and can change them
+  await phone.goto(url + '#/f');
+  await phone.locator('.queuebar', { hasText: '3 not sent' }).waitFor({ timeout: 10000 });
+  await phone.locator('.note.queued', { hasText: 'still thinking about this' }).waitFor();
+  await phone.locator('.qcount').click();
+  assert.equal(await phone.locator('.qlist li').count(), 3);
+  await phone.locator('.qlist textarea').first().fill('thought about it');
+  await phone.locator('.qlist textarea').first().blur();
+  await phone.locator('.note.queued', { hasText: 'thought about it' }).waitFor();
+  // one sent now while the others wait sends only that one
+  await page.goto(url + '#/f');
+  await page.locator('#txt').fill('this one right away');
+  assert.match(await page.locator('#addAlt').innerText(), /Send now/);
+  await page.locator('#addAlt').click();
+  await page.locator('.note:not(.queued)', { hasText: 'this one right away' }).waitFor();
+  assert.match(run('notes', 'T', '--status', 'all'), /this one right away/);
+  await page.locator('.queuebar', { hasText: '3 not sent' }).waitFor();
+  await phone.locator('.qhead .qsend').click();
+  await phone.locator('.queuebar').waitFor({ state: 'hidden' });
+  const round = run('round', 'T');
+  assert.match(round, /^Round 1 · .*· T · 3 items/);
+  assert.match(round, /thought about it[\s\S]*and about this line[\s\S]*Words I am trying out/);
+  assert.match(run('notes', 'T', '--status', 'all'), /thought about it/);
+  assert.match(run('answers', 'T'), /Words I am trying out/);
+  await page.locator('.queuebar').waitFor({ state: 'hidden', timeout: 10000 });
+  await page.locator('.note:not(.queued)', { hasText: 'thought about it' }).waitFor({ timeout: 10000 });
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
+  await other.close();
+  // Discard: on an item, with a reason; its open notes close as discarded, agents are told to undo, and it comes back
+  await page.goto(url + '#/f');
+  await page.locator('#txt').waitFor();
+  await page.locator('#itemGone .discard, #ask .discard').first().click();
+  await page.locator('.why input').fill('no longer wanted');
+  await page.locator('.why button', { hasText: 'Add to queue' }).click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  await page.locator('#itemGone', { hasText: 'no longer wanted' }).waitFor();
+  assert.doesNotMatch(run('answers', 'T'), /DISCARDED/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  assert.match(run('answers', 'T'), /f#discard +DISCARDED: undo it, don't make another version.*why: no longer wanted/);
+  assert.match(run('notes', 'T', '--status', 'all'), /discarded[\s\S]*DISCARDED: undo it, don't make another version · why: no longer wanted/);
+  await page.locator('.back, #back').first().click();
+  await page.locator('#discarded summary', { hasText: 'Discarded (1)' }).click();
+  assert.equal(await page.locator('#inbox [data-id="f"], #olderList [data-id="f"]').count(), 0);
+  await page.locator('#discardedList [data-id="f"] .said').click();
+  await page.locator('#discarded').waitFor({ state: 'hidden' });
+  assert.match(run('answers', 'T'), /f#discard +brought back/);
+  assert.doesNotMatch(run('notes', 'T', '--status', 'all'), /DISCARDED/);
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   // a mark is drawn on its own picture only: nothing before it, nothing on a later one
   await page.goto(url + '#/f');
   await page.locator('#txt').waitFor();
@@ -644,12 +722,57 @@ try {
   await page.locator('.note.picked', { hasText: 'said on the scene page' }).waitFor();
   assert.match(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /said on the scene page/);
   await page.locator('body').press('Escape');
+  // on a scene's page too: queued is seen only here until it's sent, and lands on the item the words come from
+  await page.locator('.bline').first().click();
+  await page.locator('#sTxt').fill('queued on the scene');
+  await page.locator('#sAskAlt').click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  assert.doesNotMatch(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /queued on the scene/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  assert.match(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /queued on the scene/);
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await page.locator('#sceneNav .sstep.on').click();
   await page.locator('#bTime', { hasText: 'S2 starts here' }).waitFor();
+  // one queue over everything: a film, a picture, a sound and a button on the list, sent once
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'tune_v1.wav'));
+  fs.copyFileSync(path.join(films, 'pic.png'), path.join(films, 'still_v1.png'));
+  let n = 0;
+  for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) {
+    await page.goto(url + `#/${id}`);
+    await page.reload();
+    await page.locator('#txt').fill(words);
+    await page.locator(n ? '#add' : '#addAlt').click();      // once something waits, the queue is the main button
+    await page.locator('.queuebar', { hasText: `${++n} not sent` }).waitFor();
+  }
+  const read = (id) => (fs.existsSync(path.join(films, 'review', `${id}.json`)) ? fs.readFileSync(path.join(films, 'review', `${id}.json`), 'utf8') : '');
+  assert.doesNotMatch(read('f') + read('still') + read('tune'), /queued-(film|picture|sound)/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) assert.match(read(id), new RegExp(words), `${words} arrived`);
+  assert.match(run('round', 'T'), /3 items/);
+  // a button on the list of what waits goes into the same queue
+  await page.waitForTimeout(61_000);      // a visitor may write 30 times a minute, and the tests above have
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
+  await page.goto(url + '#/f');
+  await page.reload();
+  await page.locator('#txt').fill('queued-with-a-button');
+  await page.locator('#addAlt').click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  await page.goto(url + '#/');
+  const choice = page.locator('.choices button:not(.on)').first();
+  if (await choice.count()) {
+    await choice.click();
+    await page.locator('.queuebar', { hasText: '2 not sent' }).waitFor();
+    assert.doesNotMatch(run('answers', 'T'), /queued/);
+  } else console.log('no button on the list in this test folder');
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
-  if (errors.length) console.log(errors[0]);
+  if (errors.length) console.log(errors.join(String.fromCharCode(10)));
   assert.deepEqual(errors, []);
   console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after, script');
 } finally {

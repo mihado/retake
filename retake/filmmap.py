@@ -178,10 +178,13 @@ def overview(project: dict, viewer: str = '') -> dict:
             boards = _boards(project, m, sid, cache)
             drawn = said & {i for b in boards for _, _, row in b['rows'] for s, ids in row if s.get('images') for i in ids}
             shots = len({(b['item'], str(s.get('id'))) for b in boards if not b['old'] for _, _, row in b['rows'] for s, _ in row})
+            said_or = said | {str(x['id']) for x in lines}
+            check = sum(n.get('status') == 'fixed' and str(n.get('line_id')) in said_or for n in store.read_notes(project, str(sc.get('script')))['notes']) \
+                if os.path.isfile(os.path.join(project['folder'], 'review', f'{sc.get("script")}.json')) else 0
             tapped = judged.get(str(sc.get('script')), {})
             news = sum(_news(x, reasons, viewer) and not (tapped.get(str(x.get('id'))) or {}).get('verdict') for x in lines)
             scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': sc.get('secs'), 'script': sc.get('script'),
-                           'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news,
+                           'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
                            'film': 'all' if _films(m, sid) else 'none'})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})
@@ -312,7 +315,7 @@ def verdicts(project: dict, scene: dict) -> dict:
 def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
     """A note of one of the scene's items, as the scene's page shows it; None when it belongs to another scene."""
     k = scene['items'].index(item)
-    n = dict(note, id=k * STEP + note['id'], num=note['id'])
+    n = dict(note, id=k * STEP + note['id'] if note['id'] >= 0 else -(k * STEP - note['id']), num=note['id'])
     lines = {str(x['id']): x for x in scene['doc']['lines']}
     if k == 0:
         if n.get('shot') is not None:      # a note on a picture of a board that has no item of its own
@@ -371,15 +374,21 @@ def route(scene: dict, rest: str, data: dict) -> tuple[str, str]:
     if kind in ('wording', 'voice'):
         data['version'] = scene['version']
         return f'/api/{kind}/{scene["script"]}', scene['script']
-    number = int(more) if kind == 'notes' and more.isdigit() else int(data.get('note') or 0) if kind == 'choose' else None
+    if kind == 'notes' and more.startswith('-') and more[1:].isdigit():      # a note that still waits
+        k, nid = divmod(int(more[1:]), STEP)
+        if k < len(scene['items']):
+            return f'/api/notes/{scene["items"][k]}/-{nid}', scene['items'][k]
+    number = int(more) if kind == 'notes' and more.isdigit() else int(data.get('note') or 0) if kind == 'choose' or (kind == 'discard' and data.get('note') is not None) else None
+    if number is not None and number < 0:
+        raise store.RetakeError('Send it first.')
     if number is not None:
         k, nid = divmod(number, STEP)
         if k >= len(scene['items']):
             raise store.RetakeError('That is no longer there. Reload the page.')
         item = scene['items'][k]
-        if kind == 'choose':
+        if kind in ('choose', 'discard'):
             data['note'] = nid
-            return f'/api/choose/{item}', item
+            return f'/api/{kind}/{item}', item
         return f'/api/notes/{item}/{nid}', item
     if kind != 'notes' or more:
         raise store.RetakeError('Unknown action.')

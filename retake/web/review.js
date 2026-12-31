@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -232,7 +232,7 @@
   }
   function route() {
     window.SCENE.header();
-    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(\d+))?/);
+    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/);
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
       // bring the file in if it changed, and remember it was seen
@@ -261,21 +261,22 @@
     loadInbox().then(async () => { project = await api('/api/project'); if (!video) { listKey = ''; renderList(); showHome(); window.scrollTo(0, at); } }).catch(() => {});
   }
   let inbox = null, listKey = '';
-  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older, ...(inbox.replaced || [])].find((x) => x.id === id);
+  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older, ...(inbox.replaced || []), ...(inbox.discarded || [])].find((x) => x.id === id);
   const answeredBoard = (r) => !!r.questions && r.questions.every((q) => rowOf(q.id)?.answer);
   let listTurn = 0;
   // an answer given while the list is on its way wins over it
   async function loadInbox() { const n = ++listTurn, x = await api('/api/list'); if (n === listTurn) inbox = x; return inbox; }
-  function choiceButtons(r) {
+  function choiceButtons(r, own) {
     const box = document.createElement('div'); box.className = 'choices';
     const taken = r.answer && r.answer.taken;
     for (const c of r.choices) {
       const b = document.createElement('button'), on = r.answer && r.answer.choice === c;
-      b.className = 'btn small' + (on ? ' on' : ''); b.textContent = c; b.disabled = !!taken; b.setAttribute('aria-pressed', !!on);
+      b.className = 'btn small' + (on ? ' on' : '') + (on && r.answer.queued ? ' queued' : ''); b.textContent = c; b.disabled = !!taken; b.setAttribute('aria-pressed', !!on);
       b.onclick = (e) => { e.stopPropagation(); choose(r, c); };
       box.append(b);
     }
     if (taken) { const s = document.createElement('small'); s.textContent = W.took; box.append(s); }
+    if (own && !r.discarded) box.append(discarder(r.id));
     return box;
   }
   async function choose(r, c) {
@@ -302,7 +303,7 @@
     const x = project.videos.find((y) => y.id === r.id), ver0 = x?.versions.find((y) => y.v === r.version);
     if (ver0) d.querySelector('.pic0').style.backgroundImage = `url("${encodeURI(ver0.poster != null ? `${CFG.base}/poster/${r.id}/${r.version}` : thumbUrl(r.id, r.version))}")`;
     d.querySelector('.go').textContent = x && x.kind !== 'film' ? W.open : W.openFilm;
-    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
+    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
     d.querySelector('.go').onclick = d.querySelector('.pic0').onclick = () => { location.hash = `#/${r.id}`; };
     return d;
   }
@@ -335,7 +336,8 @@
         const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : q.what === 'boards' ? W.whichPictures : W.theBoard; line.prepend(name);
         d.querySelector('.b').append(line);
       }
-      if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
+      if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
+      else if (r.questions?.length) d.querySelector('.b').append(r.id.startsWith('scene-') ? discarder(r.questions.at(-1).id, null, true) : discarder(r.id));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
       else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
@@ -358,6 +360,16 @@
     $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
     $('older').hidden = !inbox.older.length; $('olderSum').textContent = W.older(inbox.older.length);
     $('olderList').replaceChildren(...inbox.older.map(row));
+    const out = inbox.discarded || [];
+    $('discarded').hidden = !out.length; $('discardedSum').textContent = W.discardedN(out.length);
+    $('discardedList').replaceChildren(...out.map((r) => {
+      const d = document.createElement('div'); d.className = 'done-i'; d.dataset.id = r.id;
+      const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.scene || r.id}`;
+      const why = document.createElement('span'); why.className = 'gonewhy'; why.textContent = r.discarded.why;
+      const k = document.createElement('button'); k.className = 'said'; k.textContent = W.bringBack; k.onclick = () => bringBack(r.id);
+      d.append(t, why, k); if (r.discarded.queued) d.classList.add('queued');
+      return d;
+    }));
   }
   const closed = (() => { try { return JSON.parse(localStorage.getItem('retake-ask-closed')) || {}; } catch { return {}; } })();
   function renderAsk() {
@@ -370,7 +382,7 @@
     const x = document.createElement('button'); x.className = 'shut'; x.innerHTML = X_ICON; x.title = W.closeAsk; x.setAttribute('aria-label', W.closeAsk);
     x.onclick = () => { closed[video.id] = video.latest; try { localStorage.setItem('retake-ask-closed', JSON.stringify(closed)); } catch {} el.hidden = true; };
     el.replaceChildren(words, x);
-    if (r.choices.length) el.append(choiceButtons(r));
+    if (r.choices.length) el.append(choiceButtons(r, true));
   }
   function showHome() {
     const m = inbox && inbox.main;
@@ -526,8 +538,34 @@
     } catch {}
   }, 15000);
 
+  // "Send now" or "Add to queue". The last way used is the main button; with something waiting, the queue is.
+  let waiting = [], forced = null;
+  const lastWay = () => { try { return localStorage.getItem('retake-way') === 'queue' ? 'queue' : 'now'; } catch { return 'now'; } };
+  const mainWay = () => (waiting.length ? 'queue' : lastWay());
+  function use(way) { forced = way; try { localStorage.setItem('retake-way', way); } catch {} }
+  const WAYS = [];      // pairs of buttons to keep labelled
+  function paintWays() {
+    for (const [main, alt, label] of WAYS) {
+      const q = mainWay() === 'queue';
+      if (!editing) label.textContent = q ? W.addQueue : W.sendNow;
+      alt.textContent = q ? W.sendNow : W.addQueue;
+    }
+  }
+  function ways(main, alt, label, run) {
+    for (let i = WAYS.length - 1; i >= 0; i--) if (!WAYS[i][0].isConnected) WAYS.splice(i, 1);
+    WAYS.push([main, alt, label]);
+    main.addEventListener('click', () => { if (!forced) use(mainWay()); }, true);
+    main.onclick = run;
+    alt.onclick = () => { use(mainWay() === 'queue' ? 'now' : 'queue'); run(); paintWays(); };
+    paintWays();
+  }
+  const queueable = (path, body) => /^\/api\/(notes|verdict|wording|answer|choose|discard)\//.test(path) && !body?.undo && !['edit', 'delete', 'fixed'].includes(body?.action);
   async function post(path, body) {
-    try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; return r; }
+    if (queueable(path, body)) {
+      if ((forced || mainWay()) === 'queue') body = { ...body, queue: true };
+      forced = null;
+    }
+    try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; setTimeout(loadQueue); return r; }
     catch (e) { toast(String(e.message || '').length > 3 && !/^\d+$/.test(e.message) ? e.message : W.notSaved, { warn: true, ms: 5000 }); throw e; }
   }
   async function act(n, body) {
@@ -535,6 +573,98 @@
     if (r.note) Object.assign(n, r.note); else notes = notes.filter((x) => x.id !== n.id);
     render();
   }
+
+  // ---------------------------------------------------------------- what waits, on every page
+  let queueOpen = false, queueKey = '';
+  async function loadQueue() {
+    if (!author) return;
+    try { waiting = (await api('/api/queue')).items; } catch { return; }
+    showQueue();
+  }
+  setInterval(() => { if (!document.hidden) loadQueue(); }, 4000);
+  async function changeQueued(body) {
+    try { waiting = (await api('/api/queue/item', { author, ...body })).items; } catch (e) { toast(e.message || W.notSaved, { warn: true }); }
+    showQueue(); refreshAll();
+  }
+  function refreshAll() {
+    if (video && ver) loadNotes(true); else if (video) window.SCRIPT.refresh().catch(() => {}); else loadInbox().then(() => { listKey = ''; renderList(); }).catch(() => {});
+  }
+  async function sendQueued() {
+    try {
+      const r = await api('/api/queue/send', { author });
+      toast(r.failed.length ? W.sentBut(r.round, r.sent, r.failed.length) : W.sentRound(r.round, r.sent), { warn: !!r.failed.length, ms: 6000 });
+    } catch (e) { toast(e.message || W.notSaved, { warn: true }); }
+    queueOpen = false; await loadQueue(); refreshAll();
+  }
+  function showQueue() {
+    let bar = $('queueBar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'queueBar'; bar.className = 'queuebar'; document.body.append(bar); }
+    const key = JSON.stringify([waiting, queueOpen]);
+    bar.hidden = !waiting.length; paintWays();
+    if (key === queueKey || bar.contains(document.activeElement) && document.activeElement.matches('textarea')) return;
+    queueKey = key;
+    const mk = (cls, text, go) => { const k = document.createElement('button'); k.className = cls; k.textContent = text; k.onclick = go; return k; };
+    const head = document.createElement('div'); head.className = 'qhead';
+    const count = mk('qcount', W.notSent(waiting.length), () => { queueOpen = !queueOpen; showQueue(); }); count.setAttribute('aria-expanded', queueOpen);
+    head.append(count, mk('btn small primary qsend', W.send, sendQueued));
+    bar.replaceChildren(head);
+    if (!queueOpen || !waiting.length) return;
+    const list = document.createElement('ul'); list.className = 'qlist';
+    for (const x of waiting) {
+      const li = document.createElement('li'), a = document.createElement('a');
+      a.href = x.note != null ? `#/${x.item}/note/${x.note}` : `#/${x.item}`; a.textContent = [x.title, x.where].filter(Boolean).join(' · '); a.onclick = () => { queueOpen = false; showQueue(); };
+      if (x.kind === 'discard') a.textContent = `${W.discard}: ${a.textContent}`;
+      const what = document.createElement(x.editable ? 'textarea' : 'span'); what.className = 'qtext';
+      if (x.editable) { what.value = x.text; what.rows = 1; what.setAttribute('aria-label', W.edit); if (x.kind === 'discard') what.placeholder = W.why; what.onchange = () => changeQueued({ id: x.id, text: what.value }); } else what.textContent = `${W.qKind[x.kind] || x.kind}: ${x.text}`;
+      const del = mk('qdel', '×', () => changeQueued({ id: x.id, delete: true })); del.title = W.remove; del.setAttribute('aria-label', W.remove);
+      li.append(a, what, del); list.append(li);
+    }
+    bar.append(list);
+  }
+
+  // ---------------------------------------------------------------- discard: "we don't do this, stop"
+  function discarder(iid, note = null, question = false) {
+    const open = document.createElement('button'); open.type = 'button'; open.className = 'discard'; open.textContent = W.discard;
+    open.onclick = (e) => {
+      e.stopPropagation();
+      if (!author) return askName(() => open.click());
+      const f = document.createElement('form'); f.className = 'why'; f.onclick = (e) => e.stopPropagation(); f.onsubmit = (e) => e.preventDefault();
+      const why = document.createElement('input'); why.maxLength = 600; why.placeholder = W.why; why.setAttribute('aria-label', W.why);
+      const alt = document.createElement('button'), main = document.createElement('button'), label = document.createElement('span');
+      alt.type = 'button'; alt.className = 'btn small'; main.type = 'button'; main.className = 'btn small primary'; main.append(label);
+      f.append(why, alt, main); open.replaceWith(f); why.focus();
+      const go = async () => {
+        main.disabled = alt.disabled = true;
+        try { await post(`/api/discard/${iid}`, { note, why: why.value.trim(), author, ...(question ? { question } : {}) }); } catch { main.disabled = alt.disabled = false; return; }
+        f.replaceWith(open); queueKey = ''; await loadInbox().catch(() => {}); refreshAll(); renderDiscard();
+      };
+      ways(main, alt, label, go);
+      why.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ((e.metaKey || e.ctrlKey) && e.shiftKey ? alt : main).click(); } if (e.key === 'Escape') f.replaceWith(open); };
+    };
+    return open;
+  }
+  async function bringBack(iid, note = null) {
+    if (!author) return askName(() => bringBack(iid, note));
+    try { await post(`/api/discard/${iid}`, { note, undo: true, author }); } catch { return; }
+    await loadInbox().catch(() => {}); refreshAll(); renderDiscard();
+  }
+  // on an item's page: next to its choices where it has them, else by its title
+  function renderDiscard() {
+    const id = video?.id?.startsWith('scene-') ? null : video?.id, r = id && rowOf(id);
+    let at = $('itemGone');
+    if (!at) { at = document.createElement('div'); at.id = 'itemGone'; $('vers').before(at); }
+    const beside = !r?.discarded && (document.querySelector('#bAsk:not(:empty)')?.offsetParent || document.querySelector('#ask:not([hidden]) .choices'));
+    const key = JSON.stringify([id, r?.discarded, !!beside, !r]);
+    if (at.dataset.key === key) return;
+    at.dataset.key = key; at.replaceChildren();
+    if (!r) return;
+    if (r.discarded) {
+      const s = document.createElement('span'); s.className = 'gone'; s.textContent = [W.s_discarded, r.discarded.queued && W.waitingMark, r.discarded.why].filter(Boolean).join(' · '); s.title = s.textContent;
+      const k = document.createElement('button'); k.className = 'btn small'; k.textContent = W.bringBack; k.onclick = () => bringBack(id);
+      at.append(s, k);
+    } else if (!beside) at.append(discarder(id));
+  }
+  setInterval(renderDiscard, 700);
 
   // ---------------------------------------------------------------- compare (before / after)
   function setCompare(n) {
@@ -794,7 +924,7 @@
     if (!video) return;
     const c = contentRect(), t = v.currentTime, col = STCOL();
     for (const n of notes) {
-      if (n.status === 'approved' && n.id !== selected) continue;
+      if ((n.status === 'approved' || n.status === 'discarded') && n.id !== selected) continue;
       if (!isPic() && !onItsPicture(n, t)) continue;
       (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
       if (n.pin) paintPin(g, n.pin, String(n.id), col[n.status] || col.open, c, 13);
@@ -866,7 +996,7 @@
   }
   // ---------------------------------------------------------------- the moment a note is about
   let anchor = null, adding = false;      // anchor: where the film was when the person began to type or draw
-  const updateAdd = () => { $('add').disabled = adding || switching || !txt.value.trim(); };
+  const updateAdd = () => { $('add').disabled = $('addAlt').disabled = adding || switching || !txt.value.trim(); $('addAlt').hidden = !!editing; };
   const editedNote = () => (editing != null ? notes.find((x) => x.id === editing) : null);
   const momentNow = () => editedNote()?.t ?? range.a ?? anchor ?? (posterUp() ? ver.poster : v.currentTime);
   function showMoment() {
@@ -952,7 +1082,8 @@
   };
   const keepNote = () => { if (!video || editing) return; try { txt.value ? localStorage.setItem(`retake-note-${video.id}`, txt.value) : localStorage.removeItem(`retake-note-${video.id}`); } catch {} };
   txt.addEventListener('input', keepNote);
-  txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') $('add').click(); if (e.key === 'Escape') txt.blur(); });
+  ways($('add'), $('addAlt'), $('addWord'), $('add').onclick);
+  txt.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('addAlt') : $('add')).click(); if (e.key === 'Escape') txt.blur(); });
 
   // ---------------------------------------------------------------- list of notes
   const visible = (n) => filter === 'all' || (filter === 'pend' ? n.status === 'open' || n.status === 'still_there' || n.status === 'fixed' : n.status === 'fixed' || n.status === 'approved');
@@ -981,7 +1112,7 @@
   }
   function carried(into, r, o) {
     const rest = new Set(r.choices || []), box = document.createElement('div'); box.className = 'carried';
-    const tap = (label) => { const k = document.createElement('button'); k.className = `pick${r.chosen === label ? ' on' : ''}`; k.textContent = r.chosen === label ? `✓ ${label}` : label; k.setAttribute('aria-pressed', r.chosen === label); k.onclick = (e) => { e.stopPropagation(); chooseOn(r, label); }; return k; };
+    const tap = (label) => { const k = document.createElement('button'); k.className = `pick${r.chosen === label ? ' on' : ''}${r.chosen === label && r.queued_choice ? ' queued' : ''}`; k.textContent = r.chosen === label ? `✓ ${label}` : label; k.setAttribute('aria-pressed', r.chosen === label); k.onclick = (e) => { e.stopPropagation(); chooseOn(r, label); }; return k; };
     for (const a of r.attach || []) {
       const row = document.createElement('div'), url = `${CFG.base}/attach/${video.id}/${a.file}`; row.className = `att ${a.kind}`;
       const name = document.createElement('span'); name.textContent = a.label;
@@ -998,6 +1129,11 @@
       box.append(row);
     }
     if (rest.size) { const row = document.createElement('div'); row.className = 'picks'; row.append(...[...rest].map(tap)); box.append(row); }
+    if (r.choices?.length && r.nid > 0 && !r.closed) {
+      let row = box.querySelector('.picks');
+      if (!row) { row = document.createElement('div'); row.className = 'picks'; box.append(row); }
+      row.append(discarder(video.id, r.nid));
+    }
     if (r.see) {
       const k = document.createElement('button'); k.className = 'see-item'; k.textContent = `→ ${rowOf(r.see)?.title || project.videos.find((x) => x.id === r.see)?.title || r.see}`;
       k.onclick = (e) => { e.stopPropagation(); try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: o.line ?? null, item: r.see })); } catch {} location.hash = `#/${r.see}`; };
@@ -1025,7 +1161,7 @@
   }
   function offered(n, reps) {
     let i = reps.length - 1; while (i >= 0 && !reps[i].choices) i--;
-    if (i >= 0 && !reps[i].chosen && n.status !== 'approved' && !reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text)) return reps[i];
+    if (i >= 0 && !reps[i].chosen && n.status !== 'approved' && n.status !== 'discarded' && !reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text)) return reps[i];
     const last = reps.filter((r) => r.kind === 'agent').at(-1);
     return last?.attach ? last : null;
   }
@@ -1036,14 +1172,15 @@
       if (!o.plain && isPicked) sawNote(n);
       const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
       const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
-      d.innerHTML = `<div class="num" aria-hidden="true">${esc(n.num ?? n.id)}</div>
+      d.innerHTML = `<div class="num" aria-hidden="true">${n.id < 0 ? '…' : esc(n.num ?? n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
         ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${unread ? `<span class="label fixed">${esc(W.newAnswer)}</span>` : n.taken_by && !answered && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
         ${own ? `<button class="x" title="${esc(W.remove)}" aria-label="${esc(W.remove)}">${X_ICON}</button>` : '<span></span>'}`;
       d.querySelector('.author').textContent = n.author || '';
+      if (n.queued || n.queued_status) { d.classList.add('queued'); const l = document.createElement('span'); l.className = 'label queued'; l.textContent = W.waitingMark; d.querySelector('.nmeta').append(l); }
       d.querySelector('.ntext').textContent = (n.text || '') + ((n.drawing || []).length ? '  ✎' : '');
-      if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id }, o);
+      if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id, closed: n.status === 'discarded' }, o);
       const body = d.querySelector('.nbody');
       let reps = (n.replies || []).map((r, i) => ({ ...r, ri: r.ri ?? i, nid: r.nid ?? n.id })).filter((r) => r.text || r.attach || r.choices || r.see || r.say_as);
       const long = !o.plain && reps.length > 2;      // a long talk opens at its last word
@@ -1055,25 +1192,31 @@
         reps = aside ? [still, last] : [last];
       }
       const peek = !isPicked && (o.plain ? o.peek : offered(n, whole));      // folded, but not hidden: the clip and the buttons
-      if (peek) { const p = document.createElement('div'); p.className = 'peek'; carried(p, peek, o); if (p.children.length) body.append(p); }
+      if (peek) { const p = document.createElement('div'); p.className = 'peek'; carried(p, { ...peek, closed: n.status === 'discarded' }, o); if (p.children.length) body.append(p); }
       if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';
-        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = ago(r.at); carried(e, r, o); box.append(e); }
+        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = r.queued ? W.waitingMark : ago(r.at); if (r.queued) e.classList.add('queued'); carried(e, { ...r, closed: n.status === 'discarded' }, o); box.append(e); }
         body.append(box);
       }
       if (n.image) { const a = document.createElement('a'); a.href = `${CFG.base}/img/${video.id}/${n.id}.jpg`; a.target = '_blank'; a.rel = 'noopener'; const im = document.createElement('img'); im.className = 'nimg'; im.loading = 'lazy'; im.alt = ''; im.src = a.href + '?m=' + Math.round(notesMtime); a.append(im); body.append(a); }
+      if (n.status === 'discarded') {      // why, and the way back: on every kind of card
+        const g = document.createElement('div'); g.className = 'gone';
+        const s = document.createElement('span'); s.textContent = [W.s_discarded, n.discarded?.why].filter(Boolean).join(' · ');
+        const k = document.createElement('button'); k.className = 'btn small ghost'; k.textContent = W.bringBack; k.onclick = (e) => { e.stopPropagation(); bringBack(video.id, n.nid ?? n.id); };
+        g.append(s, k); body.append(g);
+      }
       if (!o.plain) {
       const acts = document.createElement('div'); acts.className = 'acts';
       const mk = (label, fn, cls = 'btn small') => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
       if (n.status === 'fixed') { mk(W.approve, () => act(n, { action: 'status', status: 'approved' }), 'btn small primary'); mk(W.stillThere, () => act(n, { action: 'status', status: 'still_there' })); }
       else if (n.status === 'approved' || n.status === 'still_there') mk(W.reopen, () => act(n, { action: 'status', status: 'open' }), 'btn small ghost');
       // the reviewer's word is final: they may close a note that is still open (Reopen undoes it)
-      if (!CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
+      if (!CFG.owner && !n.queued && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => { const go = () => act(n, { action: 'status', status: 'approved' }); if (author) go(); else askName(go); }, 'btn small primary');
       // the owner (a human editor) closes the loop here; agents use the CLI / MCP
       if (CFG.owner && (n.status === 'open' || n.status === 'still_there')) mk(W.markFixed, () => act(n, { action: 'fixed', version: video.latest }), 'btn small primary');
       if (own && (n.status === 'open' || n.status === 'still_there')) mk(W.edit, () => startEdit(n), 'btn small ghost');
-      mk(W.reply, () => openReply(n, body), 'btn small ghost');
+      if (!n.queued) mk(W.reply, () => openReply(n, body), 'btn small ghost');
       body.append(acts);
       }
       d.querySelector('.t').onclick = (e) => { e.stopPropagation(); go(); };
@@ -1382,8 +1525,8 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => { seenApp(project); route(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();
