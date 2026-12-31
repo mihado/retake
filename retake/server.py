@@ -15,6 +15,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import pickle
 import re
 import secrets
 import sys
@@ -25,6 +26,68 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import drafts, film, filmmap, history, inbox, mcp, media, script, store, tunnel, voice
+
+
+import faulthandler, signal
+faulthandler.register(signal.SIGUSR1, all_threads=True)      # kill -USR1: what is every thread doing right now?
+
+
+class Shared:
+    """One answer for everybody who asks within a few seconds. Working out the film and the list takes a second, and every open tab asks every four: on 1 January the page stood still.
+    Asked at the same moment, it's worked out once and the others wait for it. Anything saved (POST) throws it away"""
+    def __init__(self, f, secs=5.0):
+        self.f, self.secs, self.got, self.guard, self.age = f, secs, {}, threading.Lock(), 0
+
+    def __call__(self, p, *a, **k):
+        key = (p.get('id') or p.get('folder'), p.get('folder'), *a, *sorted(k.items()))
+        with self.guard:
+            lock = self.got.setdefault(key, [threading.Lock(), 0, None, -1])
+        with lock[0]:
+            if time.time() - lock[1] > self.secs or lock[3] != self.age:
+                age = self.age
+                lock[2], lock[1], lock[3] = pickle.dumps(self.f(p, *a, **k), -1), time.time(), age
+            return pickle.loads(lock[2])
+
+    def forget(self):
+        self.age += 1
+
+
+_overview, _listing = Shared(filmmap.overview), Shared(inbox.listing)
+_lists: dict = {}
+_build = Shared(filmmap.build)      # asked again for every single picture of a scene
+_scan_real = store.scan
+_scan_got: dict = {}
+
+
+class _ScanShared:
+    """store.scan shared for two seconds, keyed by project folder and its mtime so editing files is seen."""
+    age = 0
+    def __call__(self, p, *a, **k):
+        folder = p.get('folder') or ''
+        try:
+            sig = (folder, os.stat(folder).st_mtime_ns)
+        except OSError:
+            sig = (folder, 0)
+        key = (sig, a, *sorted(k.items()))
+        now = time.time()
+        with _scan_guard:
+            had = _scan_got.get(key)
+            if had and now - had[0] <= 2.0:
+                return pickle.loads(had[1])
+        val = _scan_real(p, *a, **k)
+        raw = pickle.dumps(val, -1)
+        with _scan_guard:
+            if len(_scan_got) > 200:
+                _scan_got.clear()
+            _scan_got[key] = (now, raw)
+        return pickle.loads(raw)
+    def forget(self):
+        with _scan_guard:
+            _scan_got.clear()
+
+
+_scan_guard = threading.Lock()
+store.scan = _ScanShared()      # every picture and every line asks which videos there are
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -179,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def send_bytes(self, b: bytes, ctype: str, code=200, cache='no-store'):
+        if self.command == 'POST':      # before the answer goes out, so the page never reads the old list
+            _overview.forget(), _listing.forget(), _build.forget(), store.scan.forget()
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(b)))
@@ -398,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
                 cfg |= {'folder': p['folder'], 'example': [store.EXAMPLE_FILE, n, base]}
             return self.page('review.html', cfg)
         if rest == '/api/map':
-            return self.send_json(filmmap.overview(p, self.who()[1]))
+            return self.send_json(_overview(p, self.who()[1]))
         if (m := re.fullmatch(r'/(?:api/(script|notes|open|peaks)|shot|img|attach|clip)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
             return self.scene_get(p, rest.split('/')[2] if m.group(1) else rest.split('/')[1], m.group(2), m.group(3) or '')
         if rest == '/api/project':
@@ -412,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
                     media.thumb(p, v['id'], x)
                 out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
                             'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
-            for part in filmmap.overview(p, self.who()[1]).get('parts') or []:      # each scene is a thing to open
+            for part in _overview(p, self.who()[1]).get('parts') or []:      # each scene is a thing to open
                 for sc in part['scenes']:
                     out.append({'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'latest': 1, 'kind': 'sound', 'notes': {'total': 0}, 'notes_mtime': 0,
                                 'versions': [{'v': 1, 'script': True, 'ready': True}]})
@@ -433,7 +498,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.serve_file(f, root, cache='public, max-age=31536000, immutable')
             return self.not_found()
         if rest == '/api/list':
-            got, by = inbox.listing(p), self.who()[1]
+            by = self.who()[1]; key = (p['id'], p.get('folder'), by); had = _lists.get(key)
+            if had and time.time() - had[0] < 4 and had[1] == _listing.age:
+                return self.send_json(had[2])
+            age = _listing.age
+            got = _listing(p)
             if by:
                 pend, tapped = drafts.answers(p, by), drafts.chosen(p, by)
                 for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []):
@@ -452,7 +521,8 @@ class Handler(BaseHTTPRequestHandler):
             got['asks'] = [a for a in got['asks'] if not (a.get('id') == 'script-part-2' and a.get('note') in (46, 47))]
             filmmap.at_scenes(p, got['asks'])
             self.ask_pictures(p, got['asks'], by)
-            got['film'] = filmmap.overview(p, by)
+            got['film'] = _overview(p, by)
+            _lists[key] = (time.time(), age, got)
             return self.send_json(got)
         if rest == '/api/queue':
             return self.send_json({'items': self.queued(p, self.who()[1])})
@@ -555,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
             if not page:
                 continue
             try:
-                sc = filmmap.build(p, page, by)
+                sc = _build(p, page, by)
                 cells = sc['doc'].get('shots') or []
                 pic = a.get('pic')
                 cell = None
@@ -599,9 +669,9 @@ class Handler(BaseHTTPRequestHandler):
     def queued(self, p, by) -> list:
         titles = {}
         waiting = drafts.mine(p, by) if by else []
-        got = inbox.listing(p) if waiting else {'items': [], 'older': [], 'main': None, 'discarded': []}
+        got = _listing(p) if waiting else {'items': [], 'older': [], 'main': None, 'discarded': []}
         under = {q['id']: r['id'] for r in got['items'] + got['older'] + got['discarded'] + ([got['main']] if got['main'] else []) for q in r.get('questions') or []}
-        over = filmmap.overview(p, by) if waiting else {}
+        over = _overview(p, by) if waiting else {}
         scenes = {filmmap.vid(s['id']): s for part in over.get('parts') or [] for s in part['scenes']}
         under.update({b: v for v, s in scenes.items() for b in s['boards']})
 
@@ -719,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
             elif kind == 'status':
                 store.set_status(p, iid, int(b['note']), str(b.get('status') or ''), author=by)
             elif kind == 'verdict':
-                d = filmmap.build(p, b['scene'], by)['doc'] if b.get('scene') else self.script_of(p, iid, b)
+                d = _build(p, b['scene'], by)['doc'] if b.get('scene') else self.script_of(p, iid, b)
                 script.record(p, iid, d, line_id=b.get('line'), verdict=b.get('verdict'), by=by)
             elif kind == 'wording':
                 d = self.script_of(p, iid, b)
@@ -754,7 +824,7 @@ class Handler(BaseHTTPRequestHandler):
         if iid.startswith('scene-'):
             scenes.add(iid)
             try:
-                sc = filmmap.build(p, iid)
+                sc = _build(p, iid)
                 items.update(sc.get('items') or [])
                 items.update(b['item'] for b in sc.get('boards') or [])
             except store.RetakeError:
@@ -810,7 +880,7 @@ class Handler(BaseHTTPRequestHandler):
         """Preview hashes for the scene's pictures and clips, as {token: hash} / {clip: hash}. """
         pics, clips = {}, {}
         for s in (sc.get('doc') or {}).get('shots') or []:
-            for tok in s.get('images') or []:
+            for tok in list(s.get('images') or []) + list(s.get('cleans') or []):
                 if tok in pics:
                     continue
                 path = self.picture_file(p, tok)
@@ -835,7 +905,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return self.send_json({'ok': True})
         by = self.who()[1]
-        sc = filmmap.build(p, sid, by, self.wanted_board())
+        sc = _build(p, sid, by, self.wanted_board())
         here = lambda i: store.version_of(store.get_video(p, i), None)
         if what == 'script':
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
@@ -941,7 +1011,7 @@ class Handler(BaseHTTPRequestHandler):
     def scene_post(self, p, rest, kind, sid, data):
         """Send a write made on a scene's page to the item it belongs to, and answer in the scene's terms.
         Returns the new path, or None when it has been answered here."""
-        sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''), self.wanted_board(data))
+        sc = _build(p, sid, self.who()[1] or str(data.get('author') or ''), self.wanted_board(data))
         if data.get('queue') and kind != 'verdict':
             data['scene'] = sid
             shot = next((s for s in sc['doc']['shots'] if s['id'] == str(data.get('shot'))), None)
@@ -1000,7 +1070,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def by_scene(self, p, got):
         """On the list of what waits, a board is its scene: one row, with the board's questions on it."""
-        over = filmmap.overview(p, self.who()[1])
+        over = _overview(p, self.who()[1])
         if not over:
             return
         of = {b: sc for part in over['parts'] for sc in part['scenes'] for b in sc['boards']}

@@ -54,6 +54,11 @@ def _doc_view(project: dict, doc: dict | None, item: str = '', version: int | No
         if p and os.path.isfile(p):
             sz = media.image_size(p)
             if sz:
+                part = doc.get('picture_part')
+                if isinstance(part, dict):
+                    part = [part.get('x', 0), part.get('y', 0), part.get('w', 1), part.get('h', 1)]
+                if isinstance(part, (list, tuple)) and len(part) >= 4 and part[2] and part[3]:
+                    return {'w': max(1, round(sz[0] * float(part[2]))), 'h': max(1, round(sz[1] * float(part[3])))}
                 return {'w': sz[0], 'h': sz[1]}
     return None
 
@@ -464,6 +469,8 @@ def build(project: dict, item: str, viewer: str = '', board_version: int | None 
             cell = {'id': key, 'num': str(s.get('id')) if str(s.get('id')).isdigit() and len(boards) == 1 else str(done + 1), 'name': str(s.get('id')), 'title': s.get('title') or '',
                     'sound': s.get('sound') or '', 'secs': float(s.get('secs') or 3),
                     'images': [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('images') or []], 'lines': []}
+            if s.get('clean'):
+                cell['cleans'] = [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('clean') or []]
             for extra in ('size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why', 'view'):
                 if s.get(extra) is not None:
                     cell[extra] = s[extra]

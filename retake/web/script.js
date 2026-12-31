@@ -10,6 +10,7 @@
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
+    dirNotes: 'Notas na imagem', dirStaging: 'Encenação', dirActing: 'Atuação', dirStart: 'início', dirHelp: [['Seta sólida + início', 'alguém se move: de onde parte e quantos segundos'], ['Moldura tracejada + setas nos cantos', 'a câmera: do quadro inicial ao final'], ['Seta pequena na borda', 'o fundo: velocidade em % da largura da imagem por segundo'], ['Rótulo no canto', 'tamanho do plano · ângulo · lente · movimento · duração'], ['Encenação · Atuação', 'as duas linhas embaixo da imagem']],
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'another take', took: (v) => `Kept: ${v}`, undo: 'undo', before: 'before', undoBtn: 'Undo', redoBtn: 'Redo', stale: 'The script changed: showing the newest words; what you typed stays a draft.',
@@ -17,6 +18,7 @@
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
+    dirNotes: 'Notes on the picture', dirStaging: 'Staging', dirActing: 'Acting', dirStart: 'start', dirHelp: [['Solid arrow + start', 'somebody moves: where from, and seconds'], ['Dashed frame + corner arrows', 'the camera: from frame to end frame'], ['Small arrow at the edge', 'the background: speed in % of the picture width a second'], ['Corner label', 'shot size · angle · lens · move · length'], ['Staging · Acting', 'the two lines under the picture']],
   };
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -34,6 +36,7 @@
   const imgCache = new Map(), prefetchMap = new Map(), prefetchDone = new Set(), prefetchRunning = new Set();
   let prefetchActive = 0, prefetchTimer = null, lastSchedAt = 0, nextSceneStarted = false;
   let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null, loadedBoard = '';
+  let dirOn = true, dirWired = false;
   const prefetchedVoices = new Map(); let resumeAfterNote = false;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
@@ -93,6 +96,9 @@
     // keep the old picture (or held clip/film frame) on screen until the new scene's first picture is decoded
     const hadVisual = showKind !== 'none' || !!($('bPic') && $('bPic').getAttribute('src'));
     shownNow = null; shownToken = ''; showKind = 'none'; wantStillKey = ''; wantStillSeq++; fullKey = ''; fullPromise = null;
+    resetCamera();
+    if ($('bDir')) { $('bDir').replaceChildren(); $('bDir').style.display = 'none'; }
+    if ($('bDirText')) { $('bDirText').replaceChildren(); $('bDirText').hidden = true; }
     if ($('bClip')) $('bClip').pause();
     if ($('bFilm')) $('bFilm').pause();
     if ($('bTime')) $('bTime').replaceChildren();
@@ -949,9 +955,11 @@
       const s = a.s, files = s.images || [];
       if (!files.length || s.gap) continue;
       const len = files.length, dur = Math.max(0.01, a.end - a.t);
+      const cleans = s.cleans || [];
       for (let k = 0; k < len; k++) {
-        const token = files[k], when = a.t + (s.at && s.at.length === len ? +s.at[k] : (k / len) * dur);
-        out.push({ t: when, token, url: previewUrl(token), key: `${s.id}|${token}` });
+        const noteTok = files[k], tok = (cleans.length ? (cleans.length === len ? cleans[k] : cleans[0]) : '') || noteTok;
+        const when = a.t + (s.at && s.at.length === len ? +s.at[k] : (k / len) * dur);
+        out.push({ t: when, token: tok, noteTok, url: previewUrl(tok), key: `${s.id}|${noteTok}` });
       }
     }
     return out.sort((x, y) => x.t - y.t);
@@ -1006,7 +1014,8 @@
       const s = await server().api(`/api/script/${nid}/1${en ? '?script_lang=en' : ''}`);
       if (!s || !s.script) return;
       const pm = s.script.previews || {}; let n = 0;
-      for (const sh of s.script.shots || []) for (const tok of sh.images || []) {
+      for (const sh of s.script.shots || []) for (let i = 0; i < (sh.images || []).length; i++) {
+        const tok = ((sh.cleans || []).length ? (sh.cleans.length === sh.images.length ? sh.cleans[i] : sh.cleans[0]) : '') || sh.images[i];
         const h = pm[tok];
         const url = h ? `${server().base}/preview/${h}/${nid}/1/${encodeURIComponent(tok)}` : `${server().base}/shot/${nid}/1/${encodeURIComponent(tok)}`;
         enqueuePrefetch(url, -1); n++; if (n >= 3) return;
@@ -1023,6 +1032,7 @@
         if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
         const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
         $('bPic').hidden = false; $('bDraw').hidden = false; ink();
+        paintDirState(); drawDir(); applyCamera(shownNow);
       }
       return;
     }
@@ -1034,13 +1044,13 @@
     if (underClip) {
       // the still is ready under the clip; the clip stays on top until it is done
       $('bDraw').hidden = false;
-      ink(); return;
+      ink(); paintDirState(); drawDir(); applyCamera(shownNow); return;
     }
     showKind = 'still'; fullKey = ''; fullPromise = null;
     if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
     const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
     $('bPic').hidden = false; $('bDraw').hidden = false;
-    ink();
+    ink(); paintDirState(); drawDir(); applyCamera(shownNow);
   }
   async function displayStill(key, token, now, seq, url, underClip = false) {
     try { await loadPic(url); } catch { return; }
@@ -1052,9 +1062,11 @@
     finishStillSwap(key, token, now, url, underClip);
   }
   async function preloadFirstPicture(now, token) {
-    const key = `${now.s.id}|${token}`, url = previewUrl(token);
+    const files = now.s.images || [], k = Math.max(0, files.indexOf(token));
+    const cleans = now.s.cleans || [], disp = (cleans.length ? (cleans.length === files.length ? cleans[k] : cleans[0]) : '') || token;
+    const key = `${now.s.id}|${token}`, url = previewUrl(disp);
     wantStillKey = key; const seq = ++wantStillSeq;
-    await displayStill(key, token, now, seq, url, false);
+    await displayStill(key, disp, now, seq, url, false);
   }
   async function ensureFullCurrent() {
     if (!boarded() || !shownToken || !shownNow) return;
@@ -1317,7 +1329,9 @@
     if (held_) now = held_;
     const files = now.s.images || [], into = t - now.t, k = held_ ? pin.k : now.s.at ? Math.max(0, now.s.at.findLastIndex((a) => a <= into + 0.001))
       : Math.max(0, Math.min(files.length - 1, Math.floor((into / Math.max(0.1, now.end - now.t)) * files.length)));      // else an even share each
-    const token = files[k] || '', key = token ? `${now.s.id}|${token}` : '';
+    const token = files[k] || '';
+    const cleans = now.s.cleans || [], dispToken = (cleans.length ? (cleans.length === files.length ? cleans[k] : cleans[0]) : '') || token;
+    const key = token ? `${now.s.id}|${token}` : '';
     before(open || null);
     // a shot's clip: same clock, muted, fetched only near its shot
     const range = now.s.clip ? clipRanges().find((r) => r.id === (now.s.clip_base || now.s.id) && r.name === now.s.clip) : null;
@@ -1344,29 +1358,29 @@
       cur.hidden = false; if ($('bPicNext')) $('bPicNext').hidden = true;
       clipElNow.hidden = false; clipShown = true;
       wantStillKey = token ? key : ''; const seq = ++wantStillSeq;
-      const underUrl = token ? previewUrl(token) : '';
-      if (token && cur.dataset.url !== underUrl) displayStill(key, token, now, seq, underUrl, true);
-      if (token && cur.dataset.url === underUrl) { shownToken = token; cur.hidden = false; ink(); }
+      const underUrl = token ? previewUrl(dispToken) : '';
+      if (token && cur.dataset.url !== underUrl) displayStill(key, dispToken, now, seq, underUrl, true);
+      if (token && cur.dataset.url === underUrl) { shownToken = dispToken; cur.hidden = false; ink(); }
       stageKey = token ? key : `${now.s.id}|clip:${range.name}`; shownNow = now; showKind = 'clip';
       if (!token) shownToken = '';
       const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
       $('bDraw').hidden = !files.length;
     } else if (token) {
       wantStillKey = key; const seq = ++wantStillSeq;
-      const url = previewUrl(token), cur = $('bPic');
+      const url = previewUrl(dispToken), cur = $('bPic');
       if (clipElNow && !clipElNow.hidden) { clipElNow.hidden = true; if (!clipElNow.paused) clipElNow.pause(); }
-      if (stageKey === key && (showKind === 'still' || showKind === 'clip') && cur.dataset.token === token && cur.complete && cur.naturalWidth) {
-        if (!cur.hidden && showKind === 'still') { shownNow = now; shownToken = token; }
+      if (stageKey === key && (showKind === 'still' || showKind === 'clip') && cur.dataset.token === dispToken && cur.complete && cur.naturalWidth) {
+        if (!cur.hidden && showKind === 'still') { shownNow = now; shownToken = dispToken; }
         else {
           if ($('bPicNext')) $('bPicNext').hidden = true;
           cur.hidden = false;
           const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
-          showKind = 'still'; fullKey = fullKey === key ? fullKey : ''; shownNow = now; shownToken = token;
+          showKind = 'still'; fullKey = fullKey === key ? fullKey : ''; shownNow = now; shownToken = dispToken;
           $('bDraw').hidden = false; ink();
         }
       } else {
         if (showKind === 'clip' && clipElNow && !clipElNow.paused) clipElNow.pause();
-        displayStill(key, token, now, seq, url, false);
+        displayStill(key, dispToken, now, seq, url, false);
       }
     } else {
       wantStillKey = ''; wantStillSeq++;
@@ -1393,6 +1407,7 @@
     under(ids.length ? ids : [String(a.s.id)]);
     if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
+    applyCamera(shownNow); paintDirState(); drawDir();
     schedulePrefetch();
   }
   // point at a line or a shot: what goes with it is lit, in both rows
@@ -1568,6 +1583,7 @@
   }
   // drawing on the picture, as on a film: the note goes to the shot on screen
   function tools() {
+    wireDir(); paintDirState();
     const bar = $('bTools'); if (bar.firstChild) return;
     for (const which of ['pen', 'arrow', 'box', 'circle']) {
       const b = document.querySelector(`#tools [data-tool=${which}]`).cloneNode(true); b.classList.toggle('on', which === tool);
@@ -1589,6 +1605,142 @@
       e.preventDefault();
       ensureFullCurrent().then(() => server().big({ kind: 'picture' }, fullShotUrl(shownToken))).catch(() => {});
     };
+  }
+
+  // ---------------------------------------------------------------- directing notes on the picture and the playing camera
+  const DIR_KEYS = ['size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why'];
+  const hasDir = (s) => !!s && DIR_KEYS.some((k) => s[k] != null && s[k] !== '' && !(Array.isArray(s[k]) && !s[k].length));
+  function dirVisible() { return boarded() && dirOn && audio.paused && shownNow && hasDir(shownNow.s); }
+  function toggleDir(force) {
+    if (!boarded()) return;
+    const next = force != null ? !!force : (audio.paused ? !dirOn : true);
+    dirOn = next;
+    if (dirOn && !audio.paused) audio.pause();
+    paintDirState(); drawDir(); applyCamera(shownNow);
+  }
+  function paintDirState() {
+    const b = $('bDirBtn'), q = $('bDirQ');
+    if (!b || !q) return;
+    b.hidden = q.hidden = !boarded();
+    const on = boarded() && dirOn && audio.paused;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.textContent = W.dirNotes; b.title = `${W.dirNotes} (N)`;
+    if (!on && $('bDirHelp')) $('bDirHelp').hidden = true;
+  }
+  function dirHelp() {
+    const box = $('bDirHelp'); if (!box) return;
+    if (!box.firstChild) {
+      const h = el('h4', null, W.dirNotes), ul = el('ul');
+      for (const [a, b] of W.dirHelp) { const li = el('li'); li.append(el('b', null, a), ` — ${b}`); ul.append(li); }
+      box.append(h, ul);
+    }
+    box.hidden = !box.hidden;
+  }
+  function wireDir() {
+    if (dirWired) return; dirWired = true;
+    if ($('bDirBtn')) $('bDirBtn').onclick = () => toggleDir();
+    if ($('bDirQ')) $('bDirQ').onclick = (e) => { e.stopPropagation(); dirHelp(); };
+    if ($('bDirHelp')) $('bDirHelp').onclick = (e) => e.stopPropagation();
+  }
+  function resetCamera() {
+    for (const id of ['bPic', 'bPicNext', 'bClip', 'bFilm', 'bDraw']) { const e = $(id); if (e) { e.style.transform = ''; e.style.transformOrigin = ''; } }
+  }
+  function applyCamera(now) {
+    if (!boarded() || !now || !now.s) { resetCamera(); return; }
+    const s = now.s, cam = s.camera;
+    if (audio.paused || !cam || !cam.from || !cam.to || cam.move === 'hold') { resetCamera(); return; }
+    const dur = Math.max(0.01, (cam.at?.[1] ?? (now.end - now.t)) - (cam.at?.[0] ?? 0));
+    const local = (audio.currentTime - now.t) - (cam.at?.[0] ?? 0);
+    let p = Math.max(0, Math.min(1, local / dur));
+    if (cam.ease === 'in-out') p = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const A = cam.from, B = cam.to, mix = (i) => (+A[i] || 0) + ((+B[i] || 0) - (+A[i] || 0)) * p;
+    const x = mix(0), y = mix(1), w = Math.max(0.01, mix(2)), h = Math.max(0.01, mix(3));
+    const tr = `translate(${(-x / w) * 100}%, ${(-y / h) * 100}%) scale(${1 / w}, ${1 / h})`;
+    for (const id of ['bPic', 'bClip', 'bFilm', 'bDraw']) { const e = $(id); if (e) { e.style.transformOrigin = '0 0'; e.style.transform = tr; } }
+  }
+  function svgEl(tag, attrs = {}) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+  function drawDir() {
+    const svg = $('bDir'), txtBox = $('bDirText');
+    if (!svg) return;
+    svg.replaceChildren();
+    const on = dirVisible();
+    const s = shownNow?.s;
+    const hasText = on && s && (s.staging || s.acting || s.into || s.why);
+    if (txtBox) {
+      txtBox.replaceChildren();
+      if (hasText) {
+        const line = (label, text) => { if (!text) return; const p = el('p'); p.append(el('b', null, label), ` ${text}`); txtBox.append(p); };
+        line(W.dirStaging, s.staging); line(W.dirActing, s.acting);
+        if (s.into || s.why) { const p = el('p', 'extra'); p.textContent = [s.into, s.why].filter(Boolean).join(' · '); txtBox.append(p); }
+        txtBox.hidden = false;
+      } else txtBox.hidden = true;
+    }
+    if (!on || !s) { svg.style.display = 'none'; return; }
+    const r = { x: 0, y: 0, w: $('bStage').clientWidth, h: $('bStage').clientHeight };
+    if (!r.w || !r.h) { svg.style.display = 'none'; return; }
+    svg.style.display = 'block'; svg.setAttribute('viewBox', `0 0 ${r.w} ${r.h}`);
+    const P = (x, y) => [r.x + (+x || 0) * r.w, r.y + (+y || 0) * r.h];
+    const fs = Math.max(10, Math.min(15, Math.min(r.w, r.h) * 0.026));
+    const chip = (x, y, text, color = '#fff', bg = 'rgba(18,18,20,.82)', align = 'left') => {
+      const pad = fs * 0.5, w = text.length * fs * 0.56 + pad * 2, h = fs * 1.55;
+      let px = x, py = y;
+      if (align === 'right') px -= w; else if (align === 'center') px -= w / 2;
+      px = Math.max(r.x + 4, Math.min(r.x + r.w - w - 4, px));
+      py = Math.max(r.y + 4, Math.min(r.y + r.h - h - 4, py));
+      svg.append(svgEl('rect', { x: px, y: py, width: w, height: h, rx: 4, fill: bg }));
+      const t = svgEl('text', { x: px + pad, y: py + h * 0.7, fill: color, 'font-size': fs, 'font-family': 'system-ui, sans-serif', 'font-weight': 600 });
+      t.textContent = text; svg.append(t); return [px, py, w, h];
+    };
+    const head = (x1, y1, x2, y2, color, width = 2.6, dash = '') => {
+      if (Math.hypot(x2 - x1, y2 - y1) < 2) return;
+      const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(7, fs * 0.65);
+      const bx = x2 - Math.cos(ang) * hl * 0.7, by = y2 - Math.sin(ang) * hl * 0.7;
+      const line = (col, w) => svgEl('line', { x1, y1, x2: bx, y2: by, stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) });
+      svg.append(line('rgba(255,255,255,.9)', width + 2.4), line(color, width));
+      const p1 = [bx, by], p2 = [x2 - Math.cos(ang - 0.5) * hl, y2 - Math.sin(ang - 0.5) * hl], p3 = [x2 - Math.cos(ang + 0.5) * hl, y2 - Math.sin(ang + 0.5) * hl];
+      svg.append(svgEl('polygon', { points: [p1, p2, p3].map((p) => p.join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.9)', 'stroke-width': 1 }));
+    };
+    const cam = s.camera;
+    if (cam && cam.from && cam.to && cam.move !== 'hold') {
+      const A = cam.from, B = cam.to, fr = (a) => [r.x + a[0] * r.w, r.y + a[1] * r.h, a[2] * r.w, a[3] * r.h];
+      for (const [a, strong] of [[A, true], [B, false]]) {
+        if (!a) continue; const [x, y, w, h] = fr(a), col = strong ? '#3AD1FF' : 'rgba(58,209,255,.55)';
+        const rect = (stroke, sw_) => svgEl('rect', { x, y, width: w, height: h, fill: 'none', stroke, 'stroke-width': sw_, 'stroke-dasharray': strong ? `${fs * 0.6} ${fs * 0.4}` : `${fs * 0.3} ${fs * 0.4}`, rx: 2 });
+        svg.append(rect('rgba(255,255,255,.85)', strong ? 4.2 : 3), rect(col, strong ? 2.4 : 1.5));
+      }
+      for (const [cx, cy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        const ax = r.x + (A[0] + cx * A[2]) * r.w, ay = r.y + (A[1] + cy * A[3]) * r.h;
+        const bx = r.x + (B[0] + cx * B[2]) * r.w, by = r.y + (B[1] + cy * B[3]) * r.h;
+        head(ax, ay, bx, by, '#3AD1FF', 2.2);
+      }
+    }
+    for (const m of s.moves || []) {
+      if (!m || !m.from || !m.to) continue;
+      const [x1, y1] = P(m.from[0], m.from[1]), [x2, y2] = P(m.to[0], m.to[1]);
+      head(x1, y1, x2, y2, '#FF4D3A', 3.2);
+      svg.append(svgEl('circle', { cx: x1, cy: y1, r: 4, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }));
+      const dur = Math.max(0, (+(m.at?.[1] ?? 0)) - (+(m.at?.[0] ?? 0)));
+      const ang = Math.atan2(y2 - y1, x2 - x1), ox = -Math.sin(ang) * fs * 1.2, oy = Math.cos(ang) * fs * 1.2;
+      chip(x1 + ox, y1 + oy - fs * 0.8, `${W.dirStart}${m.who ? ` · ${m.who}` : ''}`, '#fff', 'rgba(255,77,58,.92)', 'center');
+      if (dur > 0) chip((x1 + x2) / 2, (y1 + y2) / 2, `${dur.toFixed(1)} s`, '#fff', 'rgba(18,18,20,.82)', 'center');
+    }
+    (s.layers || []).forEach((l, i) => {
+      if (!l) return; const dir = String(l.to || 'right').toLowerCase();
+      const sp = `${l.what || ''} ${l.speed != null ? `${l.speed} %/s` : ''}`.trim();
+      if (dir === 'left' || dir === 'right') {
+        const y = r.y + r.h * (0.18 + 0.11 * (i % 6)), len = Math.max(18, fs * 2.2);
+        const edge = dir === 'right' ? r.x + r.w - fs * 1.1 : r.x + fs * 1.1;
+        head(edge - (dir === 'right' ? len : 0), y, edge + (dir === 'right' ? 0 : len), y, '#FFD23F', 2.4);
+        chip(edge + (dir === 'right' ? -len - 4 : len + 4), y - fs * 1.35, sp);
+      } else if (dir === 'up' || dir === 'down') {
+        const x = r.x + r.w * (0.2 + 0.12 * (i % 5)), len = Math.max(18, fs * 2.2);
+        const edge = dir === 'down' ? r.y + r.h - fs * 1.1 : r.y + fs * 1.1;
+        head(x, edge - (dir === 'down' ? len : 0), x, edge + (dir === 'down' ? 0 : len), '#FFD23F', 2.4);
+        chip(x + fs * 0.6, edge + (dir === 'down' ? -len - fs * 1.6 : len), sp);
+      }
+    });
+    const dur = Number(shownNow.end - shownNow.t) || Number(s.secs) || 0;
+    const parts = [s.size, s.angle, s.lens, cam?.move, dur ? `${dur.toFixed(1)} s` : ''].map((v) => String(v || '').trim()).filter(Boolean);
+    if (parts.length) chip(r.x + fs * 0.7, r.y + r.h - fs * 2.25, parts.join(' · '), '#fff', 'rgba(18,18,20,.82)');
   }
 
   function render() {
@@ -1864,11 +2016,11 @@
       if (!data || switchingLanguage || $('scriptView').hidden || /TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest('.languages') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
       const k = e.key.toLowerCase();
       if (e.code === 'Space' || k === 'k') { if (e.target.closest('button')) e.target.blur(); e.preventDefault(); toggleAll(); }
-      else if (k === 'n') { e.preventDefault(); jump(1); }
+      else if (k === 'n') { e.preventDefault(); if (boarded()) toggleDir(); else jump(1); }
       else if (k === 'p') { e.preventDefault(); jump(-1); }
       else if (boarded() && tracks().some((t) => t.id === k)) useTrack(k);
       else if (k === 's') server().fold();
-      else if (k === 'escape') { const p = pauseAt != null && lineOf(pauseAt); if (p) showPause(p); else shut(); }
+      else if (k === 'escape') { const p = pauseAt != null && lineOf(pauseAt); if ($('bDirHelp') && !$('bDirHelp').hidden) $('bDirHelp').hidden = true; else if (p) showPause(p); else shut(); }
       else if (/^[1-9]$/.test(k)) { const b = $('sVers').querySelectorAll('.ver .pl')[+k - 1]; if (b) { e.preventDefault(); b.click(); } }
       // Enter keeps the version heard last, also with the player's buttons or a version's ▶ still focused
       else if (e.key === 'Enter' && (!e.target.closest('button,a') || e.target.closest('.splayer, .ver .pl'))) { if (accept()) e.preventDefault(); }
@@ -1887,6 +2039,10 @@
     if ($('bClip')) $('bClip').pause();
     audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
     shownNow = null; shownToken = ''; showKind = 'none'; wantStillKey = ''; wantStillSeq++; fullKey = ''; fullPromise = null;
+    resetCamera();
+    if ($('bDir')) { $('bDir').replaceChildren(); $('bDir').style.display = 'none'; }
+    if ($('bDirText')) { $('bDirText').hidden = true; }
+    if ($('bDirHelp')) $('bDirHelp').hidden = true;
     prefetchMap.clear(); nextSceneStarted = false; if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
     allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
