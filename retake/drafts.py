@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 import os
 
-from . import store
+from . import store, script
 
 WRITES = ('note', 'reply', 'status', 'verdict', 'wording', 'answer', 'choose', 'discard')
 
@@ -171,7 +171,9 @@ def wording(project: dict, vid: str, by: str, d: dict, real: dict) -> dict:
                 r.pop(name, None)
             else:
                 r[name] = float(b['pause'])
+            r['paused_at'] = x['at']
         r['queued'] = True
+    script.one_pause(out, d)
     return out
 
 
@@ -225,8 +227,8 @@ def send(project: dict, by: str, apply, title) -> dict:
             line = summary(x, title(x['item']))
             try:
                 made = apply(x, n)
-            except store.RetakeError as e:
-                failed.append(line | {'why': str(e)})
+            except (store.RetakeError, OSError) as e:      # it stays waiting
+                failed.append(line | {'why': str(getattr(e, 'strerror', None) or e)})
                 continue
             if made is not None:
                 line['note'] = made

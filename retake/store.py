@@ -85,13 +85,32 @@ def jload(path, default):
         return default
 
 
-def jsave(path, obj):
+def save_bytes(path, data: bytes):
+    """The whole file or the old one: written beside it, forced to disk, then renamed over it."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp'
-    with open(tmp, 'w', encoding='utf-8') as fh:
-        json.dump(obj, fh, ensure_ascii=False, indent=1)
-        fh.write('\n')
-    os.replace(tmp, path)
+    try:
+        with open(tmp, 'wb') as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
+
+
+def jsave(path, obj):
+    # a file that is there but can't be read is not thrown away by writing over it
+    if os.path.isfile(path):
+        with open(path, 'rb') as fh:
+            old = fh.read()
+        try:
+            json.loads(old.decode('utf-8'))
+        except ValueError:
+            save_bytes(f'{path}.broken-{int(time.time())}', old)
+    save_bytes(path, (json.dumps(obj, ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
 
 
 @contextlib.contextmanager
@@ -446,9 +465,8 @@ def edit_note(project: dict, vid: str, nid: int, *, browser, name: str = '', tex
             os.makedirs(os.path.dirname(img), exist_ok=True)
             if os.path.isfile(img):
                 old['image'] = f'{rel[:-4]}_before{len(n.get("history") or []) + 1}.jpg'
-                os.replace(img, os.path.join(project['folder'], old['image']))
-            with open(img, 'wb') as fh:
-                fh.write(raw)
+                shutil.copy2(img, os.path.join(project['folder'], old['image']))
+            save_bytes(img, raw)
             n['image'] = rel
         n.setdefault('history', []).append(old)
         n['text'] = text
@@ -530,9 +548,7 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
             note['browser'] = browser_hash(browser)
         if raw:
             img = os.path.join(project['folder'], image_rel(video['id'], nid))
-            os.makedirs(os.path.dirname(img), exist_ok=True)
-            with open(img, 'wb') as fh:
-                fh.write(raw)
+            save_bytes(img, raw)
             note['image'] = image_rel(video['id'], nid)
         data['notes'].append(note)
         data['notes'].sort(key=lambda n: (n.get('t') or 0, n.get('id')))

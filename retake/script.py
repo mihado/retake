@@ -141,15 +141,38 @@ def _save_wording(project: dict, items: dict):
                                                    'was = the line then. take = which take of the voice is kept. taken = acted on.', 'items': items})
 
 
+def one_pause(recs: dict, d: dict) -> list:
+    """A silence asked for before a line, and the pause line right before it, are one spot: the pause line holds it,
+    and of the two the one said later wins. Changes recs; returns (line, pause line, seconds, whether they won)."""
+    out, last = [], {}
+    for x in d['lines']:
+        if x.get('kind') == 'cut':
+            continue
+        row = (x.get('scene'), x.get('track'))
+        p, last[row] = last.get(row), x
+        r = recs.get(str(x.get('id')))
+        if not p or p.get('kind') != 'pause' or x.get('kind') == 'pause' or not r or r.get('pause_before') is None:
+            continue
+        r = recs[str(x['id'])] = dict(r)
+        secs, when = r.pop('pause_before'), r.pop('paused_at', None) or r.get('at', '')
+        held = recs.get(str(p['id'])) or {}
+        won = when > (held.get('paused_at') or (held.get('at', '') if 'secs' in held else ''))
+        if won:
+            recs[str(p['id'])] = {'own': '', 'take': 0, 'sig': sig(p), 'taken': None, 'at': when} | held | {'secs': secs, 'paused_at': when}
+        out.append((str(x['id']), str(p['id']), secs, won))
+    return out
+
+
 def wording(project: dict, iid: str, d: dict) -> dict:
-    got = all_wording(project).get(iid, {})
+    got = dict(all_wording(project).get(iid, {}))
+    one_pause(got, d)
     out = {}
     for x in d['lines']:
         r = got.get(str(x.get('id')))
         if r and r['sig'] == sig(x):
             out[str(x['id'])] = r
         elif r:      # the words changed since: a pause still belongs to the line
-            out[str(x['id'])] = {k: r[k] for k in ('pause_before', 'secs') if k in r}
+            out[str(x['id'])] = {k: r[k] for k in ('pause_before', 'secs', 'paused_at') if k in r}
     return out
 
 
@@ -163,9 +186,11 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
         mine = items.setdefault(iid, {})
         key = str(x['id'])
         r = mine.get(key)
+        if r and ('pause_before' in r or 'secs' in r):
+            r.setdefault('paused_at', r.get('at', ''))      # when the pause was said, whatever is written later
         if not r or r['sig'] != sig(x):
             r = {'own': '', 'take': 0, 'sig': sig(x), 'was': (x.get('text') or '')[:600], 'taken': None} | \
-                {k: r[k] for k in ('pause_before', 'secs') if r and k in r}
+                {k: r[k] for k in ('pause_before', 'secs', 'paused_at') if r and k in r}
         if say_as is not None:      # how the voice says it; the written words stay
             said = ' '.join(str(say_as).split())[:600]
             if said:
@@ -178,7 +203,7 @@ def word(project: dict, iid: str, d: dict, line_id, *, own=None, take_no=None, k
                 r.pop(name, None)
             else:
                 r[name] = round(max(0.0, min(10.0, store._num(pause, 'pause'))), 2)
-            r['taken'] = None
+            r['taken'], r['paused_at'] = None, store.now_iso()
         if own is not None:
             own = ' '.join(str(own).split())[:600]
             if own == (x.get('text') or ''):

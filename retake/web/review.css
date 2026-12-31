@@ -751,3 +751,7 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .ver .say { font-size: 18px; }
   #sBox .foot .btn { min-height: 40px; }
 }
+
+/* typed and not yet saved */
+.ver.draft .say { outline: 1px dashed #D98E00; }
+.ver.draft small { color: #D98E00; }

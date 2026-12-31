@@ -319,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(str(e), 400)
         except (TypeError, ValueError, KeyError, AttributeError):
             self.fail('Invalid request.', 400)
+        except OSError as e:      # nothing half written: the old file is still there
+            self.fail(f'Not saved: the server could not write ({e.strerror or e}). Your words are still on the page.', 507)
 
     def route_get(self):
         path = urlparse(self.path).path

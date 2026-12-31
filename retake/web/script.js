@@ -6,14 +6,14 @@
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', keepOld: 'manter o antigo', good: 'bom', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
-    fresh: 'resposta nova', noPicture: 'ainda sem imagem', notDrawn: (s, n) => `sem desenho, ${s} s, ${n} falas`, starts: (s) => `${s} começa aqui`, ends: (s) => `${s} termina aqui`, beforeIt: 'antes', nextOne: 'depois', sceneSum: (n, a, b) => `${n} planos, ${a} de ${b} falas têm imagem`, noPictures: (n) => `ainda sem imagens, ${n} falas`, newsLeft: (here, all) => `${all} falas mudaram desde a sua última visita${here && all > here ? `, ${here} nesta cena` : ''}`, wholeScene: 'Cena inteira', drawnPart: 'Parte desenhada', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
+    unsaved: 'não salvo: Enter para guardar', retrying: 'não salvo: tentando de novo', fresh: 'resposta nova', noPicture: 'ainda sem imagem', notDrawn: (s, n) => `sem desenho, ${s} s, ${n} falas`, starts: (s) => `${s} começa aqui`, ends: (s) => `${s} termina aqui`, beforeIt: 'antes', nextOne: 'depois', sceneSum: (n, a, b) => `${n} planos, ${a} de ${b} falas têm imagem`, noPictures: (n) => `ainda sem imagens, ${n} falas`, newsLeft: (here, all) => `${all} falas mudaram desde a sua última visita${here && all > here ? `, ${here} nesta cena` : ''}`, wholeScene: 'Cena inteira', drawnPart: 'Parte desenhada', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
-    fresh: 'new answer', noPicture: 'no picture yet', notDrawn: (s, n) => `not drawn, ${s} s, ${n} line${n === 1 ? '' : 's'}`, starts: (s) => `${s} starts here`, ends: (s) => `${s} ends here`, beforeIt: 'before it', nextOne: 'next', sceneSum: (n, a, b) => `${n} shot${n === 1 ? '' : 's'}, ${a} of ${b} lines have pictures`, noPictures: (n) => `no pictures yet, ${n} lines`, newsLeft: (here, all) => `${all} line${all === 1 ? '' : 's'} changed since you were here${here && all > here ? `, ${here} in this scene` : ''}`, wholeScene: 'Whole scene', drawnPart: 'Drawn part', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
+    unsaved: 'not saved: press Enter', retrying: 'not saved: trying again', fresh: 'new answer', noPicture: 'no picture yet', notDrawn: (s, n) => `not drawn, ${s} s, ${n} line${n === 1 ? '' : 's'}`, starts: (s) => `${s} starts here`, ends: (s) => `${s} ends here`, beforeIt: 'before it', nextOne: 'next', sceneSum: (n, a, b) => `${n} shot${n === 1 ? '' : 's'}, ${a} of ${b} lines have pictures`, noPictures: (n) => `no pictures yet, ${n} lines`, newsLeft: (here, all) => `${all} line${all === 1 ? '' : 's'} changed since you were here${here && all > here ? `, ${here} in this scene` : ''}`, wholeScene: 'Whole scene', drawnPart: 'Drawn part', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
@@ -130,6 +130,7 @@
   // ---------------------------------------------------------------- deciding
   async function choose(x, v, after = true) {
     if (!server().author()) return server().askName(() => choose(x, v, after));
+    again.delete(x.id);
     const who = server().author(), post = (path, body) => server().post(`${path}/${vid}`, { version: ver, line: x.id, author: who, ...body }), was = JSON.stringify(nowSaid(x));
     const words = v.key === 'own' ? v.words : '', verdict = !changed(x) || v.key === 'own' ? null : v.key === 'old' ? 'old' : 'good';
     if (x.kind !== 'cut' && same(words) !== same(mineNow(x))) own = (await post('/api/wording', { own: words })).wording;
@@ -177,8 +178,14 @@
 
   // ---------------------------------------------------------------- pauses
   let pauseAt = null, stopAt = null, openGone = null;
-  const pauseSet = (x) => own[x.id]?.[x.kind === 'pause' ? 'secs' : 'pause_before'];
-  const pauseNow = (x) => { if (boarded() && x.kind !== 'pause') return Math.max(0, Math.round((timing(x.track || '').find((r) => r.x === x)?.silence ?? 0.35) * 10) / 10); if (pauseSet(x) != null) return pauseSet(x); if (x.kind === 'pause') return +x.secs || 1.5; const k = live.segs.findIndex((s) => s.line === x); return live.segs[k - 1]?.usual ?? 0.35; };
+  // a silence before a line and a pause line right before it are one spot, kept on the pause line
+  const holds = (x) => {
+    if (x.kind === 'pause') return x;
+    const row = data.lines.filter((y) => y.kind !== 'cut' && y.track === x.track), p = row[row.indexOf(x) - 1];
+    return p && p.kind === 'pause' && p.scene === x.scene ? p : x;
+  };
+  const pauseSet = (x) => { const h = holds(x); return own[h.id]?.[h.kind === 'pause' ? 'secs' : 'pause_before']; };
+  const pauseNow = (line) => { const x = holds(line); if (boarded() && x.kind !== 'pause') return Math.max(0, Math.round((timing(x.track || '').find((r) => r.x === x)?.silence ?? 0.35) * 10) / 10); if (pauseSet(x) != null) return pauseSet(x); if (x.kind === 'pause') return +x.secs || 1.5; const k = live.segs.findIndex((s) => s.line === x); return live.segs[k - 1]?.usual ?? 0.35; };
   function retime(set = own) {      // the times of everything after the change move with it
     if (boarded()) { plan(); return renderBoard(); }
     live.retime(set);
@@ -187,11 +194,11 @@
   }
   async function setPause(x, secs) {
     if (!server().author()) return server().askName(() => setPause(x, secs));
-    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100) })).wording;
+    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: holds(x).id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100) })).wording;
     retime(); redraw(x);
   }
   let trying = false;
-  function tryPause(x, secs) { if (audio !== live) return; trying = true; retime({ ...own, [x.id]: { ...own[x.id], pause_before: secs } }); joinPlay(x); }
+  function tryPause(x, secs) { if (audio !== live) return; trying = true; const h = holds(x); retime({ ...own, [h.id]: { ...own[h.id], [h.kind === 'pause' ? 'secs' : 'pause_before']: secs } }); joinPlay(x); }
   function tried() { if (!trying) return; trying = false; retime(); }
   async function usePause(x, secs) {
     if (!server().author()) return server().askName(() => usePause(x, secs));
@@ -440,6 +447,18 @@
   }
   const emptyBox = () => { $('sTxt').value = ''; typed(); };
 
+  // What is typed into a version IS the line from the moment the box is left: by a click elsewhere, ▶, ✓ or Enter.
+  // Until then it is a draft, and a draft never wears the tick.
+  let pending = null;      // the box being typed in: saves it
+  const again = new Map();      // line id -> a save that failed, tried until it works or newer words replace it
+  setInterval(() => { for (const retry of again.values()) retry(); }, 5000);
+  async function saveTyped(x, words) {
+    if (!server().author()) return new Promise((done) => server().askName(() => saveTyped(x, words).then(done)));
+    const had = versions(x).find((v) => same(v.words) === words);
+    if (had && (had.key === 'new' || had.key === 'script') && changed(x)) return choose(x, had, false);
+    own = (await server().post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), own: words })).wording;
+    live.stale(x); pump(); redraw(x);
+  }
   function versionsCard(force) {
     const card = $('sVers'), at = openId != null && !clean() ? lineOf(openId) : null, x = at?.kind === 'shot' || (boarded() && at?.kind === 'pause') ? null : at;
     if (!force && x && card.dataset.line === String(x.id) && card.contains(document.activeElement) && document.activeElement.isContentEditable) return;      // not under the cursor
@@ -454,23 +473,39 @@
     if (vs.length > 3) card.append(button('fold', allOf.has(x.id) ? W.fewer : W.older(vs.length - some.length), () => { allOf.has(x.id) ? allOf.delete(x.id) : allOf.add(x.id); versionsCard(true); }));
     some.forEach((v, n) => {
       const on = v === pick && (!!mineNow(x) || !!verdicts[x.id]?.verdict || looked(x) || !asks(x)), one = el('div', `ver${on ? ' on' : ''}${on && (own[x.id]?.queued || verdicts[x.id]?.queued) ? ' queued' : ''}${v.key === 'cut' ? ' iscut' : ''}`);
-      const key = `${x.id}|${v.name}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
+      // a draft belongs to the words it was typed into (a version's name and number move as versions come and go)
+      const key = `${x.id}|${v.words}`, value = () => same(edits.get(key) ?? v.words), altered = () => !!value() && value() !== same(v.words);
+      let dirty = false;
+      const commit = async () => {      // only what was typed just now: nothing older saves itself
+        if (!dirty || !altered()) return false;
+        const words = value(); dirty = false; pending = null;
+        let busy = false;
+        const save = async () => {
+          if (busy || again.get(x.id) !== save) return false;
+          busy = true;
+          try { await saveTyped(x, words); } catch { busy = false; versionsCard(true); return false; }      // not saved: the draft stays, unticked
+          again.delete(x.id); dropEdit(key); versionsCard(true); return true;
+        };
+        again.set(x.id, save);
+        return save();
+      };
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
-        if (!altered()) return hearVersion(x, v);
-        unlock(); const words = value(); await keep(x, words); dropEdit(key); versionsCard(true);
+        if (!altered()) { await pending?.(); return hearVersion(x, v); }
+        unlock(); const words = value(); dirty = false; pending = null; document.activeElement?.blur(); await saveTyped(x, words); dropEdit(key); versionsCard(true);
         const made = versions(x).find((m) => same(m.words) === words); if (made) hearVersion(x, made);
       });
       h.dataset.say = v.name; h.dataset.idle = '▶'; h.title = `${W.hear} (${n + 1})`; h.setAttribute('aria-label', `${W.hear}: ${v.name}`);
       const use = async () => {
-        if (!altered()) return choose(x, v);
-        const words = value(); dropEdit(key); document.activeElement?.blur();
+        if (!altered()) { await pending?.(); document.activeElement?.blur(); return choose(x, v); }      // what was being typed is kept first
+        const words = value(); dirty = false; pending = null; dropEdit(key); document.activeElement?.blur();
         await choose(x, versions(x).find((m) => same(m.words) === words) || { words, key: 'own', name: W.vYou });
       };
       const t = el('div', 'txt'), said_ = el('div', 'say', edits.get(key) ?? v.words);
       t.append(el('small', null, v.name), said_);
       if (x.kind === 'say') {      // the words are changed where they stand
         said_.contentEditable = 'plaintext-only'; said_.spellcheck = false; said_.title = W.edit; said_.setAttribute('role', 'textbox'); said_.setAttribute('aria-label', `${v.name}: ${W.edit}`);
-        said_.oninput = () => { edits.set(key, said_.textContent); keepEdits(); };
+        said_.oninput = () => { edits.set(key, said_.textContent); keepEdits(); dirty = true; pending = commit; again.delete(x.id); one.classList.remove('on'); };
+        said_.onblur = () => { commit(); };
         said_.onkeydown = (e) => {
           if (e.key === 'Enter') { e.preventDefault(); use(); }
           if (e.key === 'Escape') { e.preventDefault(); dropEdit(key); said_.textContent = v.words; said_.blur(); }
@@ -480,6 +515,8 @@
       const tail = el('span', 'mark2'), mark = button(on ? 'is' : 'isnt', on ? (word === W.choose ? '✓' : `✓ ${word}`) : word, use);
       mark.title = word; mark.setAttribute('aria-label', `${word}: ${v.name}`); mark.setAttribute('aria-pressed', on);
       tail.append(mark);
+      h.onmousedown = mark.onmousedown = (e) => e.preventDefault();      // the box is not left before the button has read it
+      if (altered()) { one.classList.remove('on'); one.classList.add('draft'); t.firstChild.append(` · ${again.has(x.id) ? W.retrying : W.unsaved}`); }
       if (v === pick && voice && audio === live && x.kind === 'say') { const a = button('redo', '↻', () => saveTake(x, 1)); a.title = W.again; a.setAttribute('aria-label', W.again); tail.append(a); }
       one.append(h, t, tail); card.append(one);
     });
@@ -777,7 +814,7 @@
         if (talk(r.x).length) b.append(el('i', 'dot'));
         b.onclick = (e) => { e.stopPropagation(); if (t.id !== track) useTrack(t.id, r.start); openLine(r.x); if (r.x.kind === 'pause') showPause(r.x); }; b.onpointerenter = () => point(r.x); b.onpointerleave = () => point(null);
         row_.append(b);
-        if (audio === live && r.x.kind === 'say') {      // the silence before the line, at its left edge
+        if (audio === live && r.x.kind === 'say' && holds(r.x) === r.x) {      // the silence before the line, at its left edge (unless a pause line stands there)
           const set = own[r.x.id]?.pause_before, gap = button(`bgap${set != null ? ' set' : ''}`, set != null ? `${set} s` : '‖', () => showPause(r.x));
           gap.style.left = pct(r.start); gap.title = `${W.pause} ${Math.max(0, r.silence).toFixed(1)} s`; gap.setAttribute('aria-label', gap.title); row_.append(gap);
         }
