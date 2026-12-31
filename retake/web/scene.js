@@ -25,7 +25,8 @@
     return !m[2] && !s.shots ? s.films[0] : null;
   };
   function viewSwitch(s) {
-    const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash);
+    const hereFilm = /\/film\b/.test(location.hash || '');
+    const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash) || (s.films.length > 0 && hereFilm);
     box.setAttribute('role', 'group');
     for (const [on, label, to] of [[!film, s.shots ? W.board : W.wordsOnly, 'board'], [film, `▶ ${W.reel}`, 'film']]) {
       const k = el('button', on ? 'on' : '', label); k.setAttribute('aria-pressed', on); k.onclick = () => { if (!on) location.hash = `#/${vid(s)}/${to}`; }; box.append(k);

@@ -1121,3 +1121,31 @@ body.reviewing .top .heading h1 { white-space: nowrap; overflow: hidden; text-ov
   #scriptView.scene .bssecs { white-space: nowrap; }
   #scriptView.scene .bsrow { grid-template-columns: 34px 62px minmax(0, 1fr); }
 }
+/* phone scene header: two compact rows (nav; lock + version + language), picture starts high */
+@media (max-width: 700px) {
+  body.reviewing header.top:has(#sceneNav) { padding: 4px 6px; gap: 4px; row-gap: 4px; }
+  body.reviewing header.top:has(#sceneNav) .heading,
+  body.reviewing header.top:has(#sceneNav) .mark,
+  body.reviewing header.top:has(#sceneNav) .spacer { display: none; }
+  #sceneNav { display: contents; }
+  #back { order: 1; width: 28px; height: 28px; }
+  #toMain { order: 2; min-height: 28px; padding: 0 7px; font-size: 12px; }
+  #sceneNav .sview { order: 3; margin-right: 0; }
+  #sceneNav .sview button { min-height: 28px; padding: 0 7px; font-size: 11px; }
+  #sceneNav .sstep.back { order: 4; } #sceneNav .sstep.on { order: 6; }
+  #sceneNav .snow { order: 5; max-width: 30vw; padding: 0 8px; min-height: 30px; font-size: 12px; }
+  #sceneNav .splayall { order: 7; padding: 0 7px; min-height: 30px; font-size: 11px; margin-left: 0; }
+  #sceneNav .sstep { min-width: 28px; min-height: 30px; }
+  #sceneNav .slock { order: 20; margin-left: 0; gap: 2px; }
+  #sceneNav .slock .btn { min-height: 26px; padding: 0 5px; font-size: 10.5px; }
+  #sceneNav .sbvers { order: 21; margin-left: 0; font-size: 10px; gap: 1px; }
+  #sceneNav .sbvers button { min-height: 24px; padding: 0 4px; font-size: 11px; }
+  #vers { order: 22; flex-wrap: nowrap; gap: 2px; }
+  #vers .tabs button { min-height: 26px; padding: 0 5px; font-size: 10.5px; }
+  #whoBtn { order: 23; max-width: 46px; height: 28px; padding: 0 6px; font-size: 11px; }
+  #helpBtn { order: 24; width: 28px; height: 28px; }
+}
+@media (max-width: 700px) {
+  body.reviewing header.top:has(#sceneNav) #vers { width: auto; flex: none; }
+  body.reviewing header.top:has(#sceneNav) #vers .tabs { display: inline-flex; }
+}

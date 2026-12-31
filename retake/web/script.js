@@ -35,10 +35,11 @@
   let shownNow = null, shownToken = '', showKind = 'none';
   const imgCache = new Map(), prefetchMap = new Map(), prefetchDone = new Set(), prefetchRunning = new Set();
   let prefetchActive = 0, prefetchTimer = null, lastSchedAt = 0, nextSceneStarted = false;
-  let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null, loadedBoard = '';
+  let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null, loadedBoard = '', loadedFilm = false;
   let dirOn = true, dirWired = false;
   let sceneRows = new Map(), lastSceneShot = '', lastQuietShot = '', listFollowPausedUntil = 0, programmaticScrollAt = 0, lastFollowScrollAt = 0;
   let barMarks = [], barWired = false, barDown = null;
+  let filmData = null, filmWave = null, filmRows = [];
   const sceneLayout = () => !!data?.scene;
   const sceneFilmView = () => sceneLayout() && /\/film\b/.test(location.hash || '') && !!data?.scene?.film;
   const prefetchedVoices = new Map(); let resumeAfterNote = false;
@@ -610,6 +611,19 @@
 
   // ---------------------------------------------------------------- the side: the box, the versions, the talks
   function openLine(x, { scroll = false, hear = false, note = null, keep = false } = {}) {
+    if (sceneFilmView()) {
+      let ft = 0;
+      const cell = x.kind === 'shot' ? x.shot : null;
+      const a = shotsAt(board).find((q) => (cell ? q.s === cell : (q.s.lines || []).map(String).includes(String(x.id)) || (x.shot && q.s === x.shot))) || shotsAt(board)[0];
+      const fr = a && filmRows.find((r) => r.cellId === String(a.s.id));
+      if (fr) ft = fr.start;
+      if (x.kind !== 'shot' && data.lines.includes(x)) {
+        const txt = same(nowText(x) || '');
+        const k = (filmData?.texts || []).findIndex((t) => { const s2 = same(String(t)); return s2 === txt || (txt && s2.includes(txt.slice(0, 24))); });
+        if (k >= 0 && filmData?.lines?.[k]) ft = +filmData.lines[k][0];
+      }
+      filmSeek(ft, true); keep = true;
+    }
     const before = openId; if (before !== x.id) carriedNotes = [];
     openId = x.id; heardLast = null; allTalk.delete(x.id); read(x);
     audio.pause(); hush(); if (keep) pin = null; else show(x, note); unfollow();
@@ -624,7 +638,7 @@
   }
   function shut() { if (openId == null) return; const x = lineOf(openId); openId = null; carriedNotes = []; heardLast = null; hush(); if (x) redraw(x); loadBox(boxLine()); }
   // no line open: the box is about the line being spoken
-  const boxLine = () => (openId != null && data ? lineOf(openId) : data?.shots?.length ? pics.find((p) => p.shot === ((shownNow && shownNow.s) || shotNow(audio.currentTime).s)) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
+  const boxLine = () => (openId != null && data ? lineOf(openId) : data?.shots?.length ? pics.find((p) => p.shot === ((shownNow && shownNow.s) || (sceneFilmView() ? null : shotNow(audio.currentTime).s))) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
   const draftKey = (x) => `retake-draft-${langKey()}-${x.id}`;
   const short = (t, n = 4) => { const w = same(t).split(' '); return w.length > n ? `${w.slice(0, n).join(' ')}…` : w.join(' '); };
   let boxFor = null;
@@ -1285,6 +1299,11 @@
     if (!boarded() || !stageKey) return {};
     const [shot, image] = stageKey.split('|'), cell = data.shots.find((s) => String(s.id) === shot);
     if (!cell || !image) return {};
+    if (sceneFilmView()) {
+      const fr = filmRows.find((r) => r.cellId === String(cell.id));
+      const into = Math.max(0, filmTime() - (fr?.start ?? 0));
+      return { pic: fileOf(image), of: cell.name ?? String(cell.id), into: Math.max(0, Math.round(into * 100) / 100) };
+    }
     const a = shotsAt(cell.board || '').find((a) => a.s === cell), span = a ? Math.max(0, a.end - a.t) : 0;
     const into = span ? Math.max(0, Math.min(span - 0.001, audio.currentTime - (a?.t ?? 0))) : Math.max(0, audio.currentTime - (a?.t ?? 0));
     return { pic: fileOf(image), of: cell.name ?? String(cell.id), into: Math.max(0, Math.round(into * 100) / 100) };
@@ -1334,7 +1353,15 @@
   }
   function filmEl(film) {
     let v = $('bFilm');
-    if (!v) { v = el('video'); v.id = 'bFilm'; v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.onplay = () => { if (!sceneFilmView()) audio.pause(); }; $('bStage').append(v); }
+    if (!v) {
+      v = el('video'); v.id = 'bFilm'; v.controls = true; v.preload = 'metadata'; v.playsInline = true;
+      v.onplay = () => { if (sceneFilmView()) tickFilm(); else audio.pause(); };
+      v.onpause = () => { if (sceneFilmView()) tickFilm(); };
+      v.ontimeupdate = () => { if (sceneFilmView() && !v.paused) tickFilm(); };
+      v.onseeked = () => { if (sceneFilmView()) tickFilm(); };
+      v.onended = () => { if (sceneFilmView()) { tickFilm(); if (server().playAllActive?.()) server().playAllEnded?.(data?.scene?.id); } };
+      $('bStage').append(v);
+    }
     const src = film ? `${server().base}/media/${film.id}/${film.v}` : '';
     if (v.dataset.src !== src) { v.dataset.src = src; if (src) v.src = src; else v.removeAttribute('src'); }
     return v;
@@ -1355,27 +1382,16 @@
     if (sceneFilmView()) {
       wantStillKey = ''; wantStillSeq++;
       const film = data.scene.film, reel = filmEl(film);
-      reel.muted = true; reel.hidden = false; reel.controls = false;
+      reel.muted = false; reel.hidden = false; reel.controls = false;
       $('bPic').hidden = true; if ($('bPicNext')) $('bPicNext').hidden = true;
       if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
       $('bDraw').hidden = true;
-      const fd = reel.duration || 0, target = fd ? (t / Math.max(0.01, total())) * fd : 0;
-      const playing = !audio.paused;
-      if (playing) { reel.play().catch(() => {}); if (fd && Math.abs(reel.currentTime - target) > 0.4 && !reel.seeking) reel.currentTime = target; }
-      else { if (!reel.paused) reel.pause(); if (fd && Math.abs(reel.currentTime - target) > 0.08 && !reel.seeking) reel.currentTime = target; }
-      stageKey = `${now.s.id}|film:${film.id}`; shownToken = ''; shownNow = now; showKind = 'film';
+      const row = filmRowAt(filmTime());
+      if (row) { const aa = shotsAt(board).find((x) => String(x.s.id) === row.cellId); if (aa) shownNow = { s: aa.s, t: aa.t, end: aa.end }; }
+      stageKey = `${shownNow?.s?.id || ''}|film:${film.id}`; shownToken = ''; showKind = 'film';
       $('bStage').classList.remove('nopic');
-      resetCamera();
-      const x = Math.min(100, (t / total()) * 100); if ($('bHead')) $('bHead').style.left = `${x}%`;
-      const box = $('bTime'); if (!audio.paused && box && box.scrollWidth > box.clientWidth) box.scrollLeft = (x / 100) * box.scrollWidth - box.clientWidth / 2;
-      const about = pointed || (open || null), spoken = timing(track).find((r) => r.x.kind === 'say' && r.start <= t && t < r.end);
-      const said_ = (spoken?.x.shots || []).map(String).filter(onBoard);
-      const ids = about ? (about.shot ? [String(about.shot.id)] : (about.shots || []).map(String).filter(onBoard)) : said_.length > 1 ? said_ : [String(a.s.id)];
-      under(ids.length ? ids : [String(a.s.id)]);
-      if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
-      paintDirState(); drawDir();
-      if (sceneLayout()) { updateSceneActive(); }
-      schedulePrefetch();
+      resetCamera(); paintDirState(); drawDir();
+      updateFilmActive(true); drawBar();
       return;
     }
     // a shot's clip: same clock, muted, fetched only near its shot
@@ -1453,7 +1469,7 @@
     if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
     applyCamera(shownNow); paintDirState(); drawDir();
-    if (sceneLayout()) { renderQuiet(shownNow?.s || now?.s); updateSceneActive(); }
+    if (sceneLayout()) { renderQuiet((boarded() ? shotNow(audio.currentTime) : null)?.s || shownNow?.s || now?.s); updateSceneActive(); }
     schedulePrefetch();
   }
   // point at a line or a shot: what goes with it is lit, in both rows
@@ -1553,7 +1569,7 @@
     d.onclick = (e) => { e.stopPropagation(); if (getSelection()?.toString()) return; cursor = idx; openLine(x, { scroll: true }); };
     return d;
   }
-  function sceneShotRow(a, idx) {
+  function sceneShotRow(a, idx, lineStart, lineIndex) {
     const s = a.s, row = el('div', `bsrow${s.gap ? ' gap' : ''}`); row.dataset.shot = s.id;
     const head = el('div', 'bsrow-h');
     head.append(el('span', 'bsnum', String(numOf(s.id) ?? s.num ?? (idx + 1))));
@@ -1568,18 +1584,120 @@
       const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; im.src = previewUrl(tok); box.append(im);
     }
     const linesEl = el('div', 'bslines');
-    const list = (s.lines || []).map(lineOf).filter(Boolean);
+    const list = (s.lines || []).map(lineOf).filter((x) => x && (!lineStart || lineStart.get(String(x.id)) === String(s.id)))
+      .sort((x, y) => (lineIndex?.get(String(x.id)) ?? 1e9) - (lineIndex?.get(String(y.id)) ?? 1e9));
     if (!list.length) { if (!s.gap) linesEl.append(el('p', 'nowords', W.noWords(secs))); }
     else list.forEach((x, i) => linesEl.append(sceneLineEl(x, a, i)));
     row.append(head, box, linesEl);
     row.onclick = (e) => {
       if (e.target.closest('.bsline,button,a')) return;
       if (getSelection()?.toString()) return;
+      if (sceneFilmView()) {
+        const fr = filmRows.find((r) => r.cellId === String(s.id));
+        if (fr) filmSeek(fr.start, true);
+        if (pic) openLine(pic, { keep: true }); else if (list[0]) openLine(list[0], { keep: true });
+        listFollowPausedUntil = 0; lastSceneShot = ''; tickFilm(); return;
+      }
       audio.pause(); seek(Math.min(Math.max(0, total() - 0.001), a.t + 0.001));
       if (pic) openLine(pic, { keep: true }); else if (list[0]) openLine(list[0], { keep: true });
       listFollowPausedUntil = 0; lastSceneShot = String(s.id); updateSceneActive(true);
     };
     return row;
+  }
+  function filmVideo() { return $('bFilm'); }
+  function filmDur() {
+    const v = filmVideo();
+    if (v && isFinite(v.duration) && v.duration > 0) return v.duration;
+    const fs = filmData?.shots || [];
+    if (fs.length) return (+fs[fs.length - 1][0] || 0) + 4;
+    return 0;
+  }
+  function filmTime() { const v = filmVideo(); return v ? (v.currentTime || 0) : 0; }
+  function filmPlaying() { const v = filmVideo(); return !!v && !v.paused && !v.ended; }
+  function buildFilmRows() {
+    filmRows = [];
+    const fs = filmData?.shots || [];
+    if (!fs.length) return;
+    const rows = shotsAt(board);
+    const norm = (x) => String(x || '').split(' · ')[0].trim().toLowerCase();
+    rows.forEach((a, i) => {
+      const title = norm(a.s.title || a.s.name || '');
+      let idx = fs.findIndex(([t, n]) => norm(n) === title);
+      let approx = false;
+      if (idx < 0 && fs.length === rows.length) { idx = i; approx = true; }
+      if (idx < 0) {
+        const target = (total() ? a.t / total() : i / Math.max(1, rows.length)) * (filmDur() || 1);
+        idx = fs.reduce((best, f, j) => Math.abs(f[0] - target) < Math.abs(fs[best][0] - target) ? j : best, 0);
+        approx = true;
+      }
+      const start = +fs[idx][0], end = idx + 1 < fs.length ? +fs[idx + 1][0] : (filmDur() || start + (+a.s.secs || 3));
+      filmRows.push({ cellId: String(a.s.id), start, end, approx, filmIdx: idx });
+    });
+    filmRows.sort((a, b) => a.start - b.start);
+    for (const fr of filmRows) {
+      const el_ = sceneRows.get(fr.cellId);
+      if (el_) { el_.classList.toggle('approx', fr.approx); if (fr.approx) el_.title = 'nearest film shot'; }
+    }
+  }
+  function filmRowAt(t) {
+    let cur = null;
+    for (const r of filmRows) if (r.start <= t + 0.03) cur = r;
+    return cur || filmRows[0] || null;
+  }
+  function updateFilmActive(force = false) {
+    if (!sceneFilmView() || !sceneRows.size) return;
+    const row = filmRowAt(filmTime());
+    if (!row) return;
+    const sid = row.cellId;
+    if (force || sid !== lastSceneShot) {
+      lastSceneShot = sid;
+      for (const [id, el_] of sceneRows) el_.classList.toggle('on', id === sid);
+    }
+    if (force || filmPlaying()) { if (performance.now() >= listFollowPausedUntil) followSceneRow(sid); }
+  }
+  function tickFilm() {
+    if (!data || !sceneFilmView()) return;
+    const v = filmVideo(); if (!v) return;
+    const t = filmTime(), dur = filmDur() || total();
+    const row = filmRowAt(t);
+    if (row) { const aa = shotsAt(board).find((x) => String(x.s.id) === row.cellId); if (aa) shownNow = { s: aa.s, t: aa.t, end: aa.end }; }
+    const playing = filmPlaying();
+    const bp = $('bPlay'); if (bp) { bp.classList.toggle('playing', playing); bp.setAttribute('aria-pressed', playing); }
+    const bt = $('bTimeNow'); if (bt) bt.replaceChildren(clock(t), el('span', 'of', ` / ${clock(dur)}`));
+    $('scriptView').classList.toggle('bstopped', !playing);
+    const bs = $('bSpeed'); if (bs) bs.value = String(v.playbackRate || 1);
+    updateFilmActive();
+    if (server().playAllActive?.()) { const left = dur - t; if (left >= 0 && left < Math.min(20, Math.max(5, dur * 0.25))) server().prefetchNext?.(); }
+    drawBar();
+    cancelAnimationFrame(frame);
+    if (playing) frame = requestAnimationFrame(tickFilm);
+  }
+  function filmSeek(t, pause = false) {
+    const v = filmVideo(); if (!v) return;
+    const dur = filmDur();
+    try { v.currentTime = Math.max(0, Math.min(Math.max(0, dur - 0.01), t)); } catch {}
+    if (pause && !v.paused) v.pause();
+    lastSceneShot = ''; tickFilm();
+  }
+  function filmJump(dir) {
+    const t = filmTime(), marks = filmNoteMarks().map((m) => m.t).filter((x) => dir > 0 ? x > t + 0.15 : x < t - 0.15).sort((a, b) => a - b);
+    const t2 = dir > 0 ? marks[0] : marks.at(-1);
+    if (t2 != null) { filmSeek(t2); return; }
+    const rows = filmRows.slice().sort((a, b) => a.start - b.start);
+    const next = dir > 0 ? rows.find((r) => r.start > t + 0.05) : [...rows].reverse().find((r) => r.start < t - 0.05);
+    if (next) filmSeek(next.start);
+  }
+  function filmNoteMarks() {
+    if (!sceneFilmView() || !filmRows.length) return [];
+    const rows = shotsAt(board), out = [];
+    for (const m of sceneNoteMarks()) {
+      const a = rows.find((x) => m.t >= x.t - 0.01 && m.t < x.end + 0.01) || rows.at(-1);
+      const fr = a && filmRows.find((r) => r.cellId === String(a.s.id));
+      if (!fr || !a) continue;
+      const frac = Math.max(0, Math.min(1, (m.t - a.t) / Math.max(0.01, a.end - a.t)));
+      out.push({ ...m, t: fr.start + frac * (fr.end - fr.start) });
+    }
+    return out;
   }
   function renderScenePage() {
     const whole = total(), s = data.scene, head = $('bListHead'), rowsEl = $('bListRows');
@@ -1601,14 +1719,22 @@
       }
     }
     const rows = shotsAt(board);
+    const lineIndex = new Map(data.lines.map((x, i) => [String(x.id), i]));
+    const lineStart = new Map();
+    for (const a of rows) for (const id of a.s.lines || []) if (!lineStart.has(String(id))) lineStart.set(String(id), String(a.s.id));
     sceneRows = new Map();
-    if (rowsEl) rowsEl.replaceChildren(...rows.map((a, i) => { const r = sceneShotRow(a, i); sceneRows.set(String(a.s.id), r); return r; }));
+    if (rowsEl) rowsEl.replaceChildren(...rows.map((a, i) => { const r = sceneShotRow(a, i, lineStart, lineIndex); sceneRows.set(String(a.s.id), r); return r; }));
+    if (sceneFilmView()) buildFilmRows();
     $('sAsk').replaceChildren();
     for (const item of [data.see, data.replaces?.tracks, data.replaces?.board].filter((i) => i && server().has(i))) {
       const k = button('see-item', W.oldNotes(server().titleOf(item), server().notesOf(item)), () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item })); } catch {} location.hash = `#/${item}`; });
       $('sAsk').append(k);
     }
     paintDirState(); screen();
+    if (sceneFilmView()) {
+      const v = filmVideo(); if (v) { v.muted = false; v.controls = false; v.playbackRate = +($('bSpeed')?.value || 1); }
+      lastSceneShot = ''; light(); tickFilm(); return;
+    }
     const bt = $('bTimeNow'); if (bt) bt.replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
     const bp = $('bPlay'); if (bp) { bp.classList.toggle('playing', !audio.paused); bp.setAttribute('aria-pressed', !audio.paused); }
     $('scriptView').classList.toggle('bstopped', audio.paused);
@@ -1640,31 +1766,53 @@
   }
   function drawBar() {
     const c = $('bWave'); if (!c || !data) return;
-    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, d = total();
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    const filmMode = sceneFilmView();
+    const d = filmMode ? (filmDur() || total()) : total();
     if (!w || !h || !d) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim(), ink = v('--text'), fill = v('--fill'), muted = v('--muted'), acc = v('--accent');
     const PAD = 6, X = (t) => PAD + (Math.max(0, Math.min(d, t)) / d) * (w - 2 * PAD);
-    const head = audio.currentTime, px = X(head);
-    if (boarded()) { g.fillStyle = muted; g.globalAlpha = .45; for (const a of shotsAt(board)) g.fillRect(Math.round(X(a.t)), 0, 1, 5); g.globalAlpha = 1; }
-    const mid = h / 2, amp = Math.max(6, h / 2 - 5);
-    const bar = (x, p) => { const a = Math.max(1, Math.min(1, p) * amp); g.fillStyle = ink; g.globalAlpha = x <= px ? .62 : .24; g.fillRect(x, mid - a, 1.4, a * 2); };
-    if (audio === live) for (const s of live.segs) {
-      if (!s.say) continue;
-      const x0 = X(s.t0), x1 = X(s.t0 + s.dur); if (x1 < PAD || x0 > w - PAD) continue;
-      if (!s.peaks) { g.fillStyle = fill; g.fillRect(Math.max(PAD, x0), mid - 1, Math.max(1, Math.min(w - PAD, x1) - Math.max(PAD, x0) - 1), 2); continue; }
-      const xa = Math.max(PAD, Math.floor(x0)), xb = Math.min(w - PAD, x1);
-      for (let x = xa; x < xb; x += 2) {
-        const ta = (x - PAD) / (w - 2 * PAD) * d, tb = (x + 2 - PAD) / (w - 2 * PAD) * d;
-        const k0 = Math.max(0, Math.floor(((ta - s.t0) / s.dur) * s.peaks.length)), k1 = Math.min(s.peaks.length, Math.max(k0 + 1, Math.ceil(((tb - s.t0) / s.dur) * s.peaks.length)));
-        let p = 0; for (let k = k0; k < k1; k++) p = Math.max(p, s.peaks[k]);
-        bar(x, p * 1.4);
+    const head = filmMode ? filmTime() : audio.currentTime, px = X(head);
+    g.fillStyle = muted; g.globalAlpha = .45;
+    if (filmMode) { for (const r of filmRows) g.fillRect(Math.round(X(r.start)), 0, 1, 5); }
+    else if (boarded()) { for (const a of shotsAt(board)) g.fillRect(Math.round(X(a.t)), 0, 1, 5); }
+    g.globalAlpha = 1;
+    const mid = h / 2, amp = Math.max(10, h / 2 - 2);
+    const bar = (x, val) => { const a = Math.max(1, Math.min(1, val) * amp); g.fillStyle = ink; g.globalAlpha = x <= px ? .95 : .26; g.fillRect(x, mid - a, 1.5, a * 2); };
+    if (filmMode) {
+      const pk = filmWave?.peaks || [], rate = filmWave?.rate || 20;
+      if (pk.length) {
+        let mx = 0; for (const p of pk) if (p > mx) mx = p; if (mx <= 0) mx = 1;
+        for (let x = Math.floor(PAD); x < w - PAD; x += 2) {
+          const ta = (x - PAD) / (w - 2 * PAD) * d, tb = (x + 2 - PAD) / (w - 2 * PAD) * d;
+          const k0 = Math.max(0, Math.floor(ta * rate)), k1 = Math.min(pk.length, Math.max(k0 + 1, Math.ceil(tb * rate)));
+          let p = 0; for (let k = k0; k < k1; k++) p = Math.max(p, pk[k] || 0);
+          bar(x, p / mx);
+        }
+      }
+    } else if (audio === live) {
+      let pmax = 0;
+      for (const s of live.segs) if (s.say && s.peaks) for (const p of s.peaks) if (p > pmax) pmax = p;
+      if (pmax <= 0) pmax = 1;
+      for (const s of live.segs) {
+        if (!s.say) continue;
+        const x0 = X(s.t0), x1 = X(s.t0 + s.dur); if (x1 < PAD || x0 > w - PAD) continue;
+        if (!s.peaks) { g.fillStyle = fill; g.fillRect(Math.max(PAD, x0), mid - 1, Math.max(1, Math.min(w - PAD, x1) - Math.max(PAD, x0) - 1), 2); continue; }
+        const xa = Math.max(PAD, Math.floor(x0)), xb = Math.min(w - PAD, x1);
+        for (let x = xa; x < xb; x += 2) {
+          const ta = (x - PAD) / (w - 2 * PAD) * d, tb = (x + 2 - PAD) / (w - 2 * PAD) * d;
+          const k0 = Math.max(0, Math.floor(((ta - s.t0) / s.dur) * s.peaks.length)), k1 = Math.min(s.peaks.length, Math.max(k0 + 1, Math.ceil(((tb - s.t0) / s.dur) * s.peaks.length)));
+          let p = 0; for (let k = k0; k < k1; k++) p = Math.max(p, s.peaks[k]);
+          bar(x, p / pmax);
+        }
       }
     }
     g.globalAlpha = 1;
     barMarks = [];
-    if (sceneLayout()) for (const m of sceneNoteMarks()) {
+    const marks = filmMode ? filmNoteMarks() : (sceneLayout() ? sceneNoteMarks() : []);
+    for (const m of marks) {
       const x = X(m.t), y = 7; if (x < PAD - 6 || x > w - PAD + 6) continue;
       const col = noteColour(m.n), full = m.n.status === 'open' || m.n.status === 'still_there';
       g.globalAlpha = m.gone ? .5 : 1;
@@ -1678,9 +1826,20 @@
   }
   function wireSceneBar() {
     if (barWired) return; barWired = true;
-    const toggleAll = () => { if (!data || switchingLanguage || (data.translation && !voice)) return; stopAt = null; tried(); shut(); toggle(); };
+    const toggleAll = () => {
+      if (sceneFilmView()) {
+        const v = filmVideo(); if (!v) return;
+        if (v.paused) v.play().catch(() => {}); else v.pause();
+        tickFilm(); return;
+      }
+      if (!data || switchingLanguage || (data.translation && !voice)) return; stopAt = null; tried(); shut(); toggle();
+    };
     if ($('bPlay')) { $('bPlay').onclick = toggleAll; $('bPlay').title = W.play; $('bPlay').setAttribute('aria-label', W.play); }
-    if ($('bSpeed')) $('bSpeed').onchange = (e) => { const v = e.target.value; if ($('sSpeed')) $('sSpeed').value = v; recorded.playbackRate = live.playbackRate = live.el.playbackRate = side.playbackRate = +v; };
+    if ($('bSpeed')) $('bSpeed').onchange = (e) => {
+      const v = e.target.value;
+      if (sceneFilmView()) { const f = filmVideo(); if (f) f.playbackRate = +v; return; }
+      if ($('sSpeed')) $('sSpeed').value = v; recorded.playbackRate = live.playbackRate = live.el.playbackRate = side.playbackRate = +v;
+    };
     if ($('bPrevCh')) { $('bPrevCh').onclick = () => jump(-1); $('bPrevCh').title = W.prev; $('bPrevCh').setAttribute('aria-label', W.prev); }
     if ($('bNextCh')) { $('bNextCh').onclick = () => jump(1); $('bNextCh').title = W.next; $('bNextCh').setAttribute('aria-label', W.next); }
     if ($('bQuiet')) $('bQuiet').onclick = () => {
@@ -1691,25 +1850,41 @@
     const c = $('bWave');
     if (c) {
       const local = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-      const timeAt = (x) => { const w = c.clientWidth, PAD = 6; return Math.max(0, Math.min(total(), ((x - PAD) / Math.max(1, w - 2 * PAD)) * total())); };
+      const barDur = () => sceneFilmView() ? (filmDur() || total()) : total();
+      const timeAt = (x) => { const w = c.clientWidth, PAD = 6, d = barDur(); return Math.max(0, Math.min(d, ((x - PAD) / Math.max(1, w - 2 * PAD)) * d)); };
       const markAt = (e) => { const { x, y } = local(e); return barMarks.map((m) => ({ ...m, dx: Math.abs(m.x - x), dy: Math.abs(m.y - y) })).filter((m) => m.dx < 10 && m.dy < 12).sort((a, b) => a.dx - b.dx)[0] || null; };
       let wasPlaying = false;
       c.addEventListener('pointerdown', (e) => {
-        if (!data || !total()) return;
-        c.setPointerCapture(e.pointerId); wasPlaying = !audio.paused;
+        if (!data || !barDur()) return;
+        c.setPointerCapture(e.pointerId);
+        const filmMode = sceneFilmView();
+        wasPlaying = filmMode ? filmPlaying() : !audio.paused;
         const { x } = local(e); barDown = { x, t: timeAt(x), mark: markAt(e), moved: false };
-        audio.pause(); hush(); scrubHush(); shut(); cursor = -1; current = -1; listFollowPausedUntil = 0;
-        if (!barDown.mark) { seek(barDown.t); scrubHear(barDown.t); }
+        if (filmMode) {
+          const v = filmVideo(); if (v && !v.paused) v.pause();
+          shut(); cursor = -1; current = -1; listFollowPausedUntil = 0;
+          if (!barDown.mark) filmSeek(barDown.t, true);
+        } else {
+          audio.pause(); hush(); scrubHush(); shut(); cursor = -1; current = -1; listFollowPausedUntil = 0;
+          if (!barDown.mark) { seek(barDown.t); scrubHear(barDown.t); }
+        }
       });
       c.addEventListener('pointermove', (e) => {
         if (!barDown) return; const { x } = local(e);
         if (Math.abs(x - barDown.x) > 4) barDown.moved = true;
-        if (barDown.moved) { barDown.mark = null; seek(timeAt(x)); scrubHear(timeAt(x)); }
+        if (barDown.moved) {
+          barDown.mark = null;
+          if (sceneFilmView()) filmSeek(timeAt(x), true);
+          else { seek(timeAt(x)); scrubHear(timeAt(x)); }
+        }
       });
       const up = () => {
         if (!barDown) return; const d = barDown; barDown = null; scrubHush();
         if (!d.moved && d.mark) openNote(d.mark.n);
-        else if (wasPlaying) play();
+        else if (wasPlaying) {
+          if (sceneFilmView()) { const v = filmVideo(); if (v) { v.play().catch(() => {}); tickFilm(); } }
+          else play();
+        }
         wasPlaying = false;
       };
       c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { barDown = null; scrubHush(); wasPlaying = false; });
@@ -2080,7 +2255,7 @@
   }
   const dur = () => audio.duration || wave?.peaks.length / wave?.rate || Math.max(0, ...data.lines.map((x) => x.t1 || 0));
   const when = (n) => lineOf(n.line_id)?.t0 ?? n.t;
-  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); schedulePrefetch(true); };
+  const seek = (t) => { if (sceneFilmView()) return filmSeek(t, true); pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); schedulePrefetch(true); };
   const play = () => {
     if (switchingLanguage || (data?.translation && !voice)) return;
     if (audio === live) unlock(); hush();
@@ -2098,6 +2273,7 @@
   }
   function tick() {
     if (!data) return;
+    if (sceneFilmView()) { tickFilm(); return; }
     if (boarded()) {
       if (!audio.paused) pumpBoard();
       const t = audio.currentTime;
@@ -2138,6 +2314,7 @@
   live.addEventListener('ended', () => { if (server().playAllActive?.()) server().playAllEnded?.(data?.scene?.id); });
   function unfollow() { if (!follow) return; follow = false; $('sFollow').hidden = false; }
   function jump(dir) {
+    if (sceneFilmView()) return filmJump(dir);
     const t = audio.currentTime, list = data.lines.map((x, i) => ({ x, i })).filter(({ x }) => asks(x) && !(clean() && x.kind === 'cut'));
     const from = openId != null ? data.lines.indexOf(lineOf(openId)) : cursor;
     const next = from >= 0 ? (dir > 0 ? list.find((c) => c.i > from) : [...list].reverse().find((c) => c.i < from))
@@ -2328,7 +2505,7 @@
     if ($('sWave')) delete $('sWave').dataset.shapes;
     if ($('bFilm')) $('bFilm').pause();
     if ($('bClip')) $('bClip').pause();
-    audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
+    audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null; loadedFilm = false;
     shownNow = null; shownToken = ''; showKind = 'none'; wantStillKey = ''; wantStillSeq++; fullKey = ''; fullPromise = null;
     resetCamera();
     if ($('bDir')) { $('bDir').replaceChildren(); $('bDir').style.display = 'none'; }
@@ -2337,7 +2514,7 @@
     prefetchMap.clear(); nextSceneStarted = false; if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
     allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers', 'bBar', 'bList', 'bQuiet', 'bQuietPanel']) { const e = $(i); if (e && i.startsWith('b')) e.hidden = true; else if (e) e.hidden = true; }
-    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = ''; listFollowPausedUntil = 0; barMarks = [];
+    sceneRows = new Map(); lastSceneShot = ''; lastQuietShot = ''; listFollowPausedUntil = 0; barMarks = []; filmData = null; filmWave = null; filmRows = []; $('scriptView')?.classList.remove('filmview');
   }
   const scriptUrl = (key, lang) => {
     const q = new URLSearchParams(); if (lang === 'eng') q.set('script_lang', 'en');
@@ -2398,8 +2575,8 @@
       if (!wired) { wired = true; wire(); }
       $('scriptView').hidden = false; $('sBox').hidden = false;
       const key = `${video.id}/${version.v}`;
-      const boardNow = hashBoard();
-      if (key === id && loadedBoard === boardNow && !keep) {
+      const boardNow = hashBoard(), filmNow = /\/film\b/.test(location.hash || '');
+      if (key === id && loadedBoard === boardNow && loadedFilm === filmNow && !keep) {
         if (!data) return;
         showLanguage(video, version);
         const back = server().goLine; server().goLine = null;
@@ -2408,7 +2585,7 @@
       const want = pendingNote; leaveAll(); pendingNote = want; $('sBox').hidden = false; lockStage();
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       const at = visit;
-      id = key; loadedBoard = boardNow; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
+      id = key; loadedBoard = boardNow; loadedFilm = filmNow; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
       const language = canTranslate(vid) ? server().preferredLang() : '';
       const pre = !response && vid.startsWith('scene-') ? server().takePrefetch?.(vid, language) : null;
@@ -2426,6 +2603,15 @@
       data = s.script; if (s.version) ver = s.version; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
       if (data.scene?.view) applyView(data.scene.view); else applyView(null);
       if (sceneFilmView()) { $('bStage').style.aspectRatio = '16 / 9'; $('scriptView').style.setProperty('--ratio', '1.7778'); }
+      if (sceneFilmView()) {
+        const film = data.scene.film;
+        const [fd, wv] = await Promise.all([
+          server().api(`/api/film/${film.id}/${film.v}`).catch(() => null),
+          server().api(`/api/wave/${film.id}/${film.v}`).catch(() => null),
+        ]);
+        if (visit !== at) return;
+        filmData = fd?.vi || null; filmWave = wv || null;
+      }
       sigs = s.sigs || {}; verdictSigs = s.verdict_sigs || sigs; hist = s.history || {};
       workId = data.wording_item || vid;
       edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${langKey()}`) || '[]')) edits.set(k, t); } catch {}
@@ -2503,7 +2689,7 @@
       toNote();
     },
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
-    startPlay() { if (data && audio?.play) play(); },
+    startPlay() { if (!data) return; if (sceneFilmView()) { const v = filmVideo(); if (v) { if (v.ended || v.currentTime >= filmDur() - 0.05) v.currentTime = 0; v.play().catch(() => {}); tickFilm(); } return; } if (audio?.play) play(); },
     isOpen() { return !!data; },
     unlock() { unlock(); },
     prefetchVoice,

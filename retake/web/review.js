@@ -1974,6 +1974,7 @@
     return (inbox?.film?.parts || []).flatMap((p) => p.scenes || []);
   };
   function sceneOfVideo(id) { return (allScenes()).find((s) => `scene-${String(s.id).toLowerCase()}` === id); }
+  const sceneHash = (sc) => `#/scene-${String(sc.id).toLowerCase()}${(sc.films || []).length ? '/film' : ''}`;
   function playAllFrom(raw) {
     const scenes = allScenes();
     const want = String(raw || '').replace(/^scene-/i, '').toLowerCase();
@@ -1981,7 +1982,7 @@
     if (!sc) return;
     playAll = true; playAllPending = sc.id; playAllScene = `scene-${String(sc.id).toLowerCase()}`;
     unlockAll();
-    const hash = `#/scene-${String(sc.id).toLowerCase()}`;
+    const hash = sceneHash(sc);
     if (location.hash === hash && (video || document.getElementById('scriptView').hidden === false)) playAllReady(sc.id);
     else location.hash = hash;
   }
@@ -2000,7 +2001,7 @@
     if (i < 0 || i + 1 >= scenes.length) { playAllCancel(); return; }
     const next = scenes[i + 1];
     playAllPending = next.id; playAllScene = `scene-${String(next.id).toLowerCase()}`;
-    location.hash = `#/scene-${String(next.id).toLowerCase()}`;
+    location.hash = sceneHash(next);
   }
   function prefetchNext() {
     if (!playAll) return;
