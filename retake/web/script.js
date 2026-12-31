@@ -26,7 +26,7 @@
   recorded.preload = 'auto';
   let audio = recorded;      // the recording, or the live reading that stands in for one
   let agent = '', parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
-  let id = null, vid = null, ver = 0, data = null, verdicts = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1, seen = {};
+  let id = null, vid = null, ver = 0, data = null, verdicts = {}, moved = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1, seen = {};
   let openId = null, heardLast = null, playing = null;
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
   const narrow = matchMedia('(max-width: 900px)');
@@ -46,6 +46,8 @@
   function home(n) {
     const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
     const byId = all.find((x) => (shot ? String(x.shot.id) === String(n.shot) : String(x.id) === String(n.line_id)));
+    const to = moved[n.version]?.[shot ? 'shots' : 'lines'], was = String(shot ? n.shot : n.line_id);      // where the server says it went
+    if (to && was in to) return all.find((x) => String(shot ? x.shot.id : x.id) === to[was]) || null;
     if (byId && (n.version === ver || same(text(byId)) === same(n.line || ''))) return byId;
     if (n.version === ver && !shot && byId === undefined && !n.line) return null;
     return (n.line && all.find((x) => same(text(x)).slice(0, 480) === same(n.line).slice(0, 480))) || null;
@@ -991,7 +993,7 @@
       seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${vid}`) || '{}'); } catch {}
       const [s, n] = await Promise.all([server().api(`/api/script/${key}`), server().api(`/api/notes/${vid}`)]);
       if (id !== key) return;
-      data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
       $('sTxt').placeholder = W.box(helper()); $('sAskBtn').textContent = W.askWho(helper());
       pics = (data.shots || []).map((s) => ({ id: `shot:${s.id}`, kind: 'shot', shot: s, text: s.title || '' }));
       const reading = boarded() || !data.lines.some((x) => x.kind === 'say' && x.t0 != null);      // no recording: read it now
