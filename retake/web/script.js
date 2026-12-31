@@ -418,7 +418,7 @@
       get currentTime() { return seg() ? seg().t0 + off : 0; },
       set currentTime(t) {
         let k = 0; while (k < segs.length - 1 && segs[k + 1].t0 <= t + 1e-3) k++;
-        i = k; off = Math.max(0, t - (seg()?.t0 || 0)); if (seg()?.say && !seg().url) off = 0;
+        i = k; off = Math.max(0, t - (seg()?.t0 || 0));
         start(); emit('seeked');
       },
       play() { if (going || !segs.length) return Promise.resolve(); if (i === segs.length - 1 && off >= seg().dur + Math.max(0, seg().gap || 0) - 0.05) { i = 0; off = 0; } going = true; last = performance.now(); start(); timer = setInterval(step, 50); emit('play'); return Promise.resolve(); },
@@ -840,6 +840,74 @@
   // The picture where a film is; under it one time scale: the shots, then a row for each version of the voice.
   const shotUrl = (name) => `${server().base}/shot/${vid}/${ver}/${encodeURIComponent(name)}`;
   const boarded = () => !!data?.shots?.length;
+  // where a note's picture is on this board now: its shot, its picture, and its place inside the shot
+  function noteSpot(n) {
+    if (!boarded() || !n || !data?.shots) return null;
+    const cells = data.shots.filter((s) => !s.gap && (s.images || []).length);
+    if (!cells.length) return null;
+    const hasPic = !!n.pic;
+    let cell = n.shot != null ? cells.find((s) => String(s.id) === String(n.shot)) : null;
+    if (!cell && n.of) cell = cells.find((s) => s.name === n.of);
+    let k = hasPic && cell ? (cell.images || []).findIndex((m) => fileOf(m) === n.pic) : -1;
+    if (hasPic && k < 0) {
+      const other = cells.find((s) => (s.images || []).some((m) => fileOf(m) === n.pic));
+      if (other) { cell = other; k = (cell.images || []).findIndex((m) => fileOf(m) === n.pic); }
+    }
+    if (!cell) return hasPic ? { cell: null, gone: true, t: n.t ?? null } : null;
+    const a = shotsAt(cell.board || '').find((x) => x.s === cell);
+    if (!a) return null;
+    if (!hasPic) return { cell, k: 0, t: a.t, old: true, gone: false };
+    const gone = k < 0;
+    if (gone) k = 0;
+    const len = Math.max(1, (cell.images || []).length), dur = Math.max(0.01, a.end - a.t);
+    const given = n.into != null && Number.isFinite(+n.into) ? +n.into : null;
+    const into = Math.max(0, Math.min(Math.max(0, dur - 0.001), given ?? (cell.at ? cell.at[k] : (k / len) * dur)));
+    return { cell, k, t: a.t + into, into, pic: (cell.images || [])[k], gone };
+  }
+  // notes shown on the scene's own timeline: one dot at each note's time
+  function sceneNoteMarks() {
+    if (!boarded()) return [];
+    const out = [];
+    for (const n of notes) {
+      if (!hereNote(n)) continue;
+      let spot = null, t = null;
+      if (n.shot != null || n.pic != null || n.of != null) { spot = noteSpot(n); if (spot && spot.t != null) t = spot.t; }
+      if (t == null && n.line_id != null) {
+        const line = data.lines.find((x) => String(x.id) === String(n.line_id));
+        if (line) { const r = timing(line.track || track).find((r) => r.x === line); t = r ? r.start : line.t0; }
+      }
+      if (t == null && n.t != null) t = n.t;
+      if (t != null) out.push({ t, n, gone: !!spot?.gone });
+    }
+    return out;
+  }
+  function pictureTimes() {
+    const list = [];
+    for (const a of shotsAt(board)) {
+      const files = a.s.images || [];
+      if (!files.length || a.s.gap) continue;
+      const len = files.length, dur = Math.max(0.01, a.end - a.t);
+      for (let k = 0; k < len; k++) list.push(a.t + (a.s.at && a.s.at.length === len ? a.s.at[k] : (k / len) * dur));
+    }
+    return list.sort((x, y) => x - y);
+  }
+  function stepPicture(dir) {
+    const list = pictureTimes(); if (!list.length) return;
+    const t = audio.currentTime;
+    let i = list.findLastIndex((x) => x <= t + 0.02); if (i < 0) i = 0;
+    const j = dir > 0 ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1);
+    seek(list[j] + 0.001);
+  }
+  let tlZoom = { z: 1, a: 0 };
+  const tlDur = () => (boarded() ? total() : dur());
+  const tlSpan = () => tlDur() / tlZoom.z;
+  const clampTL = () => { tlZoom.a = Math.max(0, Math.min(tlDur() - tlSpan(), tlZoom.a)); };
+  function zoomTL(t, k) {
+    if (!tlDur()) return;
+    const x = ((t - tlZoom.a) / (tlSpan() || 1));
+    tlZoom.z = Math.max(1, Math.min(Math.max(1, tlDur() / 4), tlZoom.z * k));
+    tlZoom.a = t - x * tlSpan(); clampTL(); draw();
+  }
   const COLORS = ['#FF4D3A', '#FFD23F', '#3AD1FF'];
   let tool = 'arrow', color = COLORS[0], strokes = [], drawing = null, track = null, pointed = null, made = new Map(), stageKey = '';
   const tracks = () => (data.tracks?.length ? data.tracks.map((t) => ({ id: String(t.id), title: t.title || t.id })) : [{ id: '', title: '' }]);
@@ -967,7 +1035,7 @@
     const said_ = (spoken?.x.shots || []).map(String).filter(onBoard);
     const ids = about ? (about.shot ? [String(about.shot.id)] : (about.shots || []).map(String).filter(onBoard)) : said_.length > 1 ? said_ : [String(a.s.id)];
     under(ids.length ? ids : [String(a.s.id)]);
-    if (openId == null) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
+    if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
   }
   // point at a line or a shot: what goes with it is lit, in both rows
@@ -1094,7 +1162,7 @@
     const under_ = scale.querySelector('.btrack')?.previousElementSibling; scale.querySelectorAll('.bsep').forEach((i) => (i.style.top = `${under_ ? under_.offsetTop + under_.offsetHeight : 58}px`));
     const qs = questions(); $('bAsk').replaceChildren(...(data.scene ? [sceneSum()] : []), ...qs.map(ask), ...(data.scene || server().rowOf(vid)?.discarded ? [] : [server().discarder(vid)]));
     $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
-    narrowBlocks(); textRoom(); underKey = ''; light(); screen();
+    narrowBlocks(); textRoom(); underKey = ''; light(); screen(); draw();
   }
   // ---------------------------------------------------------------- a whole scene: clear ends, its scale, how complete it is
   let fit = 'drawn', placed = null;
@@ -1179,9 +1247,37 @@
   }
 
   // ---------------------------------------------------------------- the player
+  // scrubbing a little sound: only a line already made is heard, a short piece at a time; no voice is asked
+  const scrubAudio = new Audio(); let scrubStop = 0, scrubAt = 0;
+  function scrubHush() { clearTimeout(scrubStop); try { scrubAudio.pause(); } catch {} }
+  function scrubHear(t) {
+    const now = performance.now(); if (now - scrubAt < 70) return; scrubAt = now;
+    scrubHush();
+    let url = '', off = 0;
+    if (audio === live) {
+      const s = live.segs.find((x) => x.t0 <= t && t < x.t0 + x.dur + (x.gap || 0));
+      if (!s || !s.url || !s.say) return;
+      off = Math.max(0, Math.min(s.dur - 0.02, t - s.t0));
+      if (off >= s.dur - 0.01) return;
+      url = s.url;
+    } else if (audio?.src) { url = audio.currentSrc || audio.src; off = t; }
+    else return;
+    try {
+      if (scrubAudio.src !== url) scrubAudio.src = url;
+      scrubAudio.playbackRate = +$('sSpeed').value || 1;
+      if (scrubAudio.readyState >= 1) scrubAudio.currentTime = off; else scrubAudio.onloadedmetadata = () => { scrubAudio.currentTime = off; };
+      scrubAudio.play().catch(() => {});
+      scrubStop = setTimeout(scrubHush, 130);
+    } catch {}
+  }
+  function openNote(n) {
+    const x = home(n);
+    if (x) openLine(x, { scroll: true, note: n });
+    else { const sp = noteSpot(n); seek(sp?.t ?? n.t ?? 0); }
+  }
   const dur = () => audio.duration || wave?.peaks.length / wave?.rate || Math.max(0, ...data.lines.map((x) => x.t1 || 0));
   const when = (n) => lineOf(n.line_id)?.t0 ?? n.t;
-  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, dur() || t)); tick(); };
+  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); };
   const play = () => { if (switchingLanguage || (data?.translation && !voice)) return; if (audio === live) unlock(); hush(); return audio.play().catch(() => {}); };
   const toggle = () => (audio.paused ? play() : audio.pause());
   function lineNow(t) { let at = -1; data.lines.forEach((x, i) => { if (x.kind !== 'cut' && x.t0 != null && x.t0 <= t + 0.02) at = i; }); return at; }
@@ -1195,7 +1291,8 @@
       if (data.bilingual && !audio.paused) pumpBoard();
       const t = audio.currentTime;
       $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`)); $('sPlay').classList.toggle('playing', !audio.paused); $('sNow').textContent = '';
-      screen(); if (openId == null && !$('sTxt').value) loadBox(boxLine());
+      screen(); if (openId == null && !$('sTxt').value.trim()) loadBox(boxLine()); else label(lineOf(boxFor));
+      draw();
       cancelAnimationFrame(frame); if (!audio.paused) frame = requestAnimationFrame(tick);
       return;
     }
@@ -1232,53 +1329,78 @@
     const r = rows.find((r) => r.line === next.x); if (r) place(r.el, true);
   }
   // the timeline, drawn the way a film's is: ruler, scenes where shots are, marks, the sound, the playhead
+  const noteColour = (n) => ({ open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }[n.status] || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
   function draw() {
-    if (boarded()) return;
-    const c = $('sWave'), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, d = data && dur();
+    const c = $('sWave'); if (!c) return;
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, d = data && tlDur();
     if (!w || !h || !d) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    clampTL();
+    const span = tlSpan(), a0 = tlZoom.a;
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim(), ink = v('--text'), fill = v('--fill'), muted = v('--muted'), acc = v('--accent');
-    const PAD = 8, X = (t) => PAD + (t / d) * (w - 2 * PAD), head = audio.currentTime, px = X(head), tall = h > 80, RULE = tall ? 20 : 0, BAND = tall ? 20 : 0;
+    const PAD = 8, X = (t) => PAD + ((t - a0) / span) * (w - 2 * PAD), head = audio.currentTime, px = X(head), tall = h > 80, RULE = tall ? 20 : 0, BAND = tall ? 20 : 0;
     g.font = `13px ${v('--font') || 'sans-serif'}`; g.textBaseline = 'middle';
     if (tall) {
-      const step = [15, 30, 60, 120, 300].find((s) => (s / d) * w >= 64) || 600;
+      const step = [15, 30, 60, 120, 300].find((s) => (s / span) * w >= 64) || 600;
       g.fillStyle = muted;
-      for (let t = 0; t <= d; t += step) { g.fillRect(X(t), RULE - 5, 1, 5); const label = clock(t); if (X(t) + 3 + g.measureText(label).width < w) g.fillText(label, Math.abs(px - X(t) - 12) < 22 ? px + 10 : X(t) + 3, RULE / 2); }
-      const scenes = (data.scenes || []).filter((s) => s.t != null);
+      for (let t = Math.floor(a0 / step) * step; t <= a0 + span; t += step) {
+        if (t < 0) continue;
+        const x = X(t); if (x < PAD - 1 || x > w - PAD + 1) continue;
+        g.fillRect(x, RULE - 5, 1, 5); const label = clock(t); if (X(t) + 3 + g.measureText(label).width < w) g.fillText(label, Math.abs(px - X(t) - 12) < 22 ? px + 10 : X(t) + 3, RULE / 2);
+      }
+      const scenes = boarded() && data.scene ? [{ t: 0, name: data.scene.id }] : (data.scenes || []).filter((s) => s.t != null);
       scenes.forEach((s, i) => {
         const x0 = X(s.t), x1 = X(scenes[i + 1]?.t ?? d), now = head >= s.t && head < (scenes[i + 1]?.t ?? d + 1);
-        g.fillStyle = now ? acc : fill; g.globalAlpha = now ? 0.22 : i % 2 ? 0.7 : 1; g.fillRect(x0 + 1, RULE + 1, Math.max(1, x1 - x0 - 2), BAND - 2); g.globalAlpha = 1;
+        if (x1 < PAD || x0 > w - PAD) return;
+        const right = Math.min(w - PAD, x1), left = Math.max(PAD, x0);
+        g.fillStyle = now ? acc : fill; g.globalAlpha = now ? 0.22 : i % 2 ? 0.7 : 1; g.fillRect(left + 1, RULE + 1, Math.max(1, right - left - 2), BAND - 2); g.globalAlpha = 1;
         const letters = [...s.name]; let n = letters.length; const cut = () => letters.slice(0, n).join('') + (n < letters.length ? '…' : '');
-        while (n > 3 && g.measureText(cut()).width > x1 - x0 - 9) n--;
-        if (g.measureText(cut()).width <= x1 - x0 - 9) { g.fillStyle = ink; g.fillText(cut(), x0 + 5, RULE + BAND / 2 + 1); }
+        while (n > 3 && g.measureText(cut()).width > right - left - 9) n--;
+        if (g.measureText(cut()).width <= right - left - 9) { g.fillStyle = ink; g.fillText(cut(), left + 5, RULE + BAND / 2 + 1); }
       });
     }
     const markY = RULE + BAND + 8, top = markY + 6, mid = top + (h - top) / 2, amp = Math.max(6, (h - top) / 2 - 3);
     const bar = (x, p) => { const a = Math.max(1, Math.min(1, p) * amp); g.fillStyle = ink; g.globalAlpha = x <= px ? 0.62 : 0.24; g.fillRect(x, mid - a, 1.4, a * 2); };
     if (audio === live) for (const s of live.segs) {      // made: its own shape; not yet: a flat pale line
-      const x0 = X(s.t0), x1 = X(s.t0 + s.dur);
       if (!s.say) continue;
-      if (!s.peaks) { g.fillStyle = fill; g.fillRect(x0, mid - 1, Math.max(1, x1 - x0 - 1), 2); continue; }
-      for (let x = x0; x < x1; x += 2) {
-        const k0 = Math.floor(((x - x0) / (x1 - x0)) * s.peaks.length), k1 = Math.max(k0 + 1, Math.ceil(((x + 2 - x0) / (x1 - x0)) * s.peaks.length));
-        let p = 0; for (let k = k0; k < k1 && k < s.peaks.length; k++) p = Math.max(p, s.peaks[k]);
+      const x0 = X(s.t0), x1 = X(s.t0 + s.dur);
+      if (x1 < PAD || x0 > w - PAD) continue;
+      if (!s.peaks) { g.fillStyle = fill; g.fillRect(Math.max(PAD, x0), mid - 1, Math.max(1, Math.min(w - PAD, x1) - Math.max(PAD, x0) - 1), 2); continue; }
+      const xa = Math.max(PAD, Math.floor(x0)), xb = Math.min(w - PAD, x1);
+      for (let x = xa; x < xb; x += 2) {
+        const ta = a0 + ((x - PAD) / (w - 2 * PAD)) * span, tb = a0 + ((x + 2 - PAD) / (w - 2 * PAD)) * span;
+        const k0 = Math.max(0, Math.floor(((ta - s.t0) / s.dur) * s.peaks.length)), k1 = Math.min(s.peaks.length, Math.max(k0 + 1, Math.ceil(((tb - s.t0) / s.dur) * s.peaks.length)));
+        let p = 0; for (let k = k0; k < k1; k++) p = Math.max(p, s.peaks[k]);
         bar(x, p * 1.4);
       }
     } else if (wave?.peaks.length) for (let x = PAD; x < w - PAD; x += 2) {
-      const i0 = Math.floor(((x - PAD) / (w - 2 * PAD)) * d * wave.rate), i1 = Math.max(i0 + 1, Math.floor(((x + 2 - PAD) / (w - 2 * PAD)) * d * wave.rate));
+      const ta = a0 + ((x - PAD) / (w - 2 * PAD)) * span, tb = a0 + ((x + 2 - PAD) / (w - 2 * PAD)) * span;
+      const i0 = Math.floor(ta * wave.rate), i1 = Math.max(i0 + 1, Math.floor(tb * wave.rate));
       let p = 0; for (let i = i0; i < i1 && i < wave.peaks.length; i++) p = Math.max(p, wave.peaks[i] || 0);
       bar(x, p / 100);
     }
     g.globalAlpha = 1;
     const mark = (x, r, full, colour) => { g.beginPath(); g.arc(x, markY, r, 0, Math.PI * 2); g.lineWidth = 1.5; if (full) { g.fillStyle = colour; g.fill(); } else { g.strokeStyle = colour; g.stroke(); } };
-    if (!clean() && w < 600) for (const x of changes()) { g.fillStyle = looked(x) ? '#2E9E5B' : '#E08E00'; g.fillRect(X(x.t0 ?? 0), markY - 3, 1.5, 6); }
-    else if (!clean()) for (const x of changes()) if (!talk(x).length) mark(X(x.t0 ?? 0), openId === x.id ? 5 : 3, looked(x), looked(x) ? '#2E9E5B' : '#E08E00');
-    if (!clean()) for (const x of data.lines) if (talk(x).length) mark(X(x.t0 ?? 0), openId === x.id ? 7 : 5, open(x), acc);
+    if (!clean() && !boarded()) {
+      if (w < 600) for (const x of changes()) { g.fillStyle = looked(x) ? '#2E9E5B' : '#E08E00'; g.fillRect(X(x.t0 ?? 0), markY - 3, 1.5, 6); }
+      else for (const x of changes()) if (!talk(x).length) mark(X(x.t0 ?? 0), openId === x.id ? 5 : 3, looked(x), looked(x) ? '#2E9E5B' : '#E08E00');
+      for (const x of data.lines) if (talk(x).length) mark(X(x.t0 ?? 0), openId === x.id ? 7 : 5, open(x), acc);
+    }
+    if (!clean() && boarded()) {
+      for (const m of sceneNoteMarks()) {
+        const x = X(m.t); if (x < PAD - 8 || x > w - PAD + 8) continue;
+        const sel = openId != null && home(m.n)?.id === openId;
+        const col = noteColour(m.n), full = m.n.status === 'open' || m.n.status === 'still_there';
+        g.globalAlpha = m.gone ? 0.5 : 1;
+        mark(x, sel ? 7 : 5, full, col);
+        if (!full) { if (m.n.status === 'approved') { g.fillStyle = col; g.fillText('✓', x - 4, markY + 1); } }
+        g.globalAlpha = 1;
+      }
+    }
     g.fillStyle = acc; g.fillRect(px - 1, 0, 2, h);
     g.beginPath(); g.moveTo(px - 7, 0); g.lineTo(px + 7, 0); g.lineTo(px + 7, 7); g.lineTo(px, 14); g.lineTo(px - 7, 7); g.closePath(); g.fill();
   }
-
   // ---------------------------------------------------------------- wiring
   function accept() {      // Enter: the one heard last, else the marked one, else the new one
     let x = openId != null ? lineOf(openId) : null;
@@ -1289,11 +1411,52 @@
     choose(x, v); return true;
   }
   function wire() {
-    const c = $('sWave'); let down = false;
-    const at = (e) => { const r = c.getBoundingClientRect(); return (Math.max(0, Math.min(1, (e.clientX - r.left - 8) / (r.width - 16)))) * dur(); };
-    c.addEventListener('pointerdown', (e) => { down = true; c.setPointerCapture(e.pointerId); shut(); follow = true; $('sFollow').hidden = true; cursor = -1; current = -1; seek(at(e)); });
-    c.addEventListener('pointermove', (e) => { if (down) { current = -1; seek(at(e)); } });
-    c.addEventListener('pointerup', () => (down = false)); c.addEventListener('pointercancel', () => (down = false));
+    const c = $('sWave'); let down = null, scrubT = null, wasPlaying = false;
+    const touches = new Map(); let pinch = 0;
+    const local = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, r }; };
+    const timeAt = (x) => { const w = c.clientWidth, PAD = 8; return Math.max(0, Math.min(tlDur(), tlZoom.a + ((x - PAD) / Math.max(1, w - 2 * PAD)) * tlSpan())); };
+    const xAt = (t) => { const w = c.clientWidth, PAD = 8; return PAD + ((t - tlZoom.a) / (tlSpan() || 1)) * (w - 2 * PAD); };
+    const markAt = (e) => {
+      if (!data || clean()) return null;
+      const { x, y } = local(e), h = c.clientHeight, markY = (h > 80 ? 40 : 0) + 8;
+      if (Math.abs(y - markY) > 9) return null;
+      const cand = boarded() ? sceneNoteMarks().map((m) => ({ kind: 'note', t: m.t, n: m.n }))
+        : data.lines.filter((x) => talk(x).length).map((line) => ({ kind: 'line', t: line.t0 ?? 0, line }));
+      return cand.map((m) => ({ ...m, dx: Math.abs(xAt(m.t) - x) })).filter((m) => m.dx < 9).sort((a, b) => a.dx - b.dx)[0] || null;
+    };
+    c.addEventListener('pointerdown', (e) => {
+      if (!data || !tlDur()) return;
+      const { x } = local(e), t = timeAt(x); touches.set(e.pointerId, x);
+      if (touches.size === 2) { down = null; scrubT = null; scrubHush(); const [a, b] = [...touches.values()]; pinch = Math.abs(a - b) || 1; return; }
+      if (touches.size > 2) return;
+      c.setPointerCapture(e.pointerId);
+      wasPlaying = !audio.paused;
+      down = { x, t, mark: markAt(e), moved: false };
+      audio.pause(); hush(); scrubHush(); shut(); follow = true; $('sFollow').hidden = true; cursor = -1; current = -1;
+      if (!down.mark) { seek(t); scrubHear(t); }
+    });
+    c.addEventListener('pointermove', (e) => {
+      const { x } = local(e);
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, x);
+      if (touches.size === 2) { const [a, b] = [...touches.values()], d = Math.abs(a - b) || 1; const mid = timeAt((a + b) / 2); if (pinch) zoomTL(mid, d / pinch); pinch = d; return; }
+      if (!down) return;
+      if (Math.abs(e.clientX - down.x) > 4) down.moved = true;
+      if (down.moved) { down.mark = null; scrubT = timeAt(x); seek(scrubT); scrubHear(scrubT); }
+    });
+    const up = (e) => {
+      touches.delete(e.pointerId);
+      if (!down) return;
+      const d = down; down = null;
+      scrubHush();
+      if (!d.moved && d.mark) { d.mark.kind === 'note' ? openNote(d.mark.n) : openLine(d.mark.line, { scroll: true }); return; }
+      if (scrubT != null) { seek(scrubT); if (wasPlaying) play(); }
+      scrubT = null; wasPlaying = false;
+    };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', (e) => { touches.delete(e.pointerId); down = null; scrubT = null; scrubHush(); });
+    c.addEventListener('wheel', (e) => {
+      if (!data || !tlDur()) return;
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); const { x } = local(e); zoomTL(timeAt(x), Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.01)); }
+    }, { passive: false });
     const toggleAll = () => { if (!data || switchingLanguage || (data.translation && !voice)) return; stopAt = null; tried(); shut(); toggle(); };
     $('sPlay').onclick = toggleAll; $('sPlay').title = W.play; $('sPlay').setAttribute('aria-label', W.play);
     $('sPrev').textContent = W.earlier; $('sNext').textContent = W.later; $('sPrev').title = W.prev; $('sNext').title = W.next;
@@ -1330,8 +1493,8 @@
       else if (/^[1-9]$/.test(k)) { const b = $('sVers').querySelectorAll('.ver .pl')[+k - 1]; if (b) { e.preventDefault(); b.click(); } }
       // Enter keeps the version heard last, also with the player's buttons or a version's ▶ still focused
       else if (e.key === 'Enter' && (!e.target.closest('button,a') || e.target.closest('.splayer, .ver .pl'))) { if (accept()) e.preventDefault(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(audio.currentTime - (e.shiftKey ? 10 : 3)); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); seek(audio.currentTime + (e.shiftKey ? 10 : 3)); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); if (boarded()) { e.shiftKey ? seek(audio.currentTime - 1) : stepPicture(-1); } else seek(audio.currentTime - (e.shiftKey ? 1 : 3)); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); if (boarded()) { e.shiftKey ? seek(audio.currentTime + 1) : stepPicture(1); } else seek(audio.currentTime + (e.shiftKey ? 1 : 3)); }
       else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) unfollow();
     });
   }
@@ -1342,7 +1505,7 @@
     placed = null; fit = 'drawn'; if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
     audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
-    allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; for (const i of ['sBox', 'sVers']) $(i).hidden = true;
+    allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
   }
   const scriptUrl = (key, lang) => `/api/script/${key}${lang === 'eng' ? '?script_lang=en' : ''}`;
   const canTranslate = (item) => /^(script-part-[1-9]|scene-[a-z0-9-]+)$/.test(item);

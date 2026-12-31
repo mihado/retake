@@ -490,7 +490,7 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 #sAsk:empty, .review:not(.kind-script) #sAsk { display: none; }
 .bview { display: none; flex-direction: column; flex: 1; min-height: 0; }
 .boarded .bview { display: flex; }
-.boarded .reading, .boarded .scrub, .boarded .seg, .boarded ~ * .sfollow, .boarded .sfollow, .boarded .now #sNow, .boarded .now .scount, .kind-board .vcard .why:empty { display: none; }
+.boarded .reading, .boarded .seg, .boarded ~ * .sfollow, .boarded .sfollow, .boarded .now #sNow, .boarded .now .scount, .kind-board .vcard .why:empty { display: none; }
 .bstage { flex: 1; min-height: 180px; background: #000; position: relative; display: grid; place-items: center; overflow: hidden; }
 .bstage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .bstage canvas { position: relative; cursor: crosshair; touch-action: none; }
