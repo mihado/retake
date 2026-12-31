@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Put the reviewer's waiting answers into the source script, and say what was done.
+
+    python3 ours/apply.py [--dry-run] [--who Minh]
+
+Reads Retake's wording.json and verdicts.json (the script parts), writes words with spirited-wanderer/tools/script.py,
+makes the views again into the review folder, and marks what it did as taken. An answer is only applied while its line
+still says what the reviewer was looking at; the rest is listed and left alone.
+"""
+import argparse, datetime, importlib.util, os, shutil, subprocess, sys
+
+HOME = os.path.expanduser('~/Work/samu')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from retake import filmmap, script, store      # noqa: E402
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser()
+    a.add_argument('--dry-run', action='store_true')
+    a.add_argument('--who', default='Minh')
+    a.add_argument('--project', default=HOME + '/_scratch/retake/project')
+    a.add_argument('--tools', default=HOME + '/spirited-wanderer/tools/script.py')
+    a.add_argument('--script')
+    a.add_argument('--out', default=HOME + '/_scratch/review')
+    a = a.parse_args(argv)
+    spec = importlib.util.spec_from_file_location('source_script', a.tools)
+    S = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(S)
+    md = a.script or os.path.join(S.STORY, 'ep01-script.md')
+    project = {'id': 'x', 'folder': a.project}
+    lines = lambda: {x['id']: x for k, v in S.views(md).items() if k.startswith('script-part-') for x in v['lines']}
+    backed = []
+
+    def back_up():
+        if not backed:
+            to = os.path.join(a.project, '..', 'backup', 'apply-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+            os.makedirs(to)
+            for f in (md, S.side(md), script.wording_file(project), script.file(project)):
+                if os.path.isfile(f):
+                    shutil.copy2(f, to)
+            backed.append(os.path.normpath(to))
+
+    def put(i, words):
+        if not a.dry_run:
+            back_up()
+            S.set_words(md, i, words, a.who)
+
+    def uncut(i):
+        if a.dry_run:
+            return
+        back_up()
+        rows = open(md, encoding='utf-8').read().split('\n')
+        x = next(x for x in S.parse('\n'.join(rows))[0] if x['id'] == i)
+        rows[x['row']] = rows[x['row']].strip().removeprefix('<!-- cut: ').removesuffix(' -->')
+        S.write(md, '\n'.join(rows))
+
+    def done(path, read, save, item, key):
+        if a.dry_run:
+            return
+        back_up()
+        with store.locked(path):
+            items = read(project)
+            items[item][key]['taken'] = store.now_iso()
+            save(project, items)
+
+    changed, left = 0, []
+    # saved words and pauses
+    for item, recs in script.all_wording(project).items():
+        for i, r in recs.items():
+            if r.get('taken'):
+                continue
+            if not item.startswith('script-part-'):
+                left.append(f'{item} {i}: on an old board page, not applied here')
+                continue
+            x = lines().get(i)
+            own, pause = r.get('own') or '', r.get('secs')
+            if not x:
+                left.append(f'{i}: no longer in the script')
+            elif own and ' '.join(own.split()) == x['text']:
+                print(f'{i}: the script already says it')
+                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
+            elif own and r['sig'] != script.sig(x):
+                left.append(f'{i}: saved "{own}", but the line has changed since: "{x["text"]}"')
+            elif own:
+                print(f'{i}\n  was: {x["text"]}\n  now: {own}')
+                put(i, own)
+                changed += 1
+                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
+            elif pause is not None and x['kind'] == 'pause':
+                words = f'nghỉ {float(pause):g} giây'.replace('.', ',')
+                print(f'{i}: pause {pause} s')
+                put(i, words)
+                changed += 1
+                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
+            elif r.get('say_as') or r.get('pause_before') is not None:
+                left.append(f'{i}: ' + (f'say it as "{r["say_as"]}"' if r.get('say_as') else f'pause {r["pause_before"]} s before it') + ' (no place for this in the script; the page keeps it)')
+    # good / keep the old
+    for item, recs in script.everything(project).items():
+        if not item.startswith('script-part-'):
+            continue
+        for i, r in recs.items():
+            if r.get('taken') or not r.get('verdict'):
+                continue
+            x = lines().get(i)
+            if not x:
+                left.append(f'{i}: no longer in the script')
+                continue
+            was = (x.get('earlier') or [{}])[-1].get('was')
+            forms = [x, {k: v for k, v in x.items() if k not in ('parts', 'why')}, filmmap._as_change(x, {})]
+            seen = next((f for f in forms if script.sig(f) == r['sig']), None)
+            if not seen:
+                left.append(f'{i}: a "{r["verdict"]}" on words that have changed since')
+                continue
+            old = script.spoken(seen, 'old')[0] if seen.get('parts') else was
+            if r['verdict'] == 'good':
+                print(f'{i}: good')
+            elif x['kind'] == 'cut':
+                print(f'{i}: put back: {x["text"]}')
+                uncut(i)
+                changed += 1
+            elif old and old != x['text']:
+                print(f'{i}: keep the old\n  was: {x["text"]}\n  now: {old}')
+                put(i, old)
+                changed += 1
+            else:
+                left.append(f'{i}: keep the old, but no earlier words are known')
+                continue
+            done(script.file(project), script.everything, script._save, item, i)
+    if changed and not a.dry_run:
+        subprocess.run([sys.executable, a.tools, 'make', '--script', md, '--out', a.out], check=True)
+    for x in left:
+        print('left:', x)
+    print(f'{changed} line{"" if changed == 1 else "s"} {"would be " if a.dry_run else ""}changed, {len(left)} left alone' + (f' · way back: {backed[0]}' if backed else ''))
+
+
+if __name__ == '__main__':
+    main()
