@@ -219,7 +219,7 @@ try {
   await until(phone, () => !document.getElementById('sMade').textContent); await sleep(150);
   await phone.locator('#sWave').scrollIntoViewIfNeeded();
   const phb = await phone.locator('#sWave').boundingBox();
-  assert.ok(phb.width > 300 && phb.height <= 50, `phone timeline fits narrow: ${JSON.stringify(phb)}`);
+  assert.ok(phb.width > 300 && phb.height >= 44 && phb.height <= 120, `phone timeline fits narrow and is tall enough to touch: ${JSON.stringify(phb)}`);
   const totP = await totalOf(phone);
   const tx0 = Math.round(phb.x + 8 + (0.5 / totP) * (phb.width - 16)), tx1 = Math.round(phb.x + 8 + (1.6 / totP) * (phb.width - 16)), ty = Math.round(phb.y + phb.height / 2);
   const cdp = await pctx.newCDPSession(phone);

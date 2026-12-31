@@ -580,8 +580,9 @@
     if (boarded() && x.kind === 'shot') {
       const cell = x.shot, a = shotsAt(cell.board || '').find((a) => a.s === cell), t = audio.currentTime;
       const m = a ? shotMoment(cell, t >= a.t - 0.01 && t <= a.end + 0.01 ? t : a.t) : null;
+      const pinned = pin?.note != null && pin.cell === cell ? pin.k : null;
       const noteGone = pin?.note != null && noteSpot(notes.find((n) => n.id === pin.note))?.gone;
-      $('sAt').textContent = m ? (noteGone ? `${shotName([cell.id])} · ${W.pictureGone}` : momentText(m)) : shotName([cell.id]);
+      $('sAt').textContent = m ? (noteGone ? `${shotName([cell.id])} · ${W.pictureGone}` : momentText(pinned != null ? { ...m, k: pinned } : m)) : shotName([cell.id]);
       return;
     }
     $('sAt').textContent = x.kind === 'pause' ? `${W.pause} ${own[x.id]?.secs ?? x.secs ?? 1.5} s` : short(x.kind === 'cut' ? oldWords(x) : nowText(x));
@@ -988,21 +989,25 @@
     live.currentTime = at; if (was) play();
     renderBoard(); pumpBoard();
   }
-  async function pumpBoard() {      // every row's lines are made: their lengths are what the rows show
-    const at = visit; if (!voice || pumping === at || switchingLanguage || (data.bilingual && live.paused)) return;
-    pumping = at;
-    while (visit === at && !switchingLanguage && (!data.bilingual || !live.paused)) {
-      const says = (data.bilingual ? live.segs.slice(live.index).filter((s) => s.say).slice(0, 2).map((s) => s.line) : data.lines)
-        .filter((x) => x.kind === 'say' && x.translation !== 'missing');
+  async function pumpBoard() {      // every line's voice is loaded on the board page, so its shape shows on the timeline
+    const at = visit; if (!voice || pumping === at || switchingLanguage) return;
+    pumping = at; let dirty = false;
+    while (visit === at && !switchingLanguage) {
+      const says = data.lines.filter((x) => x.kind === 'say' && x.translation !== 'missing');
       const left = says.filter((x) => !made.has(keyOf(x)));
-      $('sMade').textContent = left.length ? W.making(says.length - left.length, says.length) : '';
+      $('sMade').textContent = !live.paused && left.length ? W.making(says.length - left.length, says.length) : '';
       const x = left.find((x) => x.track === track) || left[0];
       if (!x) break;
       try {
         const k = keyOf(x), got = await make(nowSaid(x));
         if (visit !== at || switchingLanguage) break;
-        made.set(k, got); trouble(''); plan(); renderBoard();
+        made.set(k, got); trouble(''); dirty = true;
+        if (!live.paused) { plan(); renderBoard(); dirty = false; }
       } catch { if (visit !== at || switchingLanguage) break; trouble(W.down); await new Promise((r) => setTimeout(r, 8000)); }
+    }
+    if (visit === at && !switchingLanguage) {
+      if (dirty) { const armed = clipArmed; clipArmed = false; plan(); renderBoard(); clipArmed = armed; }
+      $('sMade').textContent = '';
     }
     if (pumping === at) pumping = null;
   }

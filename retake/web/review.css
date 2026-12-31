@@ -756,7 +756,7 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .splayer .seg .cbtn { padding: 0 8px; }
   .splayer .tc .of { display: none; }
   .splayer .scrub { padding: 0 8px 8px; }
-  .scrub #sWave { height: 44px; }
+  .scrub #sWave { height: 108px; }
   .splayer .now { height: auto; min-height: 36px; }
   .sfollow { min-height: 32px; height: 32px; }
   .scol { padding: 8px 14px 40vh; }
