@@ -536,6 +536,7 @@ try {
   assert.equal(await page.locator('.bshots[data-board="A"] .bshot.same').count(), 1);
   await page.locator('.bshot[data-shot="B.3"]').click();
   assert.equal(await page.locator('#sAt').innerText(), 'B, shot 3');
+  assert.match(await page.locator('#sTime').innerText(), /^0:1[12]/, 'a picture of the second board takes you to its own time');
   await page.locator('#sTxt').fill('too grey');
   await page.locator('#sAskBtn').click();
   await page.locator('.note.picked').waitFor();

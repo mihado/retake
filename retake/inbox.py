@@ -361,7 +361,7 @@ def listing(project: dict) -> dict:
             older.append(row(iid, project.get('titles', {}).get(iid) or v['title'], '', None, []))
     with _lock:      # a board must be in the project to be read
         for stem, name in found.items():
-            if name.endswith(script.SUFFIX) and (store.jload(os.path.join(source(), name), {}) or {}).get('shots'):
+            if name.endswith(script.SUFFIX) and {'shots', 'boards'} & set(store.jload(os.path.join(source(), name), {}) or {}):
                 sync(project, stem, name, have)
     have = videos(project)
     for r in items + older:

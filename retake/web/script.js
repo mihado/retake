@@ -980,7 +980,7 @@
       $('scriptView').classList.toggle('boarded', boarded()); $('reviewView').classList.toggle('kind-board', boarded());
       if (boarded()) {
         await server().loadList().catch(() => {}); if (id !== key) return;
-        shotsAt().forEach((a) => { const p = pics.find((p) => p.shot === a.s); if (p) p.t0 = a.t; });
+        boards().flatMap((b) => shotsAt(b.id)).forEach((a) => { const p = pics.find((p) => p.shot === a.s); if (p) p.t0 = a.t; });      // every board's
         data.shots.forEach((s) => (s.images || []).forEach((f) => (new Image().src = shotUrl(f))));      // ready before their moment
         board = boards()[0].id; $('sLines').textContent = ''; $('sRest').hidden = true; tools(); audio = live; useTrack(tracks()[0].id, 0); render(); loadBox(boxLine());
       } else { render(); loadBox(boxLine()); pump(); }
