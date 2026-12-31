@@ -360,3 +360,13 @@ class Boards(unittest.TestCase):
         self.assertEqual(put(one, 'Once.', 10), 1)
         self.assertEqual(put(one, 'Once, then.', 20), 1)
         self.assertEqual(put(one + [{'id': '2', 'title': 'Stairs', 'images': ['a.png'], 'secs': 2}], 'Once, then.', 30), 2)
+
+    def test_a_reworded_shot_stays_itself_and_a_moved_one_is_followed(self):
+        from retake import script
+
+        shots = lambda *x: {'shots': [{'id': i, 'title': t} for i, t in x], 'lines': []}
+        old = shots(('1', 'Door'), ('2', 'Stairs'))
+        self.assertEqual(script.moved(old, shots(('1', 'The door, wider'), ('2', 'Stairs'), ('3', 'Roof')))['shots'], {'1': '1', '2': '2'})
+        self.assertEqual(script.moved(old, shots(('1', 'New first'), ('2', 'Door')))['shots'], {'1': '2', '2': None})
+        tracks = {'lines': [{'id': '2.x', 'text': 'Once.'}]}
+        self.assertEqual(script.moved(tracks, {'lines': [{'id': 'x', 'text': 'Once, then.'}]})['lines'], {'2.x': 'x'})

@@ -517,6 +517,8 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
         if found:      # a note on a picture of the storyboard
             note['shot'] = found['id']
             note['line'] = str(found.get('title') or '')[:500]
+        elif read and '~' in str(shot or ''):      # a picture of a board that shares these words
+            note['shot'] = str(shot)[:120]
         elif read:      # the words go with the note
             x = (script.line_of(read, line_id) if line_id is not None else None) or script.line_at(read, t)
             if x:

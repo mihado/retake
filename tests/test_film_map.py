@@ -1,0 +1,73 @@
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from retake import filmmap, store
+
+
+class FilmMapTest(unittest.TestCase):
+    def setUp(self):
+        self.box = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.box)
+        was = os.environ.get('RETAKE_INBOX')
+        os.environ['RETAKE_INBOX'] = self.box
+        self.addCleanup(lambda: os.environ.__setitem__('RETAKE_INBOX', was) if was else os.environ.pop('RETAKE_INBOX', None))
+        self.project = {'id': 'p', 'folder': self.box, 'title': 'P'}
+
+    def put(self, name, data):
+        Path(self.box, name).write_text(json.dumps(data))
+
+    def test_without_a_map_there_are_no_scenes(self):
+        self.assertEqual(filmmap.overview(self.project), {})
+
+    def test_what_is_drawn_and_what_is_not_is_worked_out_from_the_words(self):
+        self.put('tale.script.json', {'lines': [{'id': f'l{i}', 'kind': 'say', 'text': f'Line {i}.'} for i in range(1, 6)]})
+        self.put('board.script.json', {'shots': [{'id': '1', 'title': 'Door', 'secs': 2, 'images': ['a.png']}],
+                                       'lines': [{'id': 'b1', 'kind': 'say', 'text': 'Line 3.', 'shots': ['1']}]})
+        self.put('film-map.json', {'title': 'F', 'parts': [{'id': '1', 'title': 'One', 'scenes': [
+            {'id': 'S1', 'title': 'Start', 'script': 'tale', 'from': 'l1', 'to': 'l1'},
+            {'id': 'S2', 'title': 'House', 'script': 'tale', 'from': 'l2', 'to': 'l5'}]}],
+            'boards': [{'item': 'board', 'scene': 'S2', 'lines': {'b1': 'l3'}}], 'films': [{'item': 'cut', 'scene': 'S1'}]})
+        one, two = filmmap.overview(self.project)['parts'][0]['scenes']
+        self.assertEqual((one['pictures'], one['film']), ('none', 'all'))
+        self.assertEqual((two['pictures'], two['drawn'], two['lines']), ('some', 1, 4))
+        got = filmmap.build(self.project, 'scene-s2')
+        doc = got['doc']
+        self.assertEqual([(bool(c.get('gap')), c['lines']) for c in doc['shots']], [(True, ['l2']), (False, ['l3']), (True, ['l4', 'l5'])])
+        self.assertEqual(doc['scene']['prev']['id'], 'scene-s1')
+        self.assertEqual(got['where'], {('board', '', '1'): 'board~1'})
+        # a note on the board's line shows on the script's line; a note written on a picture goes to the board
+        note = filmmap.place(self.project, got, 'board', {'id': 3, 'version': 0, 'line_id': 'b1'})
+        self.assertEqual((note['line_id'], note['id'], note['num']), ('l3', filmmap.STEP + 3, 3))
+        data = {'shot': 'board~1', 'text': 'x'}
+        self.assertEqual(filmmap.route(got, '/api/notes/scene-s2', data), ('/api/notes/board', 'board'))
+        self.assertEqual(data['shot'], '1')
+        with self.assertRaises(store.RetakeError):
+            filmmap.build(self.project, 'scene-s9')
+
+    def test_a_board_that_was_taken_over_keeps_its_notes_on_the_new_shots(self):
+        self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'Once.'}]})
+        self.put('old.script.json', {'shots': [{'id': '1', 'images': ['a.png']}], 'lines': []})
+        self.put('new.board.json', {'scene': 'S1', 'shots': [{'id': 'S1-door', 'covers': ['l1'], 'pictures': ['b.png']}]})
+        self.put('replaced.json', {'old': {'by': 'new', 'shots': {'1': 'S1-door'}}})
+        self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'script': 'tale', 'from': 'l1', 'to': 'l1'}]}]})
+        got = filmmap.build(self.project, 'scene-s1')
+        self.assertEqual([c['id'] for c in got['doc']['shots']], ['new~S1-door'])
+        self.assertEqual(got['doc']['scene']['asks'], ['new', 'old'])
+        note = filmmap.place(self.project, got, 'old', {'id': 4, 'version': 0, 'shot': '1'})
+        self.assertEqual((note['shot'], note['num']), ('new~S1-door', 4))
+
+    def test_a_line_changed_by_someone_else_shows_what_it_was(self):
+        self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'New.', 'earlier': [{'was': 'Old.', 'who': 'Writer'}]}]})
+        self.put('film-map.json', {'parts': [{'id': '1', 'scenes': [{'id': 'S1', 'script': 'tale', 'from': 'l1', 'to': 'l1'}]}]})
+        self.put('why.json', [{'line': 'l1', 'why': 'Plainer.'}])
+        line = filmmap.build(self.project, 'scene-s1', 'Reader')['doc']['lines'][0]
+        self.assertEqual((line['parts'], line['why']), ([['-', 'Old.'], ['+', 'New.']], 'Plainer.'))
+        self.assertEqual(filmmap.overview(self.project, 'Reader')['parts'][0]['scenes'][0]['news'], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

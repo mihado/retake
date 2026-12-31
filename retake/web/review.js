@@ -231,6 +231,7 @@
     if (!isPic() && v.readyState < 1) v.addEventListener('loadedmetadata', () => goNote(note), { once: true });
   }
   function route() {
+    window.SCENE.header();
     const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/);
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
@@ -336,7 +337,7 @@
         d.querySelector('.b').append(line);
       }
       if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
-      else if (r.questions?.length) d.querySelector('.b').append(discarder(r.id));
+      else if (r.questions?.length) d.querySelector('.b').append(discarder(r.id.startsWith('scene-') ? r.questions.at(-1).id : r.id));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
       else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
@@ -649,7 +650,7 @@
   }
   // on an item's page: next to its choices where it has them, else by its title
   function renderDiscard() {
-    const id = video?.id, r = id && rowOf(id);
+    const id = video?.id?.startsWith('scene-') ? null : video?.id, r = id && rowOf(id);
     let at = $('itemGone');
     if (!at) { at = document.createElement('div'); at.id = 'itemGone'; $('vers').before(at); }
     const beside = !r?.discarded && (document.querySelector('#bAsk:not(:empty)')?.offsetParent || document.querySelector('#ask:not([hidden]) .choices'));
@@ -1171,7 +1172,7 @@
       if (!o.plain && isPicked) sawNote(n);
       const unread = !o.plain && n.status !== 'approved' && theirs(n).length > (seenOf()[n.id] || 0);
       const answered = theirs(n).some((r) => !n.taken_at || r.at >= n.taken_at);      // then nobody is "on it" any more
-      d.innerHTML = `<div class="num" aria-hidden="true">${n.id < 0 ? '…' : esc(n.id)}</div>
+      d.innerHTML = `<div class="num" aria-hidden="true">${n.id < 0 ? '…' : esc(n.num ?? n.id)}</div>
         <div class="nbody"><div class="nmeta"><button class="t">${esc(o.label ?? when(n))}</button><span class="author"></span><span class="onv">${esc(o.onV ?? W.onV(n.version))}</span>
         ${o.state !== undefined ? (o.state ? `<span class="label ${o.state.cls}">${esc(o.state.text)}</span>` : '') : `<span class="label ${esc(n.status)}">${esc(W['s_' + n.status] || n.status)}${n.status === 'fixed' && n.fixed_in ? ' · v' + esc(n.fixed_in) : ''}</span>`}${unread ? `<span class="label fixed">${esc(W.newAnswer)}</span>` : n.taken_by && !answered && (n.status === 'open' || n.status === 'still_there') ? `<span class="label">${esc(W.onIt(n.taken_by))}</span>` : ''}</div>
         <div class="ntext"></div></div>
@@ -1526,6 +1527,6 @@
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
     noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();

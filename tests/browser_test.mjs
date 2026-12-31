@@ -678,7 +678,7 @@ try {
   // a mark is drawn on its own picture only: nothing before it, nothing on a later one
   await page.goto(url + '#/f');
   await page.locator('#txt').waitFor();
-  const seek = (t) => page.evaluate((t) => new Promise((ok) => { const v = document.querySelector('video'); v.pause(); v.addEventListener('seeked', () => setTimeout(ok, 150), { once: true }); v.currentTime = t; }), t);
+  const seek = (t) => page.evaluate((t) => new Promise((ok) => { const v = document.getElementById('v'); v.pause(); v.addEventListener('seeked', () => setTimeout(ok, 150), { once: true }); v.currentTime = t; }), t);
   await seek(1.51);
   await page.locator('[data-tool="pin"]').click();
   await page.locator('#ov').click({ position: await page.locator('#ov').evaluate((o) => ({ x: o.clientWidth * 0.4, y: o.clientHeight * 0.3 })) });
@@ -702,11 +702,38 @@ try {
     await page.locator('.note').waitFor();
     await seek(t);
     await page.locator('#ov').evaluate((o) => { window.__ink = () => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].some((x, i) => i % 4 === 3 && x > 0); }; });
-    return page.evaluate((wait) => new Promise((ok) => { const v = document.querySelector('video'); v.muted = true; v.play(); const look = () => (v.currentTime >= wait ? (ok(window.__ink()), v.pause()) : requestAnimationFrame(look)); look(); }), wait);
+    return page.evaluate((wait) => new Promise((ok) => { const v = document.getElementById('v'); v.muted = true; v.play(); const look = () => (v.currentTime >= wait ? (ok(window.__ink()), v.pause()) : requestAnimationFrame(look)); look(); }), wait);
   };
   assert.equal(await markAt(0.5, 1.0), true, 'still there half a second later while playing');
   assert.equal(await markAt(0.5, 1.8), false, 'gone after a second');
   assert.equal(await markAt(1.6, 2.3), false, 'never across a cut');
+  // the film's map and one whole scene, from a made-up map
+  fs.writeFileSync(path.join(films, 'film-map.json'), JSON.stringify({ title: 'F', parts: [{ id: '1', title: 'Part one', scenes: [{ id: 'S1', title: 'Words only', script: 't-1', from: 'x', to: 'x', secs: 9 }, { id: 'S2', title: 'Then', script: 't-2', from: 'x', to: 'x' }] }] }));
+  await page.goto(url + '#/');
+  await page.reload();
+  await page.locator('#sceneNav .snow').click();
+  await page.locator('#sceneMap button.mrow', { hasText: 'S1 · Words only' }).click();
+  // its page is the storyboard page: nothing drawn yet, clear ends, a note on a line goes to the script's item
+  await page.locator('.bshot.gap', { hasText: 'not drawn' }).waitFor();
+  assert.match(await page.locator('#bTime').innerText(), /S1 starts here[\s\S]*S1 ends here[\s\S]*S2, Then/);
+  await page.locator('.bline').first().click();
+  await page.locator('#sTxt').fill('said on the scene page');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked', { hasText: 'said on the scene page' }).waitFor();
+  assert.match(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /said on the scene page/);
+  await page.locator('body').press('Escape');
+  // on a scene's page too: queued is seen only here until it's sent, and lands on the item the words come from
+  await page.locator('.bline').first().click();
+  await page.locator('#sTxt').fill('queued on the scene');
+  await page.locator('#sAskAlt').click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  assert.doesNotMatch(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /queued on the scene/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  assert.match(fs.readFileSync(path.join(films, 'review', 't-1.json'), 'utf8'), /queued on the scene/);
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
+  await page.locator('#sceneNav .sstep.on').click();
+  await page.locator('#bTime', { hasText: 'S2 starts here' }).waitFor();
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
