@@ -59,16 +59,17 @@
   }
   const leading = (x) => { const all = talk(x); return [...all].reverse().find((n) => isFixed(n) && aim(n)) || [...all].reverse().find((n) => going(n) && aim(n)) || (all.some(going) ? null : [...all].reverse().find(aim)); };
   let pin = null;      // the picture held on screen for the line or shot that was opened, until anything else moves the time
-  function show(x) {
-    const n = leading(x), at = n && aim(n);
+  function show(x, note) {
+    const n = note || leading(x), at = n && aim(n);
     if (!at) return seek(x.t0 ?? 0);
     if (at.cell.board && at.cell.board !== board) setBoard(at.cell.board);
     const a = shotsAt(at.cell.board || '').find((a) => a.s === at.cell), into = at.cell.at ? at.cell.at[at.k] : (at.k / at.cell.images.length) * (a.end - a.t);
-    seek(a.t + into + 0.02); pin = { id: x.id, cell: at.cell, k: at.k }; screen();
+    seek(a.t + into + 0.02); pin = { id: x.id, cell: at.cell, k: at.k, note: n.id }; screen();
   }
   function before(x) {      // beside a fix: the picture as it was, with the reviewer's drawing on it
     const box = $('bStage'); let b = $('bBefore');
-    const n = x && [...talk(x)].reverse().find((n) => isFixed(n) && n.image);
+    const fixed = x ? talk(x).filter(isFixed) : [], at = pin && fixed.find((n) => n.id === pin.note);
+    const n = at ? (at.image ? at : null) : [...fixed].reverse().find((n) => n.image);
     if (!n) return void b?.remove();
     const url = `${server().base}/img/${vid}/${n.id}.jpg`;
     if (!b) { b = el('button'); b.id = 'bBefore'; b.type = 'button'; b.append(el('img'), el('span')); box.append(b); }
@@ -76,13 +77,26 @@
     if (b.firstChild.dataset.of !== url) { b.firstChild.dataset.of = url; b.firstChild.src = url; }
     b.onclick = () => server().big({ kind: 'picture' }, url);
   }
-  async function decide(x, status) {      // "good" or "not yet" on every fix of this line or shot that waits
-    if (!server().author()) return server().askName(() => decide(x, status));
-    for (const n of talk(x).filter(isFixed)) {
+  async function decide(list, status, x) {      // "good" or "not yet" on fixes that wait
+    if (!server().author()) return server().askName(() => decide(list, status, x));
+    for (const n of list) {
       const r = await server().post(`/api/notes/${vid}/${n.id}`, { action: 'status', status, author: server().author() });
       notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
     }
-    redraw(x);
+    x ? redraw(x) : cards();
+  }
+  function verdictRow(d, list, x) {      // always in view: one tap
+    const row = el('div', 'checks'), W_ = server().words(), say = (label, status, cls) => row.append(button(cls, label, (e) => { e.stopPropagation(); decide(list, status, x); }));
+    say(W_.good, 'approved', 'btn small primary'); say(W_.notYet, 'still_there', 'btn small');
+    d.querySelector('.nbody').append(row);
+  }
+  function checkCard(x, note) {      // one fixed note: what was said, the answer, its own picture, two taps
+    const replies = (note.replies || []).filter((r) => r.text || r.attach).slice(-1);
+    const d = server().noteCard({ ...note, mine: false, image: null, replies, t: x?.t0 ?? note.t, t2: null }, {
+      plain: true, picked: !!x && openId === x.id && pin?.note === note.id, label: !x ? W.onVersion(note.version) : x.kind === 'shot' ? shotName([x.shot.id]) : short(nowText(x), 3), onV: '',
+      state: { cls: 'fixed', text: server().words().s_fixed }, go: () => (x ? openLine(x, { scroll: true, note }) : null) });
+    verdictRow(d, [note], x);
+    return d;
   }
   function home(n) {
     const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
@@ -452,9 +466,9 @@
   }
 
   // ---------------------------------------------------------------- the side: the box, the versions, the talks
-  function openLine(x, { scroll = false, hear = false } = {}) {
+  function openLine(x, { scroll = false, hear = false, note = null } = {}) {
     const before = openId; openId = x.id; heardLast = null; allTalk.delete(x.id); read(x);
-    audio.pause(); hush(); show(x); unfollow();
+    audio.pause(); hush(); show(x, note); unfollow();
     if (before != null && before !== x.id && lineOf(before)) redraw(lineOf(before));
     redraw(x); loadBox(x);
     const r = rows.find((r) => r.line === x), box = $('sScroll');
@@ -604,8 +618,9 @@
     const inOrder = [], seenShot = new Set();
     for (const x of data.lines) { for (const id of x.shots || []) if (!seenShot.has(id)) { seenShot.add(id); const p = pics.find((p) => String(p.shot.id) === String(id)); if (p) inOrder.push(p); } inOrder.push(x); }
     const all = inOrder.filter((x) => talk(x).length), toCheck = (x) => talk(x).some(isFixed), stillOpen = (x) => open(x) && talk(x).some(isOpen), gone = notes.filter((n) => !home(n));
-    const filter = server().tabs({ fixed: all.filter(toCheck).length + gone.filter(isFixed).length, pend: all.filter(stillOpen).length + gone.filter(isOpen).length, all: all.length + gone.length }, vid);
-    const shown = all.filter((x) => filter === 'all' || (filter === 'pend' ? stillOpen(x) : toCheck(x)) || x.id === openId);
+    const filter = server().tabs({ fixed: notes.filter(isFixed).length, pend: all.filter(stillOpen).length + gone.filter(isOpen).length, all: all.length + gone.length }, vid);
+    if (filter === 'fixed') for (const x of all) for (const note of talk(x).filter(isFixed)) L.append(checkCard(x, note));
+    const shown = all.filter((x) => (filter === 'fixed' ? x.id === openId && !toCheck(x) : filter === 'all' || stillOpen(x) || x.id === openId));
     for (const x of shown) {      // in the order of the script
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
@@ -622,16 +637,13 @@
         go: () => openLine(x, { scroll: true }),
         remove: n.mine && msgs.length === 1 ? async () => { await server().post(`/api/notes/${vid}/${first.id}`, { action: 'delete', author: server().author(), browser: server().browser }); notes = notes.filter((m) => m.id !== first.id); redraw(x); } : null,
       });
-      if (toCheck(x)) {
-        const row = el('div', 'acts'), W_ = server().words(), say = (label, status, cls) => { const b = button(cls, label, (e) => { e.stopPropagation(); decide(x, status); }); row.append(b); };
-        say(W_.good, 'approved', 'btn small primary'); say(W_.notYet, 'still_there', 'btn small');
-        d.querySelector('.nbody').append(row);
-      }
+      if (toCheck(x)) verdictRow(d, talk(x).filter(isFixed), x);
       L.append(d);
     }
     for (const note of gone) {      // its shot or line is gone: kept, and it says from where
       const picked = openGone === note.id;
       if (filter !== 'all' && !(filter === 'pend' ? isOpen(note) : isFixed(note)) && !picked) continue;
+      if (filter === 'fixed') { L.append(checkCard(null, note)); continue; }
       L.append(server().noteCard({ ...note, mine: false }, { plain: true, picked, label: W.onVersion(note.version), onV: short(note.line || '', 5), state: note.status === 'approved' ? { cls: 'approved', text: W.settled } : null,
         go: () => { openGone = openGone === note.id ? null : note.id; cards(); } }));
     }
