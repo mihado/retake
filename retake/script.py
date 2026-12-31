@@ -117,6 +117,12 @@ def sig(line: dict) -> str:
     return hashlib.sha1(json.dumps([line.get('kind'), line.get('text'), line.get('parts')], ensure_ascii=False).encode()).hexdigest()[:16]
 
 
+def check_sig(line: dict | None, seen) -> None:
+    """An old page may not write over words the script no longer says: refuse, nothing written."""
+    if seen not in (None, '') and line and str(seen) != sig(line):
+        raise store.Conflict('This line changed in the script meanwhile. The newest words are shown; what you typed stays a draft.')
+
+
 def line_of(d: dict, line_id) -> dict | None:
     return next((x for x in d['lines'] if str(x.get('id')) == str(line_id)), None)
 
@@ -156,7 +162,10 @@ def joined(line: dict, without: str) -> str:
 def spoken(line: dict, which: str) -> tuple[str, bool]:
     """(what to say, already written the way it is said) for the new or the old words of a line."""
     if which == 'old':
-        return (joined(line, '+') if line.get('parts') else line.get('text') or ''), False
+        if line.get('parts'):
+            return joined(line, '+'), False
+        was = (line.get('earlier') or [{}])[-1].get('was')
+        return (was or line.get('text') or ''), False
     if line.get('say_as'):
         return line['say_as'], True
     return line.get('text') or joined(line, '-'), False

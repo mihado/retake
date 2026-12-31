@@ -723,7 +723,11 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .ver .is, .ver .isnt { padding: 0; cursor: pointer; min-width: 22px; height: 22px; border-radius: 11px; border-radius: 50%; border: 1.5px solid var(--hairline); font: 600 12px/18px var(--font); text-align: center; background: var(--surface); }
 .ver .isnt { padding: 0 6px; color: var(--text); font-weight: 600; }
 .ver .is { width: 22px; background: #1F8A45; border-color: #1F8A45; color: #fff; }
-.ver .redo { border: 0; background: none; color: var(--muted); font-size: 16px; min-height: 24px; width: 24px; cursor: pointer; }
+.vhistory { display: flex; gap: 6px; align-items: center; margin: 0 0 4px; padding: 0 2px; }
+.vhistory .hbtn { min-height: 28px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); color: var(--text); font: 500 12px/1 var(--font); cursor: pointer; }
+.vhistory .hbtn:disabled { opacity: .38; cursor: default; }
+.vcard .again { display: inline-flex; align-items: center; gap: 5px; align-self: flex-end; margin: 0 4px 2px auto; min-height: 26px; padding: 0 9px 0 7px; border-radius: var(--r-pill); border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font: 500 12px/1 var(--font); cursor: pointer; white-space: nowrap; }
+.vcard .again .snd { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .review.kind-script .side .note .nmeta .t { font-family: var(--font); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review.kind-script .side .note:not(.picked) .nbody { padding-right: 0; }
 .review.kind-script .side .note:not(.picked) .nbody:has(> a) { padding-right: 68px; }
@@ -757,7 +761,9 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .sign { left: -10px; }
   .sign.decided { left: -8px; }
   .ver .pl { width: 44px; height: 44px; margin-top: 0; }
-  .ver .redo { min-height: 40px; }
+  .vhistory .hbtn { min-height: 36px; padding: 0 12px; font-size: 13px; }
+  .vcard .again { min-height: 36px; padding: 0 11px 0 8px; font-size: 13px; }
+  .vcard .again .snd { width: 16px; height: 16px; }
   .ver .mark2 { width: 40px; gap: 0; padding-top: 2px; }
   .ver .is, .ver .isnt { min-width: 36px; height: 36px; line-height: 32px; border-radius: 18px; }
   .ver .is { width: 36px; }

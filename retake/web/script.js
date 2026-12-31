@@ -5,14 +5,14 @@
   const PT = (new URLSearchParams(location.search).get('lang') || navigator.language || 'en').toLowerCase().startsWith('pt');
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
-    box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', keepOld: 'manter o antigo', good: 'bom', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
+    box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', keepOld: 'manter o antigo', good: 'bom', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'outra tomada', took: (v) => `Escolhida: ${v}`, undo: 'voltar', before: 'antes', undoBtn: 'Desfazer', redoBtn: 'Refazer', stale: 'O texto mudou: mostrando o mais novo; o que você escreveu fica como rascunho.',
     unsaved: 'não salvo: Enter para guardar', retrying: 'não salvo: tentando de novo', fresh: 'resposta nova', noPicture: 'ainda sem imagem', notDrawn: (s, n) => `sem desenho, ${s} s, ${n} falas`, starts: (s) => `${s} começa aqui`, ends: (s) => `${s} termina aqui`, beforeIt: 'antes', nextOne: 'depois', sceneSum: (n, a, b) => `${n} planos, ${a} de ${b} falas têm imagem`, noPictures: (n) => `ainda sem imagens, ${n} falas`, newsLeft: (here, all) => `${all} falas mudaram desde a sua última visita${here && all > here ? `, ${here} nesta cena` : ''}`, wholeScene: 'Cena inteira', drawnPart: 'Parte desenhada', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
-    box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
+    box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'another take', took: (v) => `Kept: ${v}`, undo: 'undo', before: 'before', undoBtn: 'Undo', redoBtn: 'Redo', stale: 'The script changed: showing the newest words; what you typed stays a draft.',
     unsaved: 'not saved: press Enter', retrying: 'not saved: trying again', fresh: 'new answer', noPicture: 'no picture yet', notDrawn: (s, n) => `not drawn, ${s} s, ${n} line${n === 1 ? '' : 's'}`, starts: (s) => `${s} starts here`, ends: (s) => `${s} ends here`, beforeIt: 'before it', nextOne: 'next', sceneSum: (n, a, b) => `${n} shot${n === 1 ? '' : 's'}, ${a} of ${b} lines have pictures`, noPictures: (n) => `no pictures yet, ${n} lines`, newsLeft: (here, all) => `${all} line${all === 1 ? '' : 's'} changed since you were here${here && all > here ? `, ${here} in this scene` : ''}`, wholeScene: 'Whole scene', drawnPart: 'Drawn part', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
@@ -27,6 +27,7 @@
   let audio = recorded;      // the recording, or the live reading that stands in for one
   let agent = '', parts = {}, own = {}, voice = false, unlocked = false, frame = 0;
   let id = null, vid = null, ver = 0, data = null, verdicts = {}, moved = {}, notes = [], wave = null, follow = true, current = -1, cursor = -1, seen = {};
+  let sigs = {}, verdictSigs = {}, hist = {};      // the words each line was read with, and what can be undone on it
   let openId = null, heardLast = null, playing = null;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
@@ -50,7 +51,7 @@
   const lineOf = (i) => data.lines.find((x) => String(x.id) === String(i)) || pics.find((x) => x.id === i);
   let pics = [];      // the shots of a storyboard, each able to be talked about like a line
   const mineNow = (x) => own[x.id]?.own || '';
-  const nowText = (x) => mineNow(x) || x.text || '';
+  const nowText = (x) => mineNow(x) || (x.kind !== 'cut' && (changed(x) || !!x.earlier?.length) && verdicts[x.id]?.verdict === 'old' ? oldWords(x) : x.text) || '';
   const going = (n) => n.status !== 'approved' && n.status !== 'discarded';
   const noteLanguage = (n) => n.lang === 'eng' ? 'en' : 'vi';
   const hereNote = (n) => !data.bilingual || noteLanguage(n) === data.lang;
@@ -152,7 +153,13 @@
   // ---------------------------------------------------------------- versions of a line
   const same = (t) => String(t || '').normalize('NFC').replace(/\s+/g, ' ').trim();
   const joined = (x, without) => (x.parts || []).filter(([k]) => k !== without).map(([, t]) => t).join(' ');
-  const oldWords = (x) => (x.kind === 'cut' ? x.text || joined(x, '+') : x.parts?.length ? joined(x, '+') : x.text || '');
+  const oldWords = (x) => (x.kind === 'cut' ? x.text || joined(x, '+') : x.parts?.length ? joined(x, '+')
+    : x.earlier?.length ? (x.earlier[x.earlier.length - 1].was || x.text || '') : x.text || '');
+  const lineSig = (x) => sigs[x.id] ?? x.sig;
+  const verdictSig = (x) => verdictSigs[x.id] ?? lineSig(x);
+  const histOf = (id) => hist[id] || { undo: false, redo: false };
+  const takeHist = (r) => { if (r?.history) for (const [id, h] of Object.entries(r.history)) hist[id] = h; };
+  const newStep = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
   const bare = (t) => same(t).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean);
   // nine words in ten the same: the same sentence, give or take
   function alike(a, b) {
@@ -173,7 +180,8 @@
     if (data.translation && (x.kind === 'cut' || x.translation === 'missing')) return [];
     const out = [], put = (words, name, key) => { if (same(words) && !out.some((v) => same(v.words) === same(words))) out.push({ words, name, key }); };
     if (x.kind === 'cut') return [{ words: oldWords(x), name: W.vCut, key: 'cut' }, { words: oldWords(x), name: W.vKeep, key: 'old' }];
-    if (changed(x)) { put(oldWords(x), W.vOld, 'old'); put(x.text, W.vNew, 'new'); } else put(x.text, W.vNow, 'script');
+    if (changed(x)) { put(oldWords(x), W.vOld, 'old'); put(x.text, W.vNew, 'new'); }
+    else { put(x.text, W.vNow, 'script'); if (x.earlier?.length && oldWords(x) !== x.text) put(oldWords(x), W.before, 'old'); }
     const n = {};
     for (const m of said(x)) {
       const theirs = m.kind === 'agent', words = theirs ? m.wording : isWording(x, m.text || '') ? m.text : '';
@@ -195,30 +203,47 @@
     const verdict = verdicts[x.id]?.verdict;
     if (x.kind === 'cut') return verdict === (v.key === 'cut' ? 'good' : 'old');
     if (mineNow(x)) return same(v.words) === same(mineNow(x));
-    return (verdict === 'good' && v.key === 'new') || (verdict === 'old' && v.key === 'old') || v.key === 'script';
+    return (verdict === 'good' && v.key === 'new') || (verdict === 'old' && v.key === 'old') || (!verdict && v.key === 'script');
   }
   // what a line says now: the reviewer's own words, else the old or the new ones as chosen
   const takeOf = (x) => own[x.id]?.take ?? (+x.take || 0);      // theirs, else the one the script has for these words
-  const nowSaid = (x) => ({ line: x.id, how: own[x.id]?.say_as, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: changed(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take ?? (changed(x) && verdicts[x.id]?.verdict === 'old' ? 0 : takeOf(x)) });
+  const hasOld = (x) => changed(x) || (!!x.earlier?.length && x.kind !== 'cut');
+  const nowSaid = (x) => ({ line: x.id, how: own[x.id]?.say_as, ...(mineNow(x) ? { which: 'text', text: mineNow(x) } : { which: hasOld(x) && x.kind !== 'cut' && verdicts[x.id]?.verdict === 'old' ? 'old' : 'new' }), take: own[x.id]?.take ?? (hasOld(x) && verdicts[x.id]?.verdict === 'old' ? 0 : takeOf(x)) });
   const request = (x, v) => (v.key === 'old' || v.key === 'cut' ? { line: x.id, which: 'old' }
     : same(v.words) === same(x.text) && (v.key === 'new' || v.key === 'script') ? { line: x.id, which: 'new', take: mineNow(x) ? +x.take || 0 : takeOf(x) }
       : { line: x.id, which: 'text', text: v.words, take: same(v.words) === same(nowText(x)) ? own[x.id]?.take || 0 : 0 });
 
   // ---------------------------------------------------------------- deciding
+  async function conflict(e) {
+    if (e?.status !== 409) return false;
+    await window.SCRIPT.refresh(true).catch(() => {});
+    server().toast(W.stale, { warn: true, ms: 6000 });
+    return true;
+  }
   async function choose(x, v, after = true) {
     if (!server().author()) return server().askName(() => choose(x, v, after));
     again.delete(x.id);
-    const who = server().author(), write = (path, body) => post(`${path}/${vid}`, { version: ver, line: x.id, author: who, ...body }), was = JSON.stringify(nowSaid(x));
-    const words = v.key === 'own' ? v.words : '', verdict = !changed(x) || v.key === 'own' ? null : v.key === 'old' ? 'old' : 'good';
-    if (x.kind !== 'cut' && same(words) !== same(mineNow(x))) own = (await write('/api/wording', { own: words })).wording;
-    if (changed(x)) verdicts = (await write('/api/verdict', { verdict })).verdicts;
+    const who = server().author(), step = newStep(), write = (path, body) => post(`${path}/${vid}`, { version: ver, line: x.id, author: who, step, ...body }), was = JSON.stringify(nowSaid(x));
+    let words = v.key === 'own' ? v.words : '', verdict = !changed(x) || v.key === 'own' ? null : v.key === 'old' ? 'old' : 'good';
+    if (!changed(x) && v.key === 'old' && x.earlier?.length) { words = v.words; verdict = null; }      // the old words themselves, not "whatever the script says"
+    try {
+      if (x.kind !== 'cut' && (same(words) !== same(mineNow(x)) || (v.key === 'script' && !changed(x)))) {
+        const r = await write('/api/wording', { own: words, sig: lineSig(x) });
+        takeHist(r); own = r.wording;
+      }
+      if (changed(x)) {
+        const r = await write('/api/verdict', { verdict, sig: verdictSig(x) });
+        takeHist(r); verdicts = r.verdicts;
+      }
+    } catch (e) { if (await conflict(e)) return false; return false; }
     // deciding settles the talk, unless a question of the reviewer's is still waiting
     if (talk(x).length && said(x).at(-1).kind === 'agent') await settle(x);
     if (JSON.stringify(nowSaid(x)) !== was) { live.stale(x); pump(); }
-    if (!after) return redraw(x);
+    if (!after) { redraw(x); return true; }
     shut(); server().toast(W.took(v.name), { action: [W.undo, () => openLine(x, { scroll: true })], ms: 6000 });
     const next = data.lines.slice(data.lines.indexOf(x) + 1).find((y) => asks(y) && !looked(y));
     if (next) openLine(next, { scroll: true, hear: true });
+    return true;
   }
   async function settle(x) {
     for (const n of talk(x).filter(going)) {
@@ -251,7 +276,10 @@
   async function saveTake(x, dir) {
     if (!server().author()) return server().askName(() => saveTake(x, dir));
     unlock(); audio.pause();
-    own = (await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), take: Math.max(0, takeOf(x) + dir) })).wording;
+    try {
+      const r = await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), take: Math.max(0, takeOf(x) + dir), sig: lineSig(x), step: newStep() });
+      takeHist(r); own = r.wording;
+    } catch (e) { if (await conflict(e)) return; return; }
     live.stale(x); pump(); redraw(x); playSide([nowSaid(x)], 'again');
   }
   async function rest() {
@@ -278,7 +306,11 @@
   }
   async function setPause(x, secs) {
     if (!server().author()) return server().askName(() => setPause(x, secs));
-    own = (await post(`/api/wording/${vid}`, { version: ver, line: holds(x).id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100) })).wording;
+    const h = holds(x);
+    try {
+      const r = await post(`/api/wording/${vid}`, { version: ver, line: h.id, author: server().author(), pause: secs === '' ? '' : Math.max(0, Math.round(secs * 100) / 100), sig: lineSig(h), step: newStep() });
+      takeHist(r); own = r.wording;
+    } catch (e) { if (await conflict(e)) return; return; }
     retime(); redraw(x);
   }
   let trying = false;
@@ -565,9 +597,35 @@
   async function saveTyped(x, words) {
     if (!server().author()) return new Promise((done) => server().askName(() => saveTyped(x, words).then(done)));
     const had = versions(x).find((v) => same(v.words) === words);
-    if (had && (had.key === 'new' || had.key === 'script') && changed(x)) return choose(x, had, false);
-    own = (await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), own: words })).wording;
+    if (had && (had.key === 'new' || had.key === 'script') && changed(x)) return await choose(x, had, false);
+    let r;
+    try {
+      r = await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), own: words, sig: lineSig(x), step: newStep() });
+    } catch (e) { await conflict(e); throw e; }
+    takeHist(r); own = r.wording;
     live.stale(x); pump(); redraw(x);
+    return true;
+  }
+  function soundIcon() {
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('snd');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M4 9v6h4l5 4V5L8 9H4zm11.5 -.5a5 5 0 010 7M18 6a8.5 8.5 0 010 12');
+    svg.append(path); return svg;
+  }
+  async function undoRedo(back) {
+    if (!data || switchingLanguage || $('scriptView').hidden) return;
+    const x = openId != null ? lineOf(openId) : null;
+    if (!x || x.kind === 'shot' || (data.translation && x.translation === 'missing') || (boarded() && x.kind === 'pause')) return;
+    const h = histOf(x.id);
+    if (back ? !h.undo : !h.redo) return;
+    if (!server().author()) return server().askName(() => undoRedo(back));
+    audio.pause(); hush();
+    try {
+      const r = await post(`/api/${back ? 'undo' : 'redo'}/${vid}`, { version: ver, line: x.id, author: server().author(), script_lang: scriptLang() });
+      takeHist(r); own = r.wording || {}; if (r.verdicts) verdicts = r.verdicts;
+      live.stale(x); pump(); redraw(x);
+    } catch (e) { if (!(await conflict(e))) server().toast(String(e.message || ''), { warn: true }); }
   }
   function versionsCard(force) {
     const card = $('sVers'), at = openId != null && !clean() ? lineOf(openId) : null, x = at?.kind === 'shot' || (boarded() && at?.kind === 'pause') ? null : at;
@@ -575,6 +633,15 @@
     card.dataset.line = x ? x.id : '';
     card.hidden = !x || (data.translation && (x.translation === 'missing' || x.kind === 'cut')); card.replaceChildren(); if (card.hidden) return;
     const atPage = visit;
+    if (x.kind !== 'shot' && !(boarded() && x.kind === 'pause')) {
+      const bar = el('div', 'vhistory'), h = histOf(x.id);
+      for (const [back, label, on] of [[true, W.undoBtn, h.undo], [false, W.redoBtn, h.redo]]) {
+        const k = button('hbtn', label, () => undoRedo(back));
+        k.disabled = !on; k.title = `${label} (${back ? '⌘Z' : '⇧⌘Z'})`; k.setAttribute('aria-label', label);
+        bar.append(k);
+      }
+      card.append(bar);
+    }
     const vs = versions(x), pick = vs.find((v) => chosen(x, v));
     // the chosen one, New and the newest proposal; the rest wait behind "older"
     const main = [pick, vs.find((v) => v.key === 'new'), [...vs].reverse().find((v) => v.key === 'own')];
@@ -594,7 +661,9 @@
         const save = async () => {
           if (busy || atPage !== visit || again.get(x.id) !== save) return false;
           busy = true;
-          try { await saveTyped(x, words); } catch { busy = false; if (atPage === visit) versionsCard(true); return false; }      // not saved: the draft stays, unticked
+          try {
+            if (!(await saveTyped(x, words))) { busy = false; if (atPage === visit) versionsCard(true); return false; }
+          } catch { busy = false; if (atPage === visit) versionsCard(true); return false; }      // not saved: the draft stays, unticked
           again.delete(x.id); dropEdit(key); versionsCard(true); return true;
         };
         again.set(x.id, save);
@@ -602,15 +671,25 @@
       };
       const h = button(`pl${playing === v.name ? ' playing' : ''}`, playing === v.name ? '❚❚' : '▶', async () => {
         if (!altered()) { await pending?.(); return hearVersion(x, v); }
-        unlock(); const words = value(); dirty = false; pending = null; document.activeElement?.blur(); await saveTyped(x, words); dropEdit(key); versionsCard(true);
+        unlock(); const words = value(); dirty = false; pending = null; document.activeElement?.blur();
+        let ok = false;
+        try { ok = await saveTyped(x, words); } catch { ok = false; }
+        if (!ok) { versionsCard(true); return; }
+        dropEdit(key); versionsCard(true);
         const made = versions(x).find((m) => same(m.words) === words); if (made) hearVersion(x, made);
       });
       h.dataset.say = v.name; h.dataset.idle = '▶'; h.title = `${W.hear} (${n + 1})`; h.setAttribute('aria-label', `${W.hear}: ${v.name}`);
       h.disabled = data.translation && !voice;
       const use = async () => {
         if (!altered()) { await pending?.(); document.activeElement?.blur(); return choose(x, v); }      // what was being typed is kept first
-        const words = value(); dirty = false; pending = null; dropEdit(key); document.activeElement?.blur();
-        await choose(x, versions(x).find((m) => same(m.words) === words) || { words, key: 'own', name: W.vYou });
+        const words = value(), backup = edits.get(key); dirty = false; pending = null; document.activeElement?.blur();
+        dropEdit(key);
+        const ok = await choose(x, versions(x).find((m) => same(m.words) === words) || { words, key: 'own', name: W.vYou });
+        if (!ok && backup != null) {      // refused: what was typed stays a draft on the line that is there now
+          const now = lineOf(x.id) || x, w = key.slice(String(x.id).length + 1);
+          const where = versions(now).some((m) => same(m.words) === same(w)) ? key : `${x.id}|${now.text || ''}`;
+          edits.set(where, backup); keepEdits(); versionsCard(true);
+        }
       };
       const t = el('div', 'txt'), said_ = el('div', 'say', edits.get(key) ?? v.words);
       t.append(el('small', null, v.name), said_);
@@ -629,8 +708,11 @@
       tail.append(mark);
       h.onmousedown = mark.onmousedown = (e) => e.preventDefault();      // the box is not left before the button has read it
       if (altered()) { one.classList.remove('on'); one.classList.add('draft'); t.firstChild.append(` · ${again.has(x.id) ? W.retrying : W.unsaved}`); }
-      if (v === pick && voice && audio === live && x.kind === 'say') { const a = button('redo', '↻', () => saveTake(x, 1)); a.title = W.again; a.setAttribute('aria-label', W.again); tail.append(a); }
       one.append(h, t, tail); card.append(one);
+      if (v === pick && voice && audio === live && x.kind === 'say') {
+        const a = button('again', '', () => saveTake(x, 1)); a.append(soundIcon(), el('span', null, W.again));
+        a.title = W.again; a.setAttribute('aria-label', W.again); card.append(a);
+      }
     });
     const secs = pauseAsked(x);
     if (secs != null) {
@@ -652,7 +734,10 @@
   }
   async function useSayAs(x, how) {
     if (!server().author()) return server().askName(() => useSayAs(x, how));
-    own = (await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), say_as: how })).wording;
+    try {
+      const r = await post(`/api/wording/${vid}`, { version: ver, line: x.id, author: server().author(), say_as: how, sig: lineSig(x), step: newStep() });
+      takeHist(r); own = r.wording;
+    } catch (e) { if (await conflict(e)) return; return; }
     if (said(x).at(-1)?.kind === 'agent') await settle(x);
     live.stale(x); pump(); redraw(x);
   }
@@ -1219,6 +1304,13 @@
     box.addEventListener('click', (e) => { if (!e.target.closest('.sl,button')) shut(); });
     new ResizeObserver(draw).observe(c);
     document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+        const t = e.target;
+        if (/TEXTAREA|INPUT|SELECT/.test(t.tagName || '') || t.isContentEditable) return;      // inside a text box: the browser's own undo
+        if (!data || switchingLanguage || $('scriptView').hidden || document.querySelector('dialog[open]')) return;
+        if (openId == null) return;
+        e.preventDefault(); undoRedo(!e.shiftKey); return;
+      }
       if (!data || switchingLanguage || $('scriptView').hidden || /TEXTAREA|INPUT|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest('.languages') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
       const k = e.key.toLowerCase();
       if (e.code === 'Space' || k === 'k') { if (e.target.closest('button')) e.target.blur(); e.preventDefault(); toggleAll(); }
@@ -1242,7 +1334,7 @@
     placed = null; fit = 'drawn'; if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
     audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
-    allOf.clear(); allTalk.clear(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
+    allOf.clear(); allTalk.clear(); sigs = {}; verdictSigs = {}; hist = {}; for (const i of ['sBox', 'sVers']) $(i).hidden = true;
   }
   const scriptUrl = (key, lang) => `/api/script/${key}${lang === 'eng' ? '?script_lang=en' : ''}`;
   const canTranslate = (item) => /^(script-part-[1-9]|scene-[a-z0-9-]+)$/.test(item);
@@ -1309,7 +1401,8 @@
       if (visit !== at) return;
       if (!s.script.bilingual && canTranslate(vid)) n = await server().api(`/api/notes/${vid}`);
       if (visit !== at) return;
-      data = s.script; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      data = s.script; if (s.version) ver = s.version; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      sigs = s.sigs || {}; verdictSigs = s.verdict_sigs || sigs; hist = s.history || {};
       workId = data.wording_item || vid;
       edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${langKey()}`) || '[]')) edits.set(k, t); } catch {}
       seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${langKey()}`) || '{}'); } catch {}
@@ -1376,20 +1469,64 @@
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
     cards,
     render,
-    async refresh() {      // replies and taps made elsewhere
+    async refresh(force = false) {      // replies, taps and script changes made elsewhere
       if (!data) return;
       const language = data.translation ? 'eng' : 'vie';
       const at = visit, [s, n] = await Promise.all([server().api(scriptUrl(id, language)), server().api(data.bilingual ? notesUrl(language) : `/api/notes/${vid}`)]);
       if (visit !== at) return;
-      const state_ = (x) => JSON.stringify([verdicts[x.id], own[x.id], talk(x)]), before = data.lines.map(state_), words_ = data.lines.map((x) => JSON.stringify(nowSaid(x)));
+      const oldLines = [...data.lines];
+      const state_ = (x) => JSON.stringify([verdicts[x.id], own[x.id], talk(x)]);
+      const beforeState = new Map(oldLines.map((x) => [String(x.id), state_(x)]));
+      const beforeSaid = new Map(oldLines.map((x) => [String(x.id), JSON.stringify(nowSaid(x))]));
+      const beforeScript = new Map(oldLines.map((x) => [String(x.id), JSON.stringify([x.text || '', x.parts || null, x.earlier || null, x.kind || ''])]));
+      const fresh = (s.script && s.script.lines) || [];
+      const oldById = new Map(oldLines.map((x) => [String(x.id), x]));
+      const sameShape = fresh.length === oldLines.length && fresh.every((x, i) => String(x.id) === String(oldLines[i].id));
+      const merged = fresh.map((nx) => {
+        const ox = oldById.get(String(nx.id));
+        if (!ox) return nx;
+        const keep = { t0: ox.t0, t1: ox.t1 };
+        for (const k of Object.keys(ox)) if (!(k in nx) && !['t0', 't1', 'shots'].includes(k)) delete ox[k];
+        Object.assign(ox, nx);
+        if (!('t0' in nx) && keep.t0 !== undefined) ox.t0 = keep.t0;
+        if (!('t1' in nx) && keep.t1 !== undefined) ox.t1 = keep.t1;
+        return ox;
+      });
+      if (sameShape) data.lines.forEach((x, i) => Object.assign(x, merged[i]));
+      else data.lines = merged;
+      if (s.version) ver = s.version;
+      sigs = s.sigs || sigs; verdictSigs = s.verdict_sigs || sigs; hist = s.history || hist;
       verdicts = s.verdicts; notes = n.notes; own = s.wording || {};
+      // a half-typed draft stays on the words it was typed into; if they are gone, it follows the line
+      for (const x of data.lines) {
+        if (beforeScript.get(String(x.id)) === JSON.stringify([x.text || '', x.parts || null, x.earlier || null, x.kind || ''])) continue;
+        const cand = [x.text || '', oldWords(x), ...((own[x.id]?.earlier) || [])];
+        for (const [k, text] of [...edits]) {
+          if (!k.startsWith(`${x.id}|`)) continue;
+          if (cand.some((w) => same(w) === same(k.slice(String(x.id).length + 1)))) continue;
+          edits.delete(k);
+          const nk = `${x.id}|${x.text || ''}`;
+          if (!edits.has(nk)) edits.set(nk, text);
+        }
+      }
+      keepEdits();
       toNote();
       if (audio === live) retime();
-      data.lines.forEach((x, i) => {
-        if (state_(x) === before[i]) return;
-        if (JSON.stringify(nowSaid(x)) !== words_[i]) { live.stale(x); pump(); }
+      if (!sameShape) {
+        const keep = $('sScroll').scrollTop;
+        render(); $('sScroll').scrollTop = keep;
+        return;
+      }
+      data.lines.forEach((x) => {
+        const id = String(x.id);
+        const scriptChanged = beforeScript.get(id) !== JSON.stringify([x.text || '', x.parts || null, x.earlier || null, x.kind || '']);
+        const stateChanged = beforeState.get(id) !== state_(x);
+        if (!force && !scriptChanged && !stateChanged) return;
+        const saidChanged = beforeSaid.get(id) !== JSON.stringify(nowSaid(x));
+        if (saidChanged) { live.stale(x); pump(); }
         redraw(x);
       });
+      if (force && openId != null) versionsCard(true);
     },
   };
 })();

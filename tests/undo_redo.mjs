@@ -1,0 +1,164 @@
+// Undo and redo of words and choices on the script and scene pages, another take's sound icon, both languages,
+// reload, keyboard vs text box, and a phone. Run against a COPY with fake voice:
+//   RETAKE_TEST_URL=... RETAKE_TEST_PROJECT=COPY/films [RETAKE_TEST_SHOTS=dir] node tests/undo_redo.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const { chromium } = await import(process.env.PLAYWRIGHT);
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors=[]; page.on('pageerror', e => errors.push(e.stack||e.message));
+const U=process.env.RETAKE_TEST_URL, T=process.env.RETAKE_TEST_PROJECT;
+const voices=[]; page.on('request', r => { if (r.url().includes('/api/voice/')) voices.push(r.postDataJSON()); });
+await page.addInitScript(() => { if (!localStorage.getItem('retake-author')) localStorage.setItem('retake-author','Minh'); });
+const wording = () => JSON.parse(fs.readFileSync(T+'/wording.json')).items['script-part-2'];
+const row = (id) => page.locator(`.sl[data-id="${id}"]`);
+try {
+  await page.goto(U + '#/script-part-2');
+  await row('p2-064b').waitFor();
+  // clean line: undo/redo greyed out
+  await row('p2-064b').click();
+  await page.locator('#sVers').waitFor();
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), true);
+  assert.equal(await page.locator('.vhistory button', {hasText:'Redo'}).isDisabled(), true);
+  // a: sound icon and words, no round arrow
+  assert.equal(await page.locator('#sVers .again').innerText(), 'another take');
+  assert.equal(await page.locator('#sVers .again svg.snd').count(), 1);
+  assert.equal(await page.locator('#sVers').getByText('↻').count(), 0);
+  // Ctrl+Z inside a text box is the browser's own
+  const undos=[]; page.on('request', r => { if (r.url().includes('/api/undo/')) undos.push(r); });
+  await page.locator('#sTxt').fill('đang gõ trong ô');
+  await page.locator('#sTxt').press('Control+z');
+  await page.waitForTimeout(300);
+  assert.equal(undos.length, 0, 'no page undo from the text box');
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), true, 'history untouched');
+  const say = page.locator('#sVers .say[contenteditable]').last();
+  await say.click(); await say.fill('đang gõ trong dòng');
+  await say.press('Control+z');
+  await page.waitForTimeout(300);
+  assert.equal(undos.length, 0, 'no page undo from the editable line');
+  // b: type, save, undo, redo, reload
+  const old = await row('p2-064b').locator('.words').innerText();
+  const fresh = 'Câu mới viết lại.';
+  await say.fill(fresh); await say.press('Enter');
+  await row('p2-064b').filter({hasText:fresh}).waitFor();
+  await page.waitForTimeout(400);
+  await row('p2-064b').click();
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), false);
+  assert.equal(await page.locator('.vhistory button', {hasText:'Redo'}).isDisabled(), true);
+  await page.locator('.vhistory button', {hasText:'Undo'}).click();
+  await page.waitForTimeout(600);
+  assert.ok((await row('p2-064b').locator('.words').innerText()).includes(old));
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), true);
+  assert.equal(await page.locator('.vhistory button', {hasText:'Redo'}).isDisabled(), false);
+  // the voice says the undone words
+  voices.length = 0;
+  await page.locator('#sVers .pl').first().click();
+  await page.waitForTimeout(500);
+  assert.ok(voices.some(v => v.text === old || v.which === 'new'), 'voice asks for restored script words: '+JSON.stringify(voices));
+  await page.reload();
+  await row('p2-064b').waitFor();
+  await row('p2-064b').click();
+  assert.equal(await page.locator('.vhistory button', {hasText:'Redo'}).isDisabled(), false, 'redo survives reload');
+  await page.keyboard.press('Control+Shift+Z');
+  await page.waitForTimeout(600);
+  assert.ok((await row('p2-064b').locator('.words').innerText()).includes(fresh));
+  assert.equal(wording()['p2-064b'].own, fresh);
+  // choice on changed line p2-060 + undo/redo
+  await row('p2-066').click();
+  await page.locator('#sVers .ver').first().waitFor();
+  const oldRow = page.locator('#sVers .ver', {hasText: 'Old'});
+  await oldRow.locator('.mark2 button').click();
+  await page.waitForTimeout(600);
+  assert.ok((await row('p2-066').locator('.words').innerText()).includes('Giường mẹ con cô ở gần cửa sau'));
+  await row('p2-066').click();
+  await page.locator('.vhistory button', {hasText:'Undo'}).click();
+  await page.waitForTimeout(600);
+  assert.ok((await row('p2-066').locator('.words').innerText()).includes('Giường mẹ con cô con dâu ở gần cửa sau, có tấm màn che.'));
+  await page.keyboard.press('Control+Shift+Z');
+  await page.waitForTimeout(600);
+  assert.ok((await row('p2-066').locator('.words').innerText()).includes('Giường mẹ con cô ở gần cửa sau'));
+  // English apart
+  await page.getByRole('button', {name:'English', exact:true}).click();
+  await page.locator('.languages .on').getByText('English', {exact:true}).waitFor();
+  await row('p2-002').waitFor();
+  await row('p2-002').click();
+  const enLine = page.locator('#sVers .say[contenteditable]').last();
+  const enFresh = 'A separate English edit.';
+  await enLine.click(); await enLine.fill(enFresh); await enLine.press('Enter');
+  await row('p2-002').filter({hasText: enFresh}).waitFor();
+  await page.waitForTimeout(400);
+  await row('p2-002').click();
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), false);
+  await page.locator('.vhistory button', {hasText:'Undo'}).click();
+  await page.waitForTimeout(600);
+  assert.ok(!(await row('p2-002').innerText()).includes(enFresh));
+  const saved = JSON.parse(fs.readFileSync(T+'/wording.json')).items;
+  assert.ok(saved['en:script-part-2']['p2-002']);
+  // scene page: type, undo, redo; choice undo
+  await page.getByRole('button', {name:'Tiếng Việt', exact:true}).click();
+  await page.locator('.languages .on').getByText('Tiếng Việt', {exact:true}).waitFor();
+  await page.goto(U + '#/scene-s3');
+  await page.locator('.btrack .bline[data-of="p2-064b"]').waitFor({timeout:15000});
+  await page.locator('.btrack .bline[data-of="p2-064b"]').click();
+  await page.locator('#sVers').waitFor();
+  const sceneText = 'Câu trên trang cảnh.';
+  const sEdit = page.locator('#sVers .say[contenteditable]').last();
+  await sEdit.click(); await sEdit.fill(sceneText); await sEdit.press('Enter');
+  await page.waitForTimeout(700);
+  await page.locator('.btrack .bline[data-of="p2-064b"]').click();
+  await page.locator('.vhistory button', {hasText:'Undo'}).waitFor();
+  assert.equal(await page.locator('.vhistory button', {hasText:'Undo'}).isDisabled(), false);
+  await page.locator('.vhistory button', {hasText:'Undo'}).click();
+  await page.waitForTimeout(600);
+  assert.ok(await page.locator('.btrack .bline[data-of="p2-064b"]').innerText().then(t => !t.includes(sceneText)));
+  await page.locator('.vhistory button', {hasText:'Redo'}).click();
+  await page.waitForTimeout(600);
+  assert.ok((await page.locator('.btrack .bline[data-of="p2-064b"]').innerText()).includes(sceneText));
+  // choices on a scene page, as another reader (so the changed line shows Old / New)
+  const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.stack || e.message));
+  await p2.addInitScript(() => { if (!localStorage.getItem('retake-author')) localStorage.setItem('retake-author', 'T'); });
+  await p2.goto(U + '#/scene-s3');
+  const bl = p2.locator('.btrack .bline[data-of="p2-062"]');
+  await bl.waitFor({ timeout: 15000 });
+  await bl.click();
+  await p2.locator('#sVers .ver', { hasText: 'Old' }).locator('.mark2 button').click();
+  await p2.waitForTimeout(700);
+  assert.ok((await bl.innerText()).includes('Cái bát sứt một miếng ở miệng.'));
+  await bl.click();
+  await p2.locator('.vhistory button', { hasText: 'Undo' }).click();
+  await p2.waitForTimeout(700);
+  assert.ok((await bl.innerText()).includes('Cái bát mẻ một miếng. Nhưng cơm rất ngon.'));
+  await p2.locator('.vhistory button', { hasText: 'Redo' }).click();
+  await p2.waitForTimeout(700);
+  assert.ok((await bl.innerText()).includes('Cái bát sứt một miếng ở miệng.'));
+  await ctx2.close();
+  // screenshots desktop + phone
+  if (process.env.RETAKE_TEST_SHOTS) await page.screenshot({path:process.env.RETAKE_TEST_SHOTS+'/desktop-script-part-2-1440.png'});
+  await page.locator('.btrack .bline[data-of="p2-066"]').click();
+  await page.waitForTimeout(400);
+  if (process.env.RETAKE_TEST_SHOTS) await page.screenshot({path:process.env.RETAKE_TEST_SHOTS+'/desktop-scene-s3-1440.png'});
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  phone.on('pageerror', e => errors.push(e.stack||e.message));
+  await phone.addInitScript(() => localStorage.setItem('retake-author','Minh'));
+  await phone.goto(U + '#/script-part-2');
+  await phone.locator('.sl[data-id="p2-059"]').waitFor();
+  await phone.locator('.sl[data-id="p2-059"]').click();
+  await phone.locator('#sVers .again').waitFor({timeout:15000});
+  const box = await phone.locator('#sVers .again').boundingBox();
+  console.log('phone again box', box, 'viewport 390');
+  assert.ok(box.x >= 0 && box.x + box.width <= 390, 'another take fits on a phone');
+  assert.ok(await phone.locator('#sVers .vhistory').isVisible());
+  assert.ok((await phone.locator('#sVers').innerText()).includes('before'), 'old line shows as before');
+  if (process.env.RETAKE_TEST_SHOTS) await phone.screenshot({path:process.env.RETAKE_TEST_SHOTS+'/phone-script-part-2-390.png'});
+  await phone.goto(U + '#/scene-s3');
+  await phone.locator('.btrack .bline[data-of="p2-059"]').waitFor({timeout:15000});
+  await phone.locator('.btrack .bline[data-of="p2-059"]').click();
+  await phone.locator('#sVers .again').waitFor({timeout:15000});
+  const box2 = await phone.locator('#sVers .again').boundingBox();
+  assert.ok(box2.x >= 0 && box2.x + box2.width <= 390, 'another take fits on a phone scene');
+  if (process.env.RETAKE_TEST_SHOTS) await phone.screenshot({path:process.env.RETAKE_TEST_SHOTS+'/phone-scene-s3-390.png'});
+  console.log('errors', errors); assert.deepEqual(errors, []);
+  console.log('ok: another take, undo/redo words and choices, reload, both languages, scene page, phone fit');
+} finally { await browser.close(); }

@@ -129,6 +129,10 @@ class RetakeError(Exception):
     """A problem the person can fix (shown as-is)."""
 
 
+class Conflict(RetakeError):
+    """The page was looking at older words: nothing was written, and it should read the newest state again."""
+
+
 # ---------------------------------------------------------------- projects
 def load_projects() -> dict:
     return jload(REGISTRY, {}).get('projects', {})

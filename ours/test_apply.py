@@ -107,6 +107,24 @@ class Apply(unittest.TestCase):
             apply.main(['--dry-run', '--project', project['folder'], '--script', str(md), '--tools', TOOL])
         self.assertIn('heard, not chosen: "Again."', out.getvalue())
 
+    def test_an_emptied_own_means_back_to_the_script_never_earlier_words(self):
+        tmp = tempfile.mkdtemp()
+        md = Path(tmp, 'story.md')
+        md.write_text(STORY, encoding='utf-8')
+        os.mkdir(os.path.join(tmp, 'project'))
+        project = {'folder': os.path.join(tmp, 'project')}
+        d = {'lines': [{'id': f'p1-00{n}', 'kind': 'pause' if n == 5 else 'say', 'text': t} for n, t in
+                       enumerate(['One.', 'Two, and three.', 'Four.', 'Five.', 'nghỉ 1 giây', 'Six.', 'Seven.', 'Eight.'], 1)]}
+        script.word(project, 'script-part-1', d, 'p1-001', own='Mine.')
+        script.word(project, 'script-part-1', d, 'p1-001', own='')      # back to the script
+        rec = script.all_wording(project)['script-part-1']['p1-001']
+        self.assertEqual((rec['own'], rec['earlier']), ('', ['Mine.']))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            apply.main(['--project', project['folder'], '--script', str(md), '--tools', TOOL, '--out', os.path.join(tmp, 'out')])
+        self.assertIn('One. ^p1-001', md.read_text(encoding='utf-8'))
+        self.assertNotIn('Mine.', md.read_text(encoding='utf-8'))
+        self.assertIn('heard, not chosen: "Mine."', out.getvalue())
+
     def test_a_spelling_for_the_voice_never_becomes_the_words(self):
         tmp = tempfile.mkdtemp()      # left behind on purpose: no recursive deletes
         md = Path(tmp, 'story.md')

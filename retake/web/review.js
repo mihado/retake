@@ -122,7 +122,7 @@
     const r = await fetch(CFG.base + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store', headers: who });
     const j = await r.json().catch(() => ({}));
     if (r.status === 429) throw new Error(W.tooFast);
-    if (!r.ok) throw new Error(j.error || r.status);
+    if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, body: j });
     return j;
   }
   // which sound: the language code is remembered, the track number is looked up in each version
@@ -594,7 +594,7 @@
       justQueued = !!body.queue;
     }
     try { const r = await api(path, body); if (r.mtime) notesMtime = r.mtime; setTimeout(loadQueue); return r; }
-    catch (e) { toast(String(e.message || '').length > 3 && !/^\d+$/.test(e.message) ? e.message : W.notSaved, { warn: true, ms: 5000 }); throw e; }
+    catch (e) { if (e.status !== 409) toast(String(e.message || '').length > 3 && !/^\d+$/.test(e.message) ? e.message : W.notSaved, { warn: true, ms: 5000 }); throw e; }
   }
   async function act(n, body) {
     const r = await post(`/api/notes/${video.id}/${n.id}`, { author, browser: browserId, ...body });
@@ -1536,7 +1536,7 @@
     } else { const L = sortedNotes(); const n = dir > 0 ? L.find((x) => here(x) > t + 0.05) : [...L].reverse().find((x) => here(x) < t - 0.05); if (n) goNote(n); }
   }
   // the notes column folds away
-  function fold(on) { document.body.classList.toggle('folded', on); try { localStorage.setItem('retake-folded', on ? '1' : ''); } catch {} requestAnimationFrame(() => { if (!ver) return window.SCRIPT.render(); if (isPic()) fit(); else drawOv(); drawTL(); }); }
+  function fold(on) { document.body.classList.toggle('folded', on); try { localStorage.setItem('retake-folded', on ? '1' : ''); } catch {} if (!ver) return window.SCRIPT.render(); if (isPic()) fit(); else { drawOv(); drawTL(); } }
   $('foldBtn').onclick = () => fold(!document.body.classList.contains('folded'));
   $('foldBtn').title = W.foldTitle; $('foldBtn').setAttribute('aria-label', W.foldTitle);
   try { if (localStorage.getItem('retake-folded')) document.body.classList.add('folded'); } catch {}

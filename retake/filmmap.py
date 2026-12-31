@@ -431,7 +431,7 @@ def route(scene: dict, rest: str, data: dict) -> tuple[str, str]:
     """A write made on the scene's page -> (the same write on the item it belongs to, that item)."""
     kind, _, tail = rest.removeprefix('/api/').partition('/')
     more = tail.partition('/')[2]
-    if kind in ('wording', 'voice'):
+    if kind in ('wording', 'voice', 'undo', 'redo'):
         data['version'] = scene['version']
         return f'/api/{kind}/{scene["script"]}', scene['script']
     if kind == 'notes' and more.startswith('-') and more[1:].isdigit():      # a note that still waits

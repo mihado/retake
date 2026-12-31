@@ -24,7 +24,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import drafts, film, filmmap, inbox, mcp, media, script, store, tunnel, voice
+from . import drafts, film, filmmap, history, inbox, mcp, media, script, store, tunnel, voice
 
 for _t, _e in (('image/webp', '.webp'), ('image/avif', '.avif'), ('audio/mp4', '.m4a'), ('audio/wav', '.wav')):
     mimetypes.add_type(_t, _e)
@@ -315,6 +315,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             self.route_post()
+        except store.Conflict as e:
+            self.fail(str(e), 409)
         except store.RetakeError as e:
             self.fail(str(e), 400)
         except (TypeError, ValueError, KeyError, AttributeError):
@@ -439,17 +441,29 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/api/script/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             iid = m.group(1)
-            d = script.load(p, store.version_of(store.get_video(p, iid), int(m.group(2))))
+            video = store.get_video(p, iid)
+            found = inbox.files()
+            stem = next((s for s in found if inbox.vid_of(s) == iid and found[s].endswith(script.SUFFIX)), None)
+            if stem:
+                inbox.sync(p, stem, found[stem])
+                video = store.get_video(p, iid)
+            wanted = store.version_of(video, int(m.group(2)))
+            latest = video['versions'][-1]
+            ver_obj = latest if latest['v'] > wanted['v'] and script.load(p, latest) else wanted
+            d = script.load(p, ver_obj)
             if not d:
                 return self.not_found()
             d = self.script_edition(d, iid)
-            known = {inbox.vid_of(s) for s in inbox.files()} | {v['id'] for v in store.scan(p, with_probe=False)}
+            known = {inbox.vid_of(s) for s in found} | {v['id'] for v in store.scan(p, with_probe=False)}
             by = self.who()[1]
-            earlier = {x['v']: script.load(p, x) for x in store.get_video(p, iid)['versions'] if x['v'] < int(m.group(2))}
-            return self.send_json({'script': d, 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known),
+            earlier = {x['v']: script.load(p, x) for x in video['versions'] if x['v'] < ver_obj['v']}
+            sigs = {str(x['id']): script.sig(x) for x in d['lines']}
+            hkey = script.wording_key(iid, d)
+            return self.send_json({'script': d, 'version': ver_obj['v'], 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known),
                                    'moved': {v: script.moved(old, d) for v, old in earlier.items() if old},
                                    'verdicts': {} if d.get('translation') else drafts.verdicts(p, iid, by, script.verdicts(p, iid, d)),
-                                   'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d)), 'voice': self.script_voice(d)})
+                                   'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d)), 'voice': self.script_voice(d),
+                                   'sigs': sigs, 'verdict_sigs': sigs, 'history': history.flags_all(p, hkey)})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:
             video = store.get_video(p, m.group(1))
@@ -554,6 +568,8 @@ class Handler(BaseHTTPRequestHandler):
             kind, iid = m.group(1), m.group(2)
             if kind == 'verdict':
                 d = self.script_of(p, iid, data)
+                if not data.get('all'):
+                    script.check_sig(script.line_of(d, data.get('line')), data.get('sig'))
                 if data.get('all'):
                     seen = drafts.verdicts(p, iid, by, script.verdicts(p, iid, d))
                     skip = {str(x) for x in (data.get('skip') or [])[:2000]}
@@ -568,6 +584,7 @@ class Handler(BaseHTTPRequestHandler):
                 x = script.line_of(d, data.get('line'))
                 if not x or (x.get('translation') == 'missing' and any(data.get(k) is not None for k in ('own', 'keep', 'say_as'))):
                     raise store.RetakeError('That line is no longer there. Reload the page.')
+                script.check_sig(x, data.get('sig'))
                 drafts.add(p, kind, iid, data, by)
                 return self.send_json({'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d))})
             if kind == 'discard':
@@ -683,9 +700,13 @@ class Handler(BaseHTTPRequestHandler):
                 d = d | {'wording_item': sc['script']}
             source = script.load(p, here(sc['script'])) if have(sc['script']) else None
             whole = self.script_edition(source, sc['script']) if source else None
+            sigs = {str(x['id']): script.sig(x) for x in (whole or d)['lines']}
+            verdict_sigs = {str(x['id']): script.sig(x) for x in d['lines']}
+            hkey = script.wording_key(sc['script'], d)
             return self.send_json({'script': d, 'agent': p.get('agent') or '', 'prev': None, 'next': None, 'moved': {},
                                    'verdicts': {} if d.get('translation') else drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc)), 'voice': self.script_voice(d),
-                                   'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {}})
+                                   'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {},
+                                   'sigs': sigs, 'verdict_sigs': verdict_sigs, 'history': history.flags_all(p, hkey)})
         if what == 'notes':
             items = {v['id'] for v in store.scan(p, with_probe=False)}
             mtime = max([store.notes_mtime(p, i) for i in sc['items'] if i in items] + [drafts.changed_at(p)])
@@ -729,18 +750,33 @@ class Handler(BaseHTTPRequestHandler):
             done = seen()
             queue = data.pop('queue', False)
 
+            d_word = self.script_of(p, sc['script'], {'version': sc['version']})
+            hkey = script.wording_key(sc['script'], d_word)
+            step = data.get('step')
+
             def judge(line, verdict):
+                nonlocal d_word, hkey
                 if queue:
                     drafts.add(p, 'verdict', sc['script'], {'line': line, 'verdict': verdict, 'scene': sid}, by)
-                else:
-                    script.record(p, sc['script'], sc['doc'], line_id=line, verdict=verdict, by=by)
+                    return None
+                x = script.line_of(sc['doc'], line)
+                if not queue:
+                    script.check_sig(x, data.get('sig'))
+                before = history.state(p, sc['script'], d_word, line, sc['doc'])
+                script.record(p, sc['script'], sc['doc'], line_id=line, verdict=verdict, by=by)
+                after = history.state(p, sc['script'], d_word, line, sc['doc'])
+                return history.remember(p, hkey, line, before, after, step)
             if data.get('all'):
                 skip = {str(x) for x in (data.get('skip') or [])[:2000]}
                 for i in changes - set(done) - skip:
                     judge(i, 'good')
-            else:
-                judge(data.get('line'), data.get('verdict'))
-            self.send_json({'verdicts': seen()})
+                self.send_json({'verdicts': seen()})
+                return None
+            hflags = judge(data.get('line'), data.get('verdict'))
+            out = {'verdicts': seen()}
+            if hflags:
+                out['history'] = {str(data.get('line')): hflags}
+            self.send_json(out)
             return None
         to, item = filmmap.route(sc, rest, data)
         if kind == 'voice' and data.get('which') == 'old' and data.get('script_lang') != 'en':      # the earlier words are on this page's line, not the script's
@@ -794,13 +830,13 @@ class Handler(BaseHTTPRequestHandler):
         if not p:
             return self.not_found()
         owner = self.is_owner()
-        if not owner and not re.fullmatch(r'/api/(verdict|voice|wording)/[a-z0-9-]{1,120}|/api/queue/send', rest):     # taps and lines read aloud have their own bounds
+        if not owner and not re.fullmatch(r'/api/(verdict|voice|wording|undo|redo)/[a-z0-9-]{1,120}|/api/queue/send', rest):     # taps and lines read aloud have their own bounds
             for kind, key in (('visitor', (token, self.visitor())), ('link', token)):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)
         data = self.body_json()
         by = str(data.get('author') or '').strip()[:60]
-        if (m := re.fullmatch(r'/api/(notes|wording|voice|verdict|choose|discard)/(scene-[a-z0-9-]{1,40})(/.*)?', rest)) and filmmap.is_scene(p, m.group(2)):
+        if (m := re.fullmatch(r'/api/(notes|wording|voice|verdict|choose|discard|undo|redo)/(scene-[a-z0-9-]{1,40})(/.*)?', rest)) and filmmap.is_scene(p, m.group(2)):
             rest = self.scene_post(p, rest, m.group(1), m.group(2), data)
             if rest is None:
                 return
@@ -845,15 +881,50 @@ class Handler(BaseHTTPRequestHandler):
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(data.get('version') or 0) or None))
             if not d:
                 raise store.RetakeError('This has no script.')
-            got = script.record(p, m.group(1), d, line_id=data.get('line'), verdict=data.get('verdict'), all_rest=bool(data.get('all')),
-                                by=str(data.get('author') or ''), skip={str(x) for x in (data.get('skip') or [])[:2000]})
-            return self.send_json({'verdicts': got})
+            line_id, step, by = data.get('line'), data.get('step'), str(data.get('author') or '')
+            hflags = None
+            if not data.get('all'):
+                x = script.line_of(d, line_id)
+                script.check_sig(x, data.get('sig'))
+                key = script.wording_key(m.group(1), d)
+                before = history.state(p, m.group(1), d, line_id)
+                got = script.record(p, m.group(1), d, line_id=line_id, verdict=data.get('verdict'), by=by)
+                after = history.state(p, m.group(1), d, line_id)
+                hflags = history.remember(p, key, line_id, before, after, step)
+            else:
+                got = script.record(p, m.group(1), d, line_id=line_id, verdict=data.get('verdict'), all_rest=True,
+                                    by=by, skip={str(x) for x in (data.get('skip') or [])[:2000]})
+            out = {'verdicts': got}
+            if hflags:
+                out['history'] = {str(line_id): hflags}
+            return self.send_json(out)
+        m = re.fullmatch(r'/api/(undo|redo)/([a-z0-9-]{1,120})', rest)
+        if m:
+            item, undo = m.group(2), m.group(1) == 'undo'
+            d = self.script_of(p, item, data)
+            key = script.wording_key(item, d)
+            line_id, by = data.get('line'), str(data.get('author') or '')
+            ok = history.back(p, item, d, line_id, undo=undo, by=by)
+            if not ok:
+                raise store.RetakeError('nothing to undo' if undo else 'nothing to redo')
+            out = {'wording': script.wording(p, item, d), 'history': {str(line_id): history.flags(p, key, line_id)}}
+            if not d.get('translation'):
+                out['verdicts'] = script.verdicts(p, item, d)
+            return self.send_json(out)
         m = re.fullmatch(r'/api/(voice|wording)/([a-z0-9-]{1,120})', rest)
         if m:
             d = self.script_of(p, m.group(2), data)
             if m.group(1) == 'wording':
-                got = script.word(p, m.group(2), d, data.get('line'), own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), say_as=data.get('say_as'), by=str(data.get('author') or ''))
-                return self.send_json({'wording': got})
+                item = m.group(2)
+                line_id, step, by = data.get('line'), data.get('step'), str(data.get('author') or '')
+                x = script.line_of(d, line_id)
+                script.check_sig(x, data.get('sig'))
+                key = script.wording_key(item, d)
+                before = history.state(p, item, d, line_id)
+                got = script.word(p, item, d, line_id, own=data.get('own'), take_no=data.get('take'), keep=data.get('keep'), pause=data.get('pause'), say_as=data.get('say_as'), by=by)
+                after = history.state(p, item, d, line_id)
+                hflags = history.remember(p, key, line_id, before, after, step)
+                return self.send_json({'wording': got, 'history': {str(line_id): hflags}})
             x = script.line_of(d, data.get('line'))
             if not x:
                 raise store.RetakeError('That line is no longer there. Reload the page.')
