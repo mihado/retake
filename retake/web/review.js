@@ -765,7 +765,26 @@
     g.lineWidth = Math.max(2, r * .16); g.strokeStyle = '#fff'; g.stroke();
     g.fillStyle = '#fff'; g.font = `600 ${Math.round(r * .9)}px ui-monospace,Menlo,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + 1);
   }
-  const nearNote = (n, t) => t >= here(n) - 0.75 && t <= here(n) + ((n.t2 ?? n.t) - n.t) + 0.75;
+  const nearNote = (n, t) => t >= here(n) - 0.75 && t <= here(n) + ((n.t2 ?? n.t) - n.t) + 0.75;      // which cards are lit
+  // A mark is about one picture, so it is only ever shown on it: its own frames, never before them. While playing it
+  // stays a second longer, long enough to find it, and goes at once at a cut (the film's shots, or the picture itself jumping).
+  const LINGER = 1, frameOf_ = (t) => Math.floor(t * fps() + 1e-3), looks = new Map(), tiny = document.createElement('canvas');
+  function thumbNow() {
+    if (!v.videoWidth || v.seeking) return null;
+    tiny.width = 16; tiny.height = 9; const g = tiny.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, 16, 9);
+    return g.getImageData(0, 0, 16, 9).data;
+  }
+  function onItsPicture(n, t) {
+    const from = here(n), to = from + ((n.t2 ?? n.t) - n.t);
+    if (frameOf_(t) < frameOf_(from)) return false;
+    if (frameOf_(t) <= frameOf_(to) + 2) { if (!v.paused) { const d = thumbNow(); if (d) looks.set(n.id, d); } return true; }
+    const was = looks.get(n.id);
+    if (v.paused || !was || t > to + LINGER || shotsNow().some(([s]) => s > from + 0.5 / fps() && s <= t + 0.001)) return false;
+    const d = thumbNow(); if (!d) return false;
+    let far = 0; for (let i = 0; i < d.length; i += 4) far += Math.abs(d[i] - was[i]) + Math.abs(d[i + 1] - was[i + 1]) + Math.abs(d[i + 2] - was[i + 2]);
+    if (far / (d.length / 4 * 3) > 30) { looks.delete(n.id); return false; }
+    return true;
+  }
   function drawOv() {
     const dpr = window.devicePixelRatio || 1, Wd = stage.clientWidth, H = stage.clientHeight;
     if (ov.width !== Math.round(Wd * dpr) || ov.height !== Math.round(H * dpr)) { ov.width = Math.round(Wd * dpr); ov.height = Math.round(H * dpr); }
@@ -774,8 +793,8 @@
     const c = contentRect(), t = v.currentTime, col = STCOL();
     for (const n of notes) {
       if (n.status === 'approved' && n.id !== selected) continue;
-      if (!isPic() && !nearNote(n, t)) continue;      // never on a picture it wasn't drawn on
-      if (n.id === selected || v.paused) (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
+      if (!isPic() && !onItsPicture(n, t)) continue;
+      (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
       if (n.pin) paintPin(g, n.pin, String(n.id), col[n.status] || col.open, c, 13);
     }
     draft.shapes.forEach((s) => paintShape(g, s, c, 3));

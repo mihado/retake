@@ -641,7 +641,7 @@
     const c = $('bDraw'), im = $('bPic'); if (!im.naturalWidth) return;
     const k = Math.min($('bStage').clientWidth / im.naturalWidth, $('bStage').clientHeight / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * 2; c.height = h * 2;
-    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
+    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
   }
   async function drawn() {      // what goes with a note on a picture: the shapes, and the picture with them on it
