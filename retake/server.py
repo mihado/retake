@@ -413,7 +413,9 @@ class Handler(BaseHTTPRequestHandler):
             if not d:
                 return self.not_found()
             known = {inbox.vid_of(s) for s in inbox.files()} | {v['id'] for v in store.scan(p, with_probe=False)}
-            return self.send_json({'script': d, 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known), 'verdicts': script.verdicts(p, m.group(1), d),
+            earlier = {x['v']: script.load(p, x) for x in store.get_video(p, m.group(1))['versions'] if x['v'] < int(m.group(2))}
+            return self.send_json({'script': d, 'agent': p.get('agent') or '', **script.neighbours(m.group(1), known),
+                                   'moved': {v: script.moved(old, d) for v, old in earlier.items() if old}, 'verdicts': script.verdicts(p, m.group(1), d),
                                    'wording': script.wording(p, m.group(1), d), 'voice': bool(voice.configured())})
         m = re.fullmatch(r'/api/wave/([a-z0-9-]{1,120})/(\d{1,4})', rest)
         if m:

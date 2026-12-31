@@ -90,6 +90,23 @@ def line_at(d: dict, t: float) -> dict | None:
     return next((x for x in reversed(d['lines']) if x.get('kind') != 'cut' and x.get('t0') is not None and x['t0'] <= t + 1e-3), None)
 
 
+def moved(old: dict, new: dict) -> dict:
+    """Where each shot and line of an earlier version is now, or None. One whose words are still there is followed to
+    them; one that kept its number and was only reworded is the same one; one whose number went to words that were
+    somewhere else before is gone."""
+    out = {}
+    for name, field in (('shots', 'title'), ('lines', 'text')):
+        said = lambda x: ' '.join(str(x.get(field) or '').split()).strip('"“”')
+        was, now = old.get(name) or [], new.get(name) or []
+        before, here = {said(x) for x in was}, {str(x.get('id')): said(x) for x in now}
+        out[name] = {}
+        for x in was:
+            i, words = str(x.get('id')), said(x)
+            to = i if here.get(i) == words else next((k for k, w in here.items() if words and w == words), None)
+            out[name][i] = to if to is not None else i if i in here and here[i] not in before else None
+    return out
+
+
 def silence() -> bytes:
     """Stands where the recording would be, for a script that is read aloud live."""
     head = b'RIFF' + (36 + 1600).to_bytes(4, 'little') + b'WAVEfmt ' + (16).to_bytes(4, 'little') + (1).to_bytes(2, 'little') * 2
