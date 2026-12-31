@@ -19,7 +19,7 @@ def path(project: dict) -> str:
 
 
 def everything(project: dict) -> list:
-    return store.jload(path(project), {}).get('items', [])
+    return store.cached_json(path(project), {}).get('items', [])
 
 
 def mine(project: dict, by: str) -> list:
@@ -225,7 +225,7 @@ def rounds_path(project: dict) -> str:
 
 
 def rounds(project: dict) -> list:
-    return store.jload(rounds_path(project), {}).get('rounds', [])
+    return store.cached_json(rounds_path(project), {}).get('rounds', [])
 
 
 def send(project: dict, by: str, apply, title, pick=None) -> dict:

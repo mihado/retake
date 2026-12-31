@@ -20,18 +20,102 @@ def vid(sid: str) -> str:
     return PREFIX + sid.lower()
 
 
+_json_docs: dict = {}
+_auto_boards: dict = {}
+_versions_idx: dict = {}
+
+
+def _cjson(path: str, default=None):
+    """A board/map json parsed once per file content (read as read-only here)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return default
+    key = (st.st_mtime_ns, st.st_size)
+    got = _json_docs.get(path)
+    if got is not None and got[0] == key:
+        return got[1]
+    val = store.jload(path, default)
+    if len(_json_docs) > 400:
+        _json_docs.clear()
+    _json_docs[path] = (key, val)
+    return val
+
+
+def _auto_board_index(folder: str) -> dict:
+    """scene -> board item names, from every *.board.json in the inbox folder; parsed only when changed."""
+    try:
+        entries = sorted(n for n in os.listdir(folder) if n.endswith('.board.json'))
+    except OSError:
+        return {}
+    stats = []
+    for n in entries:
+        try:
+            st = os.stat(os.path.join(folder, n))
+            stats.append((n, st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    sig = (folder, tuple(stats))
+    got = _auto_boards.get(folder)
+    if got is not None and got[0] == sig:
+        return got[1]
+    idx = {}
+    for n, _, _ in stats:
+        d = _cjson(os.path.join(folder, n), None)
+        if isinstance(d, dict) and d.get('scene'):
+            idx.setdefault(str(d['scene']), []).append(n[:-len('.board.json')])
+    _auto_boards[folder] = (sig, idx)
+    return idx
+
+
+def _versions_cached(folder: str, cache: dict | None) -> dict:
+    if cache is not None and '__versions__' in cache:
+        return cache['__versions__']
+    idx = _versions_index(folder)
+    if cache is not None:
+        cache['__versions__'] = idx
+    return idx
+
+
+def _versions_index(folder: str) -> dict:
+    """(base, version) -> board doc path under versions/, parsed/listdir only when the folder changed."""
+    d = os.path.join(folder, 'versions')
+    try:
+        entries = sorted(n for n in os.listdir(d) if n.endswith('.board.json'))
+    except OSError:
+        return {}
+    stats = []
+    for n in entries:
+        try:
+            st = os.stat(os.path.join(d, n))
+            stats.append((n, st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    sig = (d, tuple(stats))
+    got = _versions_idx.get(folder)
+    if got is not None and got[0] == sig:
+        return got[1]
+    idx = {}
+    for n, _, _ in stats:
+        mm = re.fullmatch(r'(.+)\.v(\d+)\.board\.json', n)
+        if mm:
+            idx[(mm.group(1), int(mm.group(2)))] = os.path.join(d, n)
+    _versions_idx[folder] = (sig, idx)
+    return idx
+
+
 def _folder(project: dict) -> str:
     return inbox.source() or project['folder']      # where the map and the not yet opened files lie
 
 
 def read(project: dict) -> dict:
-    got = store.jload(os.path.join(_folder(project), 'film-map.json'), {})
+    got = _cjson(os.path.join(_folder(project), 'film-map.json'), {})
     return got if isinstance(got, dict) and isinstance(got.get('parts'), list) else {}
 
 
 def why(project: dict) -> dict:
     """why.json beside the map: {line id: why it changed}, or a list of {line, why}. These are the changes to hear."""
-    got = store.jload(os.path.join(_folder(project), 'why.json'), {})
+    got = _cjson(os.path.join(_folder(project), 'why.json'), {})
     return {str(x.get('line')): x.get('why') or '' for x in got} if isinstance(got, list) else {str(k): str(v) for k, v in got.items()}
 
 
@@ -63,15 +147,29 @@ def _doc_view(project: dict, doc: dict | None, item: str = '', version: int | No
     return None
 
 
-def _document(project: dict, item: str) -> tuple[dict | None, int]:
+def _videos_map(project: dict, cache: dict | None) -> dict:
+    if cache is not None and '__videos__' in cache:
+        return cache['__videos__']
+    look = {}
+    for v in store.scan(project, with_probe=False):
+        look[v['id']] = v
+        look.setdefault(store.slugify(v['id']), v)
+        look.setdefault(v['title'].lower(), v)
+    if cache is not None:
+        cache['__videos__'] = look
+    return look
+
+
+def _document(project: dict, item: str, cache: dict | None = None) -> tuple[dict | None, int]:
     """A script or a board: its newest version in the project, else the file as it lies in the folder (version 0)."""
     item = os.path.basename(item)
-    try:
-        ver = store.get_video(project, item, with_probe=False)['versions'][-1]
+    look = _videos_map(project, cache)
+    v = look.get(item) or look.get(store.slugify(item)) or look.get(item.lower())
+    if v:
+        ver = v['versions'][-1]
         return script.load(project, ver), ver['v']
-    except store.RetakeError:
-        d = store.jload(os.path.join(_folder(project), item + script.SUFFIX), None)
-        return (d, 0) if isinstance(d, dict) else (None, 0)
+    d = _cjson(os.path.join(_folder(project), item + script.SUFFIX), None)
+    return (d, 0) if isinstance(d, dict) else (None, 0)
 
 
 def _news(x: dict, reasons: dict, viewer: str) -> bool:
@@ -96,7 +194,7 @@ def _as_change(x: dict, reasons: dict) -> dict:
 def _lines(project: dict, sc: dict, cache: dict) -> tuple[list, int]:
     key = str(sc.get('script') or '')
     if key not in cache:
-        cache[key] = _document(project, key)
+        cache[key] = _document(project, key, cache)
     d, version = cache[key]
     lines = (d or {}).get('lines') or []
     at = {str(x.get('id')): i for i, x in enumerate(lines)}
@@ -114,51 +212,44 @@ def _ids(line: dict, board: str, first: bool) -> list:
     return named if named or any('.' in i for i in ids) else (ids if first else [])
 
 
-def _board_versions(project: dict, m: dict, sid: str, item: str | None = None) -> list[int]:
+def _board_versions(project: dict, m: dict, sid: str, item: str | None = None, cache: dict | None = None) -> list[int]:
     """Board versions beside the current board: versions/SCENE.v1.board.json (or the board's own name)."""
     folder = _folder(project)
     out = set()
-    cur = _current_board_doc(project, m, sid, item)
+    cur = _current_board_doc(project, m, sid, item, cache)
     if cur:
         try:
             out.add(int(cur.get('version') or 1))
         except (TypeError, ValueError):
             out.add(1)
-    d = os.path.join(folder, 'versions')
-    names = [str(x.get('item')) for x in _listed(project, m, sid)] + [sid]
+    names = [str(x.get('item')) for x in _listed(project, m, sid, cache)] + [sid]
     if item:
         names.append(item)
-    if os.path.isdir(d):
-        for fn in os.listdir(d):
-            mm = re.fullmatch(r'(.+)\.v(\d+)\.board\.json', fn)
-            if not mm or mm.group(1) not in names:
-                continue
-            doc = store.jload(os.path.join(d, fn), None)
-            if isinstance(doc, dict):
-                out.add(int(mm.group(2)))
+    for (base, ver) in _versions_cached(folder, cache):
+        if base in names:
+            out.add(ver)
     return sorted(out)
 
 
-def _current_board_doc(project: dict, m: dict, sid: str, item: str | None = None) -> dict | None:
+def _current_board_doc(project: dict, m: dict, sid: str, item: str | None = None, cache: dict | None = None) -> dict | None:
     folder = _folder(project)
     if item:
-        d = store.jload(os.path.join(folder, item + '.board.json'), None)
+        d = _cjson(os.path.join(folder, item + '.board.json'), None)
         if isinstance(d, dict):
             return d
-    for x in _listed(project, m, sid):
-        d = store.jload(os.path.join(folder, os.path.basename(str(x.get('item'))) + '.board.json'), None)
+    for x in _listed(project, m, sid, cache):
+        d = _cjson(os.path.join(folder, os.path.basename(str(x.get('item'))) + '.board.json'), None)
         if isinstance(d, dict) and d.get('shots'):
             return d
     return None
 
 
-def _old_board_doc(project: dict, m: dict, sid: str, item: str, version: int) -> dict | None:
-    folder = _folder(project)
-    d = os.path.join(folder, 'versions')
+def _old_board_doc(project: dict, m: dict, sid: str, item: str, version: int, cache: dict | None = None) -> dict | None:
+    idx = _versions_cached(_folder(project), cache)
     for name in (sid, item):
-        f = os.path.join(d, f'{name}.v{version}.board.json')
-        if os.path.isfile(f):
-            got = store.jload(f, None)
+        f = idx.get((name, int(version)))
+        if f:
+            got = _cjson(f, None)
             if isinstance(got, dict) and got.get('shots'):
                 return got
     return None
@@ -170,9 +261,9 @@ def _board(project: dict, board: dict, cache: dict, override: dict | None = None
     lines, NAME.board.json, has shots that cover the script's lines by name."""
     item = os.path.basename(str(board.get('item')))
     own = os.path.isfile(os.path.join(_folder(project), item + script.SUFFIX))
-    new = override if override is not None else store.jload(os.path.join(_folder(project), item + '.board.json'), None)
+    new = override if override is not None else _cjson(os.path.join(_folder(project), item + '.board.json'), None)
     if item not in cache:
-        cache[item] = _document(project, item)
+        cache[item] = _document(project, item, cache)
     d, version = cache[item]
     if not own and not d and isinstance(new, dict) and new.get('shots'):
         by = {str(s.get('id')): s for s in new['shots']}
@@ -203,36 +294,40 @@ def _board(project: dict, board: dict, cache: dict, override: dict | None = None
 
 def replaced(project: dict) -> dict:
     """replaced.json beside the map: {old board: {"shots": {its shot: the name it has now}}}, for notes written on it."""
-    return store.jload(os.path.join(_folder(project), 'replaced.json'), {})
+    return _cjson(os.path.join(_folder(project), 'replaced.json'), {})
 
 
 def _covers(shot: dict) -> list:
     return [str(c.get('line') if isinstance(c, dict) else c) for c in shot.get('covers') or []]
 
 
-def _listed(project: dict, m: dict, sid: str) -> list:
+def _listed(project: dict, m: dict, sid: str, cache: dict | None = None) -> list:
     """The boards of a scene: the ones the map names, and every NAME.board.json that says it belongs there."""
     out = {os.path.basename(str(x.get('item'))): x for x in m.get('boards') or [] if str(x.get('scene')) == sid}
-    folder = _folder(project)
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if name.endswith('.board.json') and str((store.jload(os.path.join(folder, name), {}) or {}).get('scene')) == sid:
-            out.setdefault(name[:-len('.board.json')], {'item': name[:-len('.board.json')], 'scene': sid})
+    if cache is not None and '__boards__' in cache:
+        idx = cache['__boards__']
+    else:
+        idx = _auto_board_index(_folder(project))
+        if cache is not None:
+            cache['__boards__'] = idx
+    for name in idx.get(str(sid), []):
+        out.setdefault(name, {'item': name, 'scene': sid})
     return list(out.values())
 
 
 def _boards(project: dict, m: dict, sid: str, cache: dict, board_version: int | None = None) -> list:
     """The scene's boards. One whose lines another, newer in form, covers entirely is superseded (`old`): its pictures
     are not drawn any more, its notes and open choices stay with the scene."""
-    listed, taken = _listed(project, m, sid), replaced(project)
+    listed, taken = _listed(project, m, sid, cache), replaced(project)
     names = {os.path.basename(str(x.get('item'))) for x in listed}
     listed += [{'item': old, 'scene': sid} for old, v in taken.items() if v.get('by') in names and old not in names]
-    cur = _current_board_doc(project, m, sid)
+    cur = _current_board_doc(project, m, sid, None, cache)
     latest = int((cur or {}).get('version') or 1)
     overrides = {}
     if board_version and int(board_version) != latest:
         for x in listed:
             item = os.path.basename(str(x.get('item')))
-            old = _old_board_doc(project, m, sid, item, int(board_version))
+            old = _old_board_doc(project, m, sid, item, int(board_version), cache)
             if old:
                 overrides[item] = old
     got = [b for b in (_board(project, x, cache, overrides.get(os.path.basename(str(x.get('item'))))) for x in listed) if b]
@@ -268,7 +363,7 @@ def overview(project: dict, viewer: str = '') -> dict:
             said = {str(x['id']) for x in lines if x['kind'] == 'say'}
             boards = _boards(project, m, sid, cache)
             bver = max([b.get('board_version') or 1 for b in boards] + [1])
-            bvers = _board_versions(project, m, sid)
+            bvers = _board_versions(project, m, sid, None, cache)
             drawn = said & {i for b in boards for _, _, row in b['rows'] for s, ids in row if s.get('images') for i in ids}
             shots = len({(b['item'], str(s.get('id'))) for b in boards if not b['old'] for _, _, row in b['rows'] for s, _ in row})
             said_or = said | {str(x['id']) for x in lines}
@@ -426,10 +521,10 @@ def build(project: dict, item: str, viewer: str = '', board_version: int | None 
         if i in stems:
             inbox.sync(project, stems[i], have[stems[i]])
     lines, version = _lines(project, sc, cache)
-    cur_doc = _current_board_doc(project, m, sid)
+    cur_doc = _current_board_doc(project, m, sid, None, cache)
     latest_bv = int((cur_doc or {}).get('version') or 1)
     bv = int(board_version) if board_version else latest_bv
-    bvers = _board_versions(project, m, sid)
+    bvers = _board_versions(project, m, sid, None, cache)
     if bv not in bvers and bv != latest_bv:
         bv = latest_bv
     every_board = _boards(project, m, sid, cache, bv)

@@ -20,7 +20,7 @@ def file(project: dict) -> str:
 
 
 def load(project: dict) -> dict:
-    return store.jload(file(project), {}).get('items', {})
+    return store.cached_json(file(project), {}).get('items', {})
 
 
 def _save(project: dict, items: dict):

@@ -117,9 +117,23 @@
   }
 
   // ---------------------------------------------------------------- server
+  const getCache = new Map();
+  const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)));
   async function api(path, body) {
     const who = { 'X-Retake-Browser': browserId, 'X-Retake-Name': encodeURIComponent(author) };
-    const r = await fetch(CFG.base + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store', headers: who });
+    if (!body) {
+      const prev = getCache.get(path);
+      if (prev) who['If-None-Match'] = prev.etag;
+      const r = await fetch(CFG.base + path, { cache: 'no-store', headers: who });
+      if (r.status === 304 && prev) return clone(prev.json);
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 429) throw new Error(W.tooFast);
+      if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, body: j });
+      const etag = r.headers.get('ETag');
+      if (etag) getCache.set(path, { etag, json: j });
+      return j;
+    }
+    const r = await fetch(CFG.base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 429) throw new Error(W.tooFast);
     if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, body: j });

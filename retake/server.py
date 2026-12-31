@@ -32,29 +32,88 @@ import faulthandler, signal
 faulthandler.register(signal.SIGUSR1, all_threads=True)      # kill -USR1: what is every thread doing right now?
 
 
+_stamp_names: dict = {}
+_stamp_cache: dict = {}
+
+
+def _stamp_dir_names(d: str) -> list:
+    try:
+        m = os.stat(d).st_mtime_ns
+    except OSError:
+        return []
+    got = _stamp_names.get(d)
+    if got is not None and got[0] == m:
+        return got[1]
+    try:
+        names = [n for n in os.listdir(d) if n.endswith('.json')]
+    except OSError:
+        names = []
+    if len(_stamp_names) > 100:
+        _stamp_names.clear()
+    _stamp_names[d] = (m, names)
+    return names
+
+
+def _project_stamp(p: dict) -> tuple:
+    """A cheap signature of the files that change what the overview, listing and project answer say."""
+    folder = p.get('folder') or ''
+    got = _stamp_cache.get(folder)
+    now = time.monotonic()
+    if got is not None and now - got[0] < 0.5:
+        return got[1]
+    try:
+        src = inbox.source() or folder
+    except Exception:
+        src = folder
+    dirs = (folder, os.path.join(folder, 'review'), src, os.path.join(src, 'versions'), os.path.join(src, 'en'))
+    vals = []
+    for d in dirs:
+        try:
+            st = os.stat(d)
+            vals.append((d, st.st_mtime_ns, st.st_size))
+        except OSError:
+            vals.append((d, 0, 0))
+    for d in dirs:
+        for n in _stamp_dir_names(d):
+            try:
+                st = os.stat(os.path.join(d, n))
+                vals.append((d, n, st.st_mtime_ns, st.st_size))
+            except OSError:
+                pass
+    out = tuple(vals)
+    if len(_stamp_cache) > 200:
+        _stamp_cache.clear()
+    _stamp_cache[folder] = (now, out)
+    return out
+
+
 class Shared:
     """One answer for everybody who asks within a few seconds. Working out the film and the list takes a second, and every open tab asks every four: on 1 January the page stood still.
     Asked at the same moment, it's worked out once and the others wait for it. Anything saved (POST) throws it away"""
-    def __init__(self, f, secs=5.0):
-        self.f, self.secs, self.got, self.guard, self.age = f, secs, {}, threading.Lock(), 0
+    def __init__(self, f, secs=5.0, stamped=False):
+        self.f, self.secs, self.got, self.guard, self.age, self.stamped = f, secs, {}, threading.Lock(), 0, stamped
 
     def __call__(self, p, *a, **k):
         key = (p.get('id') or p.get('folder'), p.get('folder'), *a, *sorted(k.items()))
+        stamp = _project_stamp(p) if self.stamped else None
         with self.guard:
-            lock = self.got.setdefault(key, [threading.Lock(), 0, None, -1])
+            lock = self.got.setdefault(key, [threading.Lock(), 0, None, -1, None])
         with lock[0]:
-            if time.time() - lock[1] > self.secs or lock[3] != self.age:
-                age = self.age
-                lock[2], lock[1], lock[3] = pickle.dumps(self.f(p, *a, **k), -1), time.time(), age
+            fresh = lock[3] == self.age and ((self.stamped and lock[4] == stamp) or (not self.stamped and time.time() - lock[1] <= self.secs))
+            if not fresh:
+                lock[2], lock[1], lock[3], lock[4] = pickle.dumps(self.f(p, *a, **k), -1), time.time(), self.age, stamp
             return pickle.loads(lock[2])
 
     def forget(self):
         self.age += 1
 
 
-_overview, _listing = Shared(filmmap.overview), Shared(inbox.listing)
+_overview, _listing = Shared(filmmap.overview, stamped=True), Shared(inbox.listing, stamped=True)
 _lists: dict = {}
-_build = Shared(filmmap.build)      # asked again for every single picture of a scene
+_scene_prev_cache: dict = {}
+_scene_prev_locks: dict = {}
+_scene_prev_guard = threading.Lock()
+_build = Shared(filmmap.build, stamped=True)      # asked again for every single picture of a scene
 _scan_real = store.scan
 _scan_got: dict = {}
 
@@ -69,18 +128,17 @@ class _ScanShared:
         except OSError:
             sig = (folder, 0)
         key = (sig, a, *sorted(k.items()))
-        now = time.time()
         with _scan_guard:
+            now = time.time()
             had = _scan_got.get(key)
             if had and now - had[0] <= 2.0:
                 return pickle.loads(had[1])
-        val = _scan_real(p, *a, **k)
-        raw = pickle.dumps(val, -1)
-        with _scan_guard:
+            val = _scan_real(p, *a, **k)
+            raw = pickle.dumps(val, -1)
             if len(_scan_got) > 200:
                 _scan_got.clear()
             _scan_got[key] = (now, raw)
-        return pickle.loads(raw)
+            return pickle.loads(raw)
     def forget(self):
         with _scan_guard:
             _scan_got.clear()
@@ -151,6 +209,29 @@ def project_payload(p: dict, outside: str | None) -> dict:
         out['pending'] += s['pending']
         out['fixed'] += s['fixed']
     return out
+
+
+def project_view(p: dict, by: str, owner: bool, app: str) -> dict:
+    vids = store.scan(p)
+    out = []
+    for v in vids:
+        vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
+                {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x), 'strip': media.strip_info(p, v['id'], x),
+                 'film': film.load(p, x) is not None, 'script': script.load(p, x) is not None} for x in v['versions']]
+        for x in v['versions']:
+            media.thumb(p, v['id'], x)
+        out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
+                    'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
+    for part in _overview(p, by).get('parts') or []:      # each scene is a thing to open
+        for sc in part['scenes']:
+            out.append({'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'latest': 1, 'kind': 'sound', 'notes': {'total': 0}, 'notes_mtime': 0,
+                        'versions': [{'v': 1, 'script': True, 'ready': True}]})
+    return {'title': p['title'], 'videos': out, 'owner': owner, 'app': app}
+
+
+_project_shared = Shared(project_view, 5.0, stamped=True)
+_lists_guard = threading.Lock()
+_list_locks: dict = {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -243,17 +324,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_bytes(self, b: bytes, ctype: str, code=200, cache='no-store'):
         if self.command == 'POST':      # before the answer goes out, so the page never reads the old list
-            _overview.forget(), _listing.forget(), _build.forget(), store.scan.forget()
+            _overview.forget(), _listing.forget(), _build.forget(), store.scan.forget(), _project_shared.forget()
+            _stamp_cache.clear()
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(b)))
         self.send_header('Cache-Control', cache)
+        tag = getattr(self, '_etag', None)
+        if tag:
+            self.send_header('ETag', tag)
+            self._etag = None
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(b)
 
     def send_json(self, obj, code=200):
-        self.send_bytes(json.dumps(obj, ensure_ascii=False).encode(), 'application/json; charset=utf-8', code)
+        raw = json.dumps(obj, ensure_ascii=False).encode()
+        if code == 200 and self.command in ('GET', 'HEAD'):
+            tag = '"' + hashlib.sha1(raw).hexdigest() + '"'
+            inm = self.headers.get('If-None-Match') or ''
+            if tag in [x.strip() for x in inm.split(',')]:
+                self.send_response(304)
+                self.send_header('ETag', tag)
+                self.send_header('Content-Length', '0')
+                self.send_header('Cache-Control', 'no-cache')
+                self.end_headers()
+                return
+            self._etag = tag
+        self.send_bytes(raw, 'application/json; charset=utf-8', code)
 
     def fail(self, msg, code=400):
         self.send_json({'error': msg}, code)
@@ -467,21 +565,7 @@ class Handler(BaseHTTPRequestHandler):
         if (m := re.fullmatch(r'/(?:api/(script|notes|open|peaks)|shot|img|attach|clip)/(scene-[a-z0-9-]{1,40})(?:/(.*))?', rest)) and filmmap.is_scene(p, m.group(2)):
             return self.scene_get(p, rest.split('/')[2] if m.group(1) else rest.split('/')[1], m.group(2), m.group(3) or '')
         if rest == '/api/project':
-            vids = store.scan(p)
-            out = []
-            for v in vids:
-                vers = [{k: x.get(k) for k in ('v', 'fps', 'width', 'height', 'duration', 'added', 'audio', 'langs')} |
-                        {'ready': media.playable(p, v['id'], x) is not None, 'poster': media.poster_time(p, v['id'], x), 'strip': media.strip_info(p, v['id'], x),
-                         'film': film.load(p, x) is not None, 'script': script.load(p, x) is not None} for x in v['versions']]
-                for x in v['versions']:
-                    media.thumb(p, v['id'], x)
-                out.append({'id': v['id'], 'title': v['title'], 'latest': v['latest'], 'versions': vers, 'kind': store.kind(v['versions'][-1]['file']),
-                            'notes': store.summary(p, v['id']), 'notes_mtime': store.notes_mtime(p, v['id'])})
-            for part in _overview(p, self.who()[1]).get('parts') or []:      # each scene is a thing to open
-                for sc in part['scenes']:
-                    out.append({'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'latest': 1, 'kind': 'sound', 'notes': {'total': 0}, 'notes_mtime': 0,
-                                'versions': [{'v': 1, 'script': True, 'ready': True}]})
-            return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner(), 'app': app_version()})
+            return self.send_json(_project_shared(p, self.who()[1], self.is_owner(), app_version()))
         m = re.fullmatch(r'/preview/clip/([0-9a-f]{8,40})(?:/.*)?', rest)
         if m:
             for root in media.preview_dirs(p):
@@ -498,31 +582,39 @@ class Handler(BaseHTTPRequestHandler):
                     return self.serve_file(f, root, cache='public, max-age=31536000, immutable')
             return self.not_found()
         if rest == '/api/list':
-            by = self.who()[1]; key = (p['id'], p.get('folder'), by); had = _lists.get(key)
-            if had and time.time() - had[0] < 4 and had[1] == _listing.age:
-                return self.send_json(had[2])
-            age = _listing.age
-            got = _listing(p)
-            if by:
-                pend, tapped = drafts.answers(p, by), drafts.chosen(p, by)
-                for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []):
-                    if r['id'] in pend and pend[r['id']]['choice'] in r['choices']:
-                        r['answer'] = pend[r['id']]
-                got['asks'] = [a for a in got['asks'] if (a['id'], a['note'], a['reply']) not in tapped]
-                out = drafts.discarded(p, by)
-                if out:
-                    moved = [r | {'discarded': out[r['id']]} for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []) if r['id'] in out]
-                    for k in ('items', 'older', 'replaced'):
-                        got[k] = [r for r in got[k] if r['id'] not in out]
-                    got['main'] = None if got['main'] and got['main']['id'] in out else got['main']
-                    got['discarded'] = moved + got['discarded']
-                    got['asks'] = [a for a in got['asks'] if a['id'] not in out]
-            self.by_scene(p, got)
-            got['asks'] = [a for a in got['asks'] if not (a.get('id') == 'script-part-2' and a.get('note') in (46, 47))]
-            filmmap.at_scenes(p, got['asks'])
-            self.ask_pictures(p, got['asks'], by)
-            got['film'] = _overview(p, by)
-            _lists[key] = (time.time(), age, got)
+            by = self.who()[1]; key = (p['id'], p.get('folder'), by)
+            with _lists_guard:
+                lock = _list_locks.setdefault(key, threading.Lock())
+            with lock:
+                had = _lists.get(key)
+                stamp = _project_stamp(p)
+                if had and had[1] == _listing.age and had[3] == stamp:
+                    got = had[2]
+                else:
+                    age = _listing.age
+                    got = _listing(p)
+                    if by:
+                        pend, tapped = drafts.answers(p, by), drafts.chosen(p, by)
+                        for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []):
+                            if r['id'] in pend and pend[r['id']]['choice'] in r['choices']:
+                                r['answer'] = pend[r['id']]
+                        got['asks'] = [a for a in got['asks'] if (a['id'], a['note'], a['reply']) not in tapped]
+                        out = drafts.discarded(p, by)
+                        if out:
+                            moved = [r | {'discarded': out[r['id']]} for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []) if r['id'] in out]
+                            for k in ('items', 'older', 'replaced'):
+                                got[k] = [r for r in got[k] if r['id'] not in out]
+                            got['main'] = None if got['main'] and got['main']['id'] in out else got['main']
+                            got['discarded'] = moved + got['discarded']
+                            got['asks'] = [a for a in got['asks'] if a['id'] not in out]
+                    self.by_scene(p, got)
+                    got['asks'] = [a for a in got['asks'] if not (a.get('id') == 'script-part-2' and a.get('note') in (46, 47))]
+                    filmmap.at_scenes(p, got['asks'])
+                    self.ask_pictures(p, got['asks'], by)
+                    got['film'] = _overview(p, by)
+                    if len(_lists) > 100:
+                        _lists.clear()
+                    _lists[key] = (time.time(), age, got, stamp)
             return self.send_json(got)
         if rest == '/api/queue':
             return self.send_json({'items': self.queued(p, self.who()[1])})
@@ -878,24 +970,64 @@ class Handler(BaseHTTPRequestHandler):
 
     def scene_previews(self, p, sc):
         """Preview hashes for the scene's pictures and clips, as {token: hash} / {clip: hash}. """
-        pics, clips = {}, {}
-        for s in (sc.get('doc') or {}).get('shots') or []:
-            for tok in list(s.get('images') or []) + list(s.get('cleans') or []):
-                if tok in pics:
-                    continue
-                path = self.picture_file(p, tok)
-                if path:
-                    h = media.ensure_preview(p, path, 'picture')
-                    if h:
-                        pics[tok] = h
-            name = s.get('clip')
-            if name and name not in clips:
-                path = self.clip_file(p, str(name))
-                if path:
-                    h = media.ensure_preview(p, path, 'clip')
-                    if h:
-                        clips[str(name)] = h
-        return pics, clips
+        shots = (sc.get('doc') or {}).get('shots') or []
+        msig = []
+        for root in media.preview_dirs(p):
+            try:
+                msig.append(os.stat(os.path.join(root, 'manifest.json')).st_mtime_ns)
+            except OSError:
+                pass
+        key = (p.get('folder'), tuple(msig), tuple(t for s in shots for t in (list(s.get('images') or []) + list(s.get('cleans') or []))),
+               tuple(str(s.get('clip')) for s in shots if s.get('clip')))
+        with _scene_prev_guard:
+            got = _scene_prev_cache.get(key)
+            if got is not None:
+                return got
+            lock = _scene_prev_locks.setdefault(key, threading.Lock())
+        with lock:
+            got = _scene_prev_cache.get(key)
+            if got is not None:
+                return got
+            man = media.preview_manifest(p)
+            mp, mc = man.get('pictures') or {}, man.get('clips') or {}
+            roots = media.preview_dirs(p)
+            def hashed(path, kind):
+                name = os.path.basename(path)
+                ent = (mp if kind == 'picture' else mc).get(name)
+                if ent and len(ent) >= 3:
+                    try:
+                        st = os.stat(path)
+                        if st.st_size == ent[1] and st.st_mtime_ns == ent[2]:
+                            sub = '' if kind == 'picture' else 'clips'
+                            ext = '.webp' if kind == 'picture' else '.mp4'
+                            for root in roots:
+                                if os.path.isfile(os.path.join(root, sub, f'{ent[0]}{ext}')):
+                                    return ent[0]
+                    except OSError:
+                        pass
+                return media.ensure_preview(p, path, kind)
+            pics, clips = {}, {}
+            for sh in shots:
+                for tok in list(sh.get('images') or []) + list(sh.get('cleans') or []):
+                    if tok in pics:
+                        continue
+                    path = self.picture_file(p, tok)
+                    if path:
+                        h = hashed(path, 'picture')
+                        if h:
+                            pics[tok] = h
+                name = sh.get('clip')
+                if name and name not in clips:
+                    path = self.clip_file(p, str(name))
+                    if path:
+                        h = hashed(path, 'clip')
+                        if h:
+                            clips[str(name)] = h
+            out = (pics, clips)
+            if len(_scene_prev_cache) > 200:
+                _scene_prev_cache.clear()
+            _scene_prev_cache[key] = out
+            return out
 
     def scene_get(self, p, what, sid, tail):
         if what == 'open':
@@ -1295,8 +1427,14 @@ class Handler(BaseHTTPRequestHandler):
         return self.not_found()
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 256      # twelve tabs at once must not overflow the listen backlog
+
+
 def serve(port: int = DEFAULT_PORT, share: bool = False):
-    srv = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    srv = Server(('127.0.0.1', port), Handler)
     srv.daemon_threads = True
     st = store.jload(tunnel.STATE, {})
     st['server_pid'], st['port'] = os.getpid(), port

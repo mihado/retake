@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import pickle
 import fcntl
 import filecmp
 import hashlib
@@ -83,6 +84,26 @@ def jload(path, default):
             return json.load(fh)
     except (OSError, ValueError):
         return default
+
+
+_json_cache: dict = {}
+
+
+def cached_json(path: str, default=None, copy: bool = True):
+    """Parsed once per file content: a changed file (mtime or size) is read again."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return default
+    key = (st.st_mtime_ns, st.st_size)
+    got = _json_cache.get(path)
+    if got is not None and got[0] == key:
+        return pickle.loads(got[1]) if copy else got[2]
+    val = jload(path, default)
+    if len(_json_cache) > 800:
+        _json_cache.clear()
+    _json_cache[path] = (key, pickle.dumps(val, -1), val)
+    return pickle.loads(pickle.dumps(val, -1)) if copy else val
 
 
 def save_bytes(path, data: bytes):
@@ -336,7 +357,7 @@ def image_rel(vid: str, nid: int) -> str:
 
 
 def read_notes(project: dict, vid: str) -> dict:
-    data = jload(notes_path(project, vid), None) or {}
+    data = cached_json(notes_path(project, vid), None) or {}
     data.setdefault('notes', [])
     for n in data['notes']:
         n.setdefault('replies', [])

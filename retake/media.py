@@ -486,4 +486,40 @@ def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
         os.makedirs(out, exist_ok=True)
         with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
             list(ex.map(lambda j: make_preview(*j), todo))
+    man = {'pictures': {}, 'clips': {}}
+    for src, dest, kind in jobs:
+        if os.path.isfile(dest) and os.path.getsize(dest) > 0:
+            try:
+                st = os.stat(src)
+                man['pictures' if kind == 'picture' else 'clips'][os.path.basename(src)] = [file_hash(src), st.st_size, st.st_mtime_ns]
+            except OSError:
+                pass
+    import json as _json
+    txt = _json.dumps(man, ensure_ascii=False, indent=1)
+    mp = os.path.join(out, 'manifest.json')
+    old = open(mp, encoding='utf-8').read() if os.path.isfile(mp) else ''
+    if old != txt:
+        os.makedirs(out, exist_ok=True)
+        open(mp, 'w', encoding='utf-8').write(txt + '\n')
+        _manifest_cache.pop(os.path.dirname(out), None)
     return len(pics), len(clips)
+
+
+_manifest_cache: dict = {}
+
+
+def preview_manifest(project: dict) -> dict:
+    for root in preview_dirs(project):
+        f = os.path.join(root, 'manifest.json')
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        key = (st.st_mtime_ns, st.st_size)
+        got = _manifest_cache.get(root)
+        if got and got[0] == key:
+            return got[1]
+        val = store.jload(f, {}) or {}
+        _manifest_cache[root] = (key, val)
+        return val
+    return {}

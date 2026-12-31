@@ -39,6 +39,22 @@ def aliases() -> dict:
     return dict(x.split('=', 1) for x in os.environ.get('RETAKE_ALIAS', '').split(',') if '=' in x)
 
 
+_name_cache: dict = {}
+
+
+def _names(d: str) -> list:
+    try:
+        sig = os.stat(d).st_mtime_ns
+    except OSError:
+        return []
+    got = _name_cache.get(d)
+    if got is not None and got[0] == sig:
+        return got[1]
+    names = sorted(os.listdir(d))
+    _name_cache[d] = (sig, names)
+    return names
+
+
 def files() -> dict:
     """{stem: file name} of the media at the top of the folder. A film wins over a picture or sound of the same name."""
     out: dict = {}
@@ -46,18 +62,24 @@ def files() -> dict:
     if not d or not os.path.isdir(d):
         return out
     rank = {'film': 0, 'picture': 1, 'sound': 2}
-    boards = {f for n in os.listdir(d) if n.endswith(script.SUFFIX) for f in script.images(store.jload(os.path.join(d, n), {}) or {})}
-    for n in os.listdir(d):      # nor are the pictures of a board that covers the script's lines
-        if n.endswith('.board.json'):
-            shots = (store.jload(os.path.join(d, n), {}) or {}).get('shots') or []
-            boards |= {os.path.basename(f) for s in shots for f in s.get('pictures') or []}
-    for f in sorted(os.listdir(d), key=lambda f: rank.get(store.kind(f), 9)):
+    names = _names(d)
+    boards = {f for n in names if n.endswith(script.SUFFIX) for f in script.images(store.cached_json(os.path.join(d, n), {}) or {})}
+    board_names = [n for n in names if n.endswith('.board.json')]
+    vdir = os.path.join(d, 'versions')
+    if os.path.isdir(vdir):
+        board_names += [os.path.join('versions', x) for x in os.listdir(vdir) if x.endswith('.board.json')]
+    for n in board_names:      # nor are the pictures of a board (or its clean copies / older version) in the list
+        shots = (store.cached_json(os.path.join(d, n), {}) or {}).get('shots') or []
+        for s in shots:
+            for key in ('pictures', 'clean', 'images'):
+                boards |= {os.path.basename(f) for f in s.get(key) or []}
+    for f in sorted(names, key=lambda f: rank.get(store.kind(f), 9)):
         stem = os.path.splitext(f)[0]
         if store.kind(f) and f not in boards and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
             out.setdefault(stem, f)
             if out[stem] != f:
                 out[f'{stem} ({store.kind(f)})'] = f
-    for f in sorted(os.listdir(d)):      # a script with no recording is read aloud
+    for f in names:      # a script with no recording is read aloud
         if f.endswith(script.SUFFIX) and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
             out.setdefault(f[:-len(script.SUFFIX)], f)
     return out
@@ -117,7 +139,7 @@ def state_path(project: dict) -> str:
 
 
 def state(project: dict) -> dict:
-    s = store.jload(state_path(project), {})
+    s = store.cached_json(state_path(project), {})
     s.setdefault('files', {})
     s.setdefault('seen', {})
     return s
@@ -212,7 +234,7 @@ def answers_path(project: dict) -> str:
 
 
 def answers(project: dict) -> dict:
-    return store.jload(answers_path(project), {}).get('answers', {})
+    return store.cached_json(answers_path(project), {}).get('answers', {})
 
 
 def _save_answers(project: dict, a: dict):
@@ -346,7 +368,11 @@ def mark_scene_seen(project: dict, sid: str) -> None:
     key = str(sid).removeprefix('scene-').lower()
     with _lock:
         s = state(project)
-        s.setdefault('seen_scenes', {})[key] = time.time()
+        seen = s.setdefault('seen_scenes', {})
+        now = time.time()
+        if now - float(seen.get(key) or 0) < 1.5:      # four tabs opening the same scene: one write
+            return
+        seen[key] = now
         store.jsave(state_path(project), s)
 
 

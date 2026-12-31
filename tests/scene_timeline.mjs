@@ -186,7 +186,7 @@ try {
   await sleep(150);
   assert.equal(await sw.locator('#sTxt').isDisabled(), true, 'note box is locked while the next board loads');
   assert.equal(await sw.locator('#sBox').evaluate((e) => e.classList.contains('locked')), true);
-  assert.equal(await sw.locator('#bPic').isVisible(), false, 'old picture is gone at once');
+  assert.equal(await sw.locator('#bPic').isVisible(), true, 'old picture stays until the next one is decoded');
   assert.equal(await sw.locator('.bshot').count(), 0, 'old shots are gone at once');
   assert.equal(await sw.locator('#bTime').evaluate((e) => e.textContent.trim()), '');
   await until(sw, () => document.querySelectorAll('.bshot').length === 3, null, 15000);
@@ -335,7 +335,7 @@ try {
   await until(phone, () => /S2/.test(document.getElementById('h1').textContent), null, 5000);
   await sleep(150);
   assert.equal(await phone.locator('#sTxt').isDisabled(), true, 'phone note box locked while switching');
-  assert.equal(await phone.locator('#bPic').isVisible(), false);
+  assert.equal(await phone.locator('#bPic').isVisible(), true, 'phone keeps the old picture until the next is ready');
   assert.equal(await phone.locator('.bshot').count(), 0);
   await until(phone, () => document.querySelectorAll('.bshot').length === 3, null, 15000);
   await sleep(150);

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pickle
 import os
 import re
 
@@ -56,8 +57,20 @@ def path(project: dict, version: dict) -> str:
     return os.path.join(project['folder'], os.path.splitext(version['file'])[0] + SUFFIX)
 
 
+_load_cache: dict = {}
+
+
 def load(project: dict, version: dict) -> dict | None:
-    d = store.jload(path(project, version), None)
+    path_ = path(project, version)
+    try:
+        st = os.stat(path_)
+    except OSError:
+        return None
+    key = (st.st_mtime_ns, st.st_size)
+    got = _load_cache.get(path_)
+    if got is not None and got[0] == key:
+        return pickle.loads(got[1])
+    d = store.jload(path_, None)
     if isinstance(d, dict) and d.get('tracks'):
         many = len(d['tracks']) > 1
         d['lines'] = [x | {'id': f'{t["id"]}.{x["id"]}' if many else x['id'], 'track': str(t['id']), 'of': str(x['id'])}
@@ -70,7 +83,10 @@ def load(project: dict, version: dict) -> dict | None:
         for x in d['lines']:
             on = x.get('shots') if isinstance(x.get('shots'), dict) else {first: x.get('shots') or []}
             x['shots'] = [f'{b}.{i}' if many else str(i) for b, ids in on.items() for i in ids]
-    return d
+    if len(_load_cache) > 200:
+        _load_cache.clear()
+    _load_cache[path_] = (key, pickle.dumps(d, -1))
+    return pickle.loads(pickle.dumps(d, -1))
 
 
 def english_file(iid: str) -> str | None:
@@ -89,7 +105,7 @@ def edition(d: dict, iid: str, language: str | None) -> dict:
         return d
     if language != 'en':
         return d | {'bilingual': True}
-    pairs = store.jload(path_, {}).get('lines', {})
+    pairs = store.cached_json(path_, {}).get('lines', {})
     lines = []
     for x in d['lines']:
         pair = pairs.get(str(x['id']), {})
@@ -306,7 +322,7 @@ def file(project: dict) -> str:
 
 
 def everything(project: dict) -> dict:
-    return store.jload(file(project), {}).get('items', {})
+    return store.cached_json(file(project), {}).get('items', {})
 
 
 def _save(project: dict, items: dict):
