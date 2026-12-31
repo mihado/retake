@@ -474,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
         if not p:
             return self.not_found()
         owner = self.is_owner()
-        if not owner and not re.fullmatch(r'/api/(verdict|voice)/[a-z0-9-]{1,120}', rest):     # taps and lines read aloud have their own bounds
+        if not owner and not re.fullmatch(r'/api/(verdict|voice|wording)/[a-z0-9-]{1,120}', rest):     # taps and lines read aloud have their own bounds
             for kind, key in (('visitor', (token, self.visitor())), ('link', token)):
                 if not RATE.allow((kind, key), *LIMITS[kind]):
                     return self.fail('Too many notes in a short time. Wait a minute and try again.', 429)

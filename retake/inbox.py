@@ -287,7 +287,7 @@ def boards(project: dict, items: list, older: list) -> list:
         if first:
             row['picture'] = f'shot/{row["id"]}/{v["versions"][-1]["v"]}/{first}'
         over = d.get('replaces') or {}
-        for what in ('tracks', 'board'):
+        for what in ('tracks', 'boards', 'board'):
             old = next((r for r in items + older if r['id'] == over.get(what)), None)
             if old:
                 if old in items and row not in items:      # what was waiting still waits, on the board

@@ -7,7 +7,9 @@ A reviewer can set the silence before a line (`pause_before`, seconds) or the le
 are kept with their wording, by line id.
 Optional "shots": [{"id","title","images":[files beside the json],"secs","sound"}], and on a line "shots": [ids], makes it
 a storyboard read along with its words. "tracks": [{"id","title","lines"}] instead of "lines" sets versions of the voice one above the other.
-"replaces": {"tracks": item, "board": item} takes over those items' questions. "see" names an item to link back to.
+"boards": [{"id","title","shots"}] instead of "shots" sets two sets of pictures one above the other; a line then has
+"shots": {board: [ids]}.
+"replaces": {"tracks": item, "boards": item, "board": item} takes over those items' questions. "see" names an item to link back to.
 Names ending -1, -2, … are parts of one thing and lead to each other.
 
 The json: {"title", "lang", "scenes": [{"id","name","t"}], "lines": [{"id","t0","t1","kind": "say"|"sound"|"pause"|"cut",
@@ -32,7 +34,8 @@ IMAGE = r'[\w-][\w. -]*\.(png|jpg|jpeg|webp)'
 
 def images(d: dict) -> list[str]:
     """The picture files the shots name; plain names only."""
-    return sorted({str(f) for s in d.get('shots') or [] for f in s.get('images') or [] if re.fullmatch(IMAGE, str(f))})
+    shots = [s for b in d.get('boards') or [] for s in b.get('shots') or []] + list(d.get('shots') or [])
+    return sorted({str(f) for s in shots for f in s.get('images') or [] if re.fullmatch(IMAGE, str(f))})
 
 
 def shot_dir(project: dict, vid: str, v: int) -> str:
@@ -59,7 +62,15 @@ def load(project: dict, version: dict) -> dict | None:
         many = len(d['tracks']) > 1
         d['lines'] = [x | {'id': f'{t["id"]}.{x["id"]}' if many else x['id'], 'track': str(t['id']), 'of': str(x['id'])}
                       for t in d['tracks'] for x in t.get('lines') or []]
-    return d if isinstance(d, dict) and isinstance(d.get('lines'), list) else None
+    if not isinstance(d, dict) or not isinstance(d.get('lines'), list):
+        return None
+    if d.get('boards'):      # several sets of pictures: every shot gets its board's name, every line the shots of each
+        many, first = len(d['boards']) > 1, str(d['boards'][0]['id'])
+        d['shots'] = [s | ({'id': f'{b["id"]}.{s["id"]}', 'board': str(b['id'])} if many else {}) for b in d['boards'] for s in b.get('shots') or []]
+        for x in d['lines']:
+            on = x.get('shots') if isinstance(x.get('shots'), dict) else {first: x.get('shots') or []}
+            x['shots'] = [f'{b}.{i}' if many else str(i) for b, ids in on.items() for i in ids]
+    return d
 
 
 def changed(line: dict) -> bool:
