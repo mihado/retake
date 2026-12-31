@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -52,6 +52,18 @@
       box.append(all);
     }
     all.hidden = !s; all.textContent = `▶ ${W.playAll}`;
+    box.querySelector('.slock')?.remove();
+    if (s) {
+      const lk = el('div', `slock${s.lock === 'locked' ? ' locked' : ''}`);
+      if (s.lock === 'locked') lk.append(el('span', 'slockmark', W.locked));
+      for (const [val, label] of [['locked', W.lockIt], ['not yet', W.notYet]]) {
+        const k = el('button', `btn small${s.lock === val ? ' on' : ''}`, s.lock === val && val === 'locked' ? `✓ ${label}` : label);
+        k.type = 'button'; k.setAttribute('aria-pressed', s.lock === val); k.disabled = s.lock === val;
+        k.onclick = () => { if (s.lock !== val) window.RT?.lockScene?.(s.id, val); };
+        lk.append(k);
+      }
+      box.append(lk);
+    }
   }
   function panel(on) {
     $('sceneMap')?.remove(); $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
@@ -86,5 +98,6 @@
     const all = flat(), i = all.findIndex((s) => s.id === sid), s = (dir > 0 ? all.slice(i + 1) : all.slice(0, i).reverse()).find((x) => x.news);
     return s && vid(s);
   };
-  window.SCENE = { load, header, news, nextNews, filmFor, sceneOf, all: flat, vid };
+  function markLock(sid, choice) { const s = flat().find((x) => x.id === sid); if (s) { s.lock = choice; header(); } }
+  window.SCENE = { load, header, news, nextNews, filmFor, sceneOf, all: flat, vid, markLock };
 })();

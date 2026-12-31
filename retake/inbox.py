@@ -220,7 +220,16 @@ def _save_answers(project: dict, a: dict):
                                         'answers': a})
 
 
+SCENE_LOCK = ['locked', 'not yet']
+
+
 def item(project: dict, iid: str) -> dict | None:
+    if iid.startswith('scene-'):
+        from . import filmmap
+        if filmmap.is_scene(project, iid):
+            sc = filmmap.build(project, iid)
+            return {'id': iid, 'title': sc['doc'].get('title') or iid, 'text': '', 'kind': 'scene', 'choices': SCENE_LOCK,
+                    'version': 1, 'time': 0, 'answer': None, 'total': 0, 'open': 0, 'fixed': 0, 'seen': True, 'thumb': False}
     got = listing(project)
     return next((x for x in got['items'] + got['replaced'] + got['discarded'] + ([got['main']] if got['main'] else []) if x['id'] == iid), None)
 

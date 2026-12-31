@@ -673,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
         include = query.get('include_note', [''])[0]
         return [n for n in notes if (n.get('lang') == 'eng') == (language == 'en') or str(n['id']) == include]
 
-    def send_queue(self, p, by):
+    def send_queue(self, p, by, pick=None):
         def apply(x, n):
             iid, b, kind = x['item'], x['body'], x['kind']
             made = None
@@ -712,7 +712,32 @@ class Handler(BaseHTTPRequestHandler):
         def title(iid):
             row = inbox.item(p, iid)
             return row['title'] if row else p.get('titles', {}).get(iid) or iid
-        return drafts.send(p, by, apply, title)
+        return drafts.send(p, by, apply, title, pick=pick)
+
+    def flush_for(self, p, by, iid):
+        """Send what is waiting on this item (or scene), so an answer goes with its notes."""
+        if not by:
+            return
+        items = {iid}
+        scenes = set()
+        if iid.startswith('scene-'):
+            scenes.add(iid)
+            try:
+                sc = filmmap.build(p, iid)
+                items.update(sc.get('items') or [])
+                items.update(b['item'] for b in sc.get('boards') or [])
+            except store.RetakeError:
+                pass
+        def pick(x):
+            sc = x['body'].get('scene')
+            if sc:
+                key = str(sc).lower().removeprefix('scene-')
+                return ('scene-' + key) in scenes
+            return x['item'] in items
+        try:
+            self.send_queue(p, by, pick=pick)
+        except store.RetakeError:
+            pass
     # ------------------------------------------------ a scene's page: put together from its script and boards
     def item_notes(self, p, item):
         """An item's notes as its own page gets them."""
@@ -929,7 +954,13 @@ class Handler(BaseHTTPRequestHandler):
             if rest is None:
                 return
         if rest == '/api/queue/send':
-            return self.send_json(self.send_queue(p, by))
+            only = data.get('item')
+            pick = None
+            if only:
+                sc = filmmap.build(p, only) if str(only).startswith('scene-') else None
+                its = {only} | ({b['item'] for b in sc['boards']} | set(sc.get('items') or []) if sc else set())
+                pick = lambda x: x['item'] in its
+            return self.send_json(self.send_queue(p, by, pick=pick))
         if rest == '/api/queue/item':      # change or take back what waits
             text = data.get('text')
             x = next((x for x in drafts.mine(p, by) if x['id'] == data.get('id')), None)
@@ -957,8 +988,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 inbox.discard(p, iid, note=note, by=by, undo=True)
             return self.send_json({'ok': True})
+        answer_m = re.fullmatch(r'/api/(answer|choose)/([a-z0-9-]{1,120})', rest)
+        if answer_m and by:
+            self.flush_for(p, by, answer_m.group(2))
         if data.pop('queue', False):
-            return self.queue_write(p, rest, data, by)
+            if answer_m:
+                data.pop('queue', None)      # an answer sends itself at once, with its notes
+            else:
+                return self.queue_write(p, rest, data, by)
         if m := re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest):
             if not by:
                 raise store.RetakeError('Missing author name.')

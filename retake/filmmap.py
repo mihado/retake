@@ -169,6 +169,7 @@ def overview(project: dict, viewer: str = '') -> dict:
         return {}
     reasons, judged = why(project), script.everything(project)
     seen_scenes = inbox.state(project).get('seen_scenes', {}) or {}
+    lock_answers = inbox.answers(project)
     folder = _folder(project)
     parts = []
     for p in m['parts']:
@@ -243,7 +244,8 @@ def overview(project: dict, viewer: str = '') -> dict:
             scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': secs, 'script': sc.get('script'),
                            'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
-                           'film': 'all' if _films(m, sid) else 'none', 'first': first, 'changed': changed, 'seen': seen})
+                           'film': 'all' if _films(m, sid) else 'none', 'first': first, 'changed': changed, 'seen': seen,
+                           'lock': ((lock_answers.get(vid(sid)) or {}).get('choice') or '')})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})
     return {'title': m.get('title') or '', 'parts': parts}
 

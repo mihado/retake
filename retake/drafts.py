@@ -228,10 +228,10 @@ def rounds(project: dict) -> list:
     return store.jload(rounds_path(project), {}).get('rounds', [])
 
 
-def send(project: dict, by: str, apply, title) -> dict:
+def send(project: dict, by: str, apply, title, pick=None) -> dict:
     """`apply(entry, round)` does one write for real. What can't be done any more is left out and said."""
     with store.locked(rounds_path(project)):
-        waiting = mine(project, by)
+        waiting = [x for x in mine(project, by) if pick is None or pick(x)]
         if not waiting:
             raise store.RetakeError('Nothing is waiting.')
         data = store.jload(rounds_path(project), {})
