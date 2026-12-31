@@ -8,6 +8,7 @@
   retake projects | videos <project>
   retake notes <project> [--video V] [--status todo|open|fixed|approved|still_there|all] [--json]
   retake reply <project> <video> <note> "what changed" [--fixed] [--version N] [--as Claude]
+  retake ask <project> <scene|item> "question" --choices "A | B" [--shot S3-bowl | --line p2-061]   open a question with buttons
   retake status <project> <video> <note> open|fixed|approved|still_there
   retake publish <file> --project P [--video V] [--move]   add a file as the next version
   retake serve [--port 8780] [--share]         run the server in this terminal
@@ -218,6 +219,12 @@ def main(argv=None):
     s.add_argument('--choices', default='', help='"A | B | C": buttons under the reply; the tap lands in `retake answers`')
     s.add_argument('--see', default='', help='an item to link to; the reviewer can come back to this spot')
     s.add_argument('--say-as', default='', help='how the voice should say the line of a script; the written words stay')
+    s = sub.add_parser('ask', help='open a question with buttons on a scene, a shot or a line')
+    s.add_argument('project'); s.add_argument('item', help='a scene (S18), a script or board, or any item'); s.add_argument('text')
+    s.add_argument('--choices', required=True, help='"A | B | C"'); s.add_argument('--shot', default='', help='e.g. S18-counts'); s.add_argument('--line', default='', help='e.g. p7-001')
+    s.add_argument('--picture', help='the picture of the shot it is about: a number from 1, or the file name')
+    s.add_argument('--attach', action='append', default=[], metavar='[LABEL=]FILE', help='a label that is also a choice gets its button beside it')
+    s.add_argument('--see', default=''); s.add_argument('--as', dest='author', default='Agent')
     s = sub.add_parser('propose', help='suggest other words or a pause on a line of a script')
     s.add_argument('project'); s.add_argument('item', nargs='?'); s.add_argument('line', nargs='?')
     s.add_argument('--wording', default=''); s.add_argument('--pause-before', type=float); s.add_argument('--why', default='')
@@ -323,6 +330,13 @@ def main(argv=None):
             print(f'Note #{n["id"]}: {n["status"]}' + (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else ''))
             base = os.environ.get('RETAKE_URL') or p.get('url') or 'http://localhost:8780'
             print(f'{base.rstrip("/")}/p/{p["token"]}/#/{a.video}/note/{n["id"]}')
+        elif a.cmd == 'ask':
+            from . import filmmap
+            p = store.get_project(a.project)
+            n, item, page = filmmap.ask(p, a.item, a.text, choices=a.choices, shot=a.shot, line=a.line, picture=a.picture, author=a.author, attach=a.attach, see=a.see)
+            print(f'Asked: {item} note #{n["id"]}, answer in `retake answers` as {item}#{n["id"]}.0')
+            base = os.environ.get('RETAKE_URL') or p.get('url') or 'http://localhost:8780'
+            print(f'{base.rstrip("/")}/p/{p["token"]}/#/{page}/note/{n["id"]}')
         elif a.cmd == 'propose':
             from . import inbox, script
             p = store.get_project(a.project)

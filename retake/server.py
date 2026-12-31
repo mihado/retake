@@ -424,6 +424,7 @@ class Handler(BaseHTTPRequestHandler):
                     got['discarded'] = moved + got['discarded']
                     got['asks'] = [a for a in got['asks'] if a['id'] not in out]
             self.by_scene(p, got)
+            filmmap.at_scenes(p, got['asks'])
             return self.send_json(got)
         if rest == '/api/queue':
             return self.send_json({'items': self.queued(p, self.who()[1])})

@@ -275,7 +275,7 @@ def choose(project: dict, vid: str, nid: int, ri: int, choice: str, by: str) -> 
         if old and old.get('taken'):
             raise store.RetakeError('This answer has already been taken.')
         history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
-        a[key] = {'title': (replies[ri].get('text') or note.get('line') or note.get('text') or '')[:80], 'choice': choice,
+        a[key] = {'title': (replies[ri].get('text') or (note.get('text') if note.get('kind') == 'agent' else '') or note.get('line') or note.get('text') or '')[:80], 'choice': choice,
                   'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
         _save_answers(project, a)
     return a[key]
@@ -373,8 +373,9 @@ def waiting(project: dict, rows: list) -> list:
                 continue      # answered in words, or the talk has moved on
             r = known.get(iid, {})
             out.append({'id': iid, 'note': n['id'], 'reply': i, 'choices': replies[i]['choices'], 'title': r.get('title') or v['title'],
-                        'question': replies[i].get('text') or ' | '.join(replies[i]['choices']), 'at': replies[i].get('at', ''),
-                        'kind': r.get('kind'), 'version': r.get('version'), 'thumb': r.get('thumb', False), 't': n.get('t')})
+                        'question': replies[i].get('text') or (n.get('text') if n.get('kind') == 'agent' else '') or ' | '.join(replies[i]['choices']), 'at': replies[i].get('at', ''),
+                        'kind': r.get('kind'), 'version': r.get('version'), 'thumb': r.get('thumb', False), 't': n.get('t'),
+                        'line': n.get('line_id'), 'shot': n.get('shot')})
     return sorted(out, key=lambda a: a['at'], reverse=True)
 
 

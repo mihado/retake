@@ -191,6 +191,64 @@ def overview(project: dict, viewer: str = '') -> dict:
     return {'title': m.get('title') or '', 'parts': parts}
 
 
+def at_scenes(project: dict, asks: list) -> None:
+    """A question on a line or a shot of the film is shown under its scene, and opens there (`page`)."""
+    if not asks:
+        return
+    m, cache, of = read(project), {}, {}
+    for p in m.get('parts') or []:
+        for sc in p.get('scenes') or []:
+            sid, item = str(sc.get('id')), str(sc.get('script') or '')
+            of.update({(item, 'line', str(x.get('id'))): sc for x in _lines(project, sc, cache)[0]})
+            of.update({(item, 'shot', os.path.basename(str(b.get('item')))): sc for b in _listed(project, m, sid)})
+    for a in asks:
+        sc = of.get((a['id'], 'shot', str(a['shot']).partition('~')[0]) if a.get('shot') is not None else (a['id'], 'line', str(a.get('line'))))
+        if sc:
+            a.update(page=vid(str(sc.get('id'))), title=f'{sc.get("id")} · {sc.get("title") or ""}')
+
+
+def ask(project: dict, item: str, text: str, *, choices: str, shot: str = '', line: str = '', picture=None, author: str = 'Agent', attach=(), see: str = '') -> tuple[dict, str, str]:
+    """Open a question with buttons, where the reviewer has written nothing: on a shot, on a line, or on a scene (then
+    it stands on its first shot, or first line). item: a scene (S18), a script or board, or any other item.
+    Returns (the note, the item it is kept on, the page it shows on)."""
+    if len([c for c in str(choices).split('|') if c.strip()]) < 2:
+        raise store.RetakeError('A question needs at least two choices: "A | B".')
+    m = read(project)
+    every = [sc for p in m.get('parts') or [] for sc in p.get('scenes') or []]
+    named = [sc for sc in every if item.lower() in (str(sc.get('id')).lower(), vid(str(sc.get('id'))))]
+    page, data = item, {}
+    for sc in named or [sc for sc in every if item == sc.get('script') or item in [os.path.basename(str(b.get('item'))) for b in _listed(project, m, str(sc.get('id')))]]:
+        page = vid(str(sc.get('id')))
+        scene = build(project, page)
+        cells = [s for s in scene['doc']['shots'] if not s.get('gap')]
+        cell = next((s for s in cells if s['name'] == shot), None) if shot else None
+        if named and not shot and not line:
+            cell = next(iter(cells), None)
+            line = '' if cell else str(scene['doc']['lines'][0]['id'])
+        if cell:
+            data = {'shot': cell['id'], 'of': cell['name']}
+            files = [f.split('~', 2)[-1] for f in cell['images']]
+            if picture:
+                pick = files[int(picture) - 1] if str(picture).isdigit() and 0 < int(picture) <= len(files) else picture
+                if pick not in files:
+                    raise store.RetakeError(f'{cell["name"]} has no picture {picture}. It has: {", ".join(files)}')
+                data['pic'] = pick
+        elif line and any(str(x['id']) == line for x in scene['doc']['lines']):
+            data = {'line_id': line}
+        if data:
+            item = route(scene, f'/api/notes/{page}', data)[1]
+            break
+    if (shot or line or named) and not data:
+        raise store.RetakeError(f'{item} has no {"shot " + shot if shot else "line " + line}. (A file needs {int(inbox.SETTLE)} seconds to arrive.)')
+    if see:
+        store.get_video(project, see, with_probe=False)
+    n = store.add_note(project, item, text=text, author=author, version=data.get('version') or None, shot=data.get('shot'), line_id=data.get('line_id'),
+                       pic=data.get('pic'), of=data.get('of'))
+    with store.editing_notes(project, item, store.get_video(project, item, with_probe=False)) as notes_:
+        store._find(notes_, n['id'])['kind'] = 'agent'
+    return store.reply_note(project, item, n['id'], text='', author=author, choices=choices, attach=attach, see=see), item, page
+
+
 # ---------------------------------------------------------------- a scene as a page: the storyboard page's own form
 def _find(m: dict, item: str):
     every = [(p, sc) for p in m.get('parts') or [] for sc in p.get('scenes') or []]

@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -16,6 +16,20 @@
     const id = location.hash.match(/^#\/([a-z0-9-]+)/)?.[1];
     return (id && (flat().find((s) => vid(s) === id || s.boards.includes(id) || s.films.includes(id)) || flat().find((s) => s.script === id))) || null;
   };
+  // A scene shows its board. One with a film and no board shows the film; with both, the board comes first and the
+  // switch in the header goes to the film: #/scene-s4/film, #/scene-s4/board. A note's link is about the words or a shot.
+  const filmFor = (hash) => {
+    const m = hash.match(/^#\/(scene-[a-z0-9-]+)(?:\/(film|board|note)\b)?/), s = m && flat().find((x) => vid(x) === m[1]);
+    return s?.films.length && (m[2] === 'film' || (!m[2] && !s.shots)) ? s.films[0] : null;
+  };
+  function viewSwitch(s) {
+    const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash);
+    box.setAttribute('role', 'group');
+    for (const [on, label, to] of [[!film, s.shots ? W.board : W.wordsOnly, 'board'], [film, `▶ ${W.reel}`, 'film']]) {
+      const k = el('button', on ? 'on' : '', label); k.setAttribute('aria-pressed', on); k.onclick = () => { if (!on) location.hash = `#/${vid(s)}/${to}`; }; box.append(k);
+    }
+    return box;
+  }
   function header() {
     let box = $('sceneNav');
     if (!map?.parts) { box?.remove(); return; }
@@ -30,6 +44,7 @@
     now.replaceChildren(s ? s.id : W.film, el('span', 'long', s ? ` · ${s.title}` : ''));
     now.title = W.map; now.setAttribute('aria-label', `${W.map}: ${now.textContent}`);
     box.querySelectorAll('.sstep').forEach((k) => (k.hidden = !s));
+    box.querySelector('.sview')?.remove(); if (s?.films.length) box.prepend(viewSwitch(s));
   }
   function panel(on) {
     $('sceneMap')?.remove(); $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
@@ -39,6 +54,7 @@
     const here = sceneOf(), changed = flat().reduce((n, s) => n + s.news, 0);
     if (changed) head.firstChild.replaceChildren(el('b', 'nws', W.news(changed)));
     const state = (v, label, note) => { const x = el('span', `mstate ${v}`, note || ''); x.title = `${label}: ${v}${note ? `, ${note}` : ''}`; x.setAttribute('aria-label', x.title); return x; };
+    const watch = (s) => { const x = el('span', 'mwatch', '▶'); x.title = `${W.watch}: ${s.id}`; x.setAttribute('role', 'link'); x.setAttribute('aria-label', x.title); x.onclick = (e) => { e.stopPropagation(); panel(false); location.hash = `#/${vid(s)}/film`; }; return x; };
     for (const p of map.parts) {
       box.append(el('h3', null, `${p.id} · ${p.title}`));
       for (const s of p.scenes) {
@@ -46,7 +62,7 @@
         if (here?.id === s.id) k.setAttribute('aria-current', 'true');
         if (s.secs) name.append(el('small', null, clock(s.secs)));
         if (s.news) name.append(el('small', 'nws', W.news(s.news)));
-        k.append(name, state(s.words, W.words), state(s.pictures, W.pictures, s.pictures === 'some' ? W.ofLines(s.drawn, s.lines) : ''), state(s.film, W.movie));
+        k.append(name, state(s.words, W.words), state(s.pictures, W.pictures, s.pictures === 'some' ? W.ofLines(s.drawn, s.lines) : ''), s.films.length ? watch(s) : state(s.film, W.movie));
         k.onclick = () => { panel(false); location.hash = `#/${vid(s)}`; };
         box.append(k);
       }
@@ -63,5 +79,5 @@
     const all = flat(), i = all.findIndex((s) => s.id === sid), s = (dir > 0 ? all.slice(i + 1) : all.slice(0, i).reverse()).find((x) => x.news);
     return s && vid(s);
   };
-  window.SCENE = { load, header, news, nextNews };
+  window.SCENE = { load, header, news, nextNews, filmFor, sceneOf };
 })();

@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', script: (n) => `Script · ${n} lines`, newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', script: (n) => `Texto · ${n} falas`, newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -195,7 +195,25 @@
     const k = d.lines.findIndex(([a, b]) => t >= a && t <= b + 0.3), line = k < 0 ? '' : d.texts[k];
     if ($('nowShot').textContent !== shot) $('nowShot').textContent = shot;
     if ($('nowLine').textContent !== line) $('nowLine').textContent = line;
+    lightLine(k);
   }
+  // the film of a scene has its words beside it: a tap goes there
+  function showLines() {
+    const d = filmNow(), box = $('filmLines'), on = !!d?.texts?.length && !!window.SCENE.sceneOf()?.films.includes(video.id);
+    box.hidden = !on; if (!on) return;
+    const key = `${video.id}/${ver.v}/${curLang()}`; if (box.dataset.key === key) return; box.dataset.key = key;
+    $('filmLinesSum').textContent = W.script(d.texts.length);
+    $('filmLinesList').replaceChildren(...d.texts.map((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.title = fmt(d.lines[i][0]); b.onclick = () => { hidePoster(); seekTo(T.mid(d.lines[i][0] + 0.001, fps())); }; return b; }));
+    litLine = -1; showNow();
+  }
+  let litLine = -1;
+  function lightLine(k) {
+    if (k === litLine || $('filmLines').hidden) return; litLine = k;
+    const list = $('filmLinesList'); list.querySelector('.on')?.classList.remove('on');
+    const b = k >= 0 && list.children[k]; if (!b) return;
+    b.classList.add('on'); list.scrollTop = b.offsetTop - list.offsetTop - list.clientHeight / 3;
+  }
+  { const box = $('filmLines'); try { box.open = localStorage.getItem('retake-lines') !== '0' && !matchMedia('(max-width: 900px)').matches; } catch {} $('filmLinesSum').onclick = () => { try { localStorage.setItem('retake-lines', box.open ? '0' : '1'); } catch {} }; }
   // the picture can only be saved once the file has it: wait for loading and seeking to finish
   async function settle() {
     if (isPic()) { try { await pic.decode(); return true; } catch { toast(W.stillLoading, { warn: true }); return false; } }
@@ -233,7 +251,8 @@
   }
   function route() {
     window.SCENE.header();
-    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/);
+    const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/), film = window.SCENE.filmFor(location.hash);
+    if (m && film) m[1] = film;      // a scene that shows its film: the film's own page, notes and all
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
     if (m && project) {
       // bring the file in if it changed, and remember it was seen
@@ -349,10 +368,10 @@
       const d = document.createElement('div'); d.className = `row-i ${a.kind || ''} ask-i`; d.tabIndex = 0; d.setAttribute('role', 'link');
       d.innerHTML = '<div class="th" aria-hidden="true"></div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div><div class="choices"></div></div>';
       d.querySelector('.ti').textContent = a.title; d.querySelector('.li').textContent = a.question;
-      d.querySelector('.me').textContent = (a.kind === 'film' || a.kind === 'sound') && a.t != null ? W.atTime(`${Math.floor(a.t / 60)}:${pad(Math.floor(a.t % 60))}`) : W.noteNo(a.note);
+      d.querySelector('.me').textContent = !a.page && (a.kind === 'film' || a.kind === 'sound') && a.t != null ? W.atTime(`${Math.floor(a.t / 60)}:${pad(Math.floor(a.t % 60))}`) : W.noteNo(a.note);
       if (a.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(a.id, a.version))}")`;
       d.querySelector('.choices').append(...a.choices.map((c) => { const k = document.createElement('button'); k.className = 'btn small'; k.textContent = c; k.onclick = (e) => { e.stopPropagation(); answerAsk(a, c, d); }; return k; }));
-      d.onclick = () => { location.hash = `#/${a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); };
+      d.onclick = () => { location.hash = `#/${a.page || a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); };
       return d;
     }));
     $('lead').hidden = !!inbox.items.length || !!inbox.main || !!asks.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
@@ -523,7 +542,7 @@
   setInterval(async () => {
     if (document.hidden || !project) return;
     try {
-      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p; seenApp(p);
+      const old = project; await loadInbox().catch(() => {}); const p = await api('/api/project'); project = p; seenApp(p); window.SCENE.load();
       if (video && !ver) video = p.videos.find((x) => x.id === video.id) || video;      // a script page
       else if (video) {
         const nv = p.videos.find((x) => x.id === video.id);
@@ -1299,7 +1318,7 @@
     $('count').textContent = notes.length ? W.pendingOf(pend, notes.length) : '';
     if (isPic() || isSound()) $('nonotes').textContent = notes.length ? W.noneHere : isPic() ? W.picHint : W.soundHint;
     showMoment(); updateAdd();
-    renderTour(); drawOv(); drawTL(); markCurrent(); showNow();
+    renderTour(); drawOv(); drawTL(); markCurrent(); showLines(); showNow();
   }
   let replying = null, shownSel = null;
   function openReply(n, body, focus = true) {
@@ -1571,8 +1590,8 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), has: (id) => project.videos.some((x) => x.id === id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
-  const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); window.SCENE.load(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
+  const start = () => loadProject().then(() => window.SCENE.load()).then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();
 })();

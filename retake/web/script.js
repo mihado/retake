@@ -109,7 +109,9 @@
     if (n.version === ver && !shot && byId === undefined && !n.line) return null;
     return (n.line && all.find((x) => same(text(x)).slice(0, 480) === same(n.line).slice(0, 480))) || null;
   }
-  const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
+  // a question the agent opened is one message: its words, with the buttons under them
+  const opened = (n) => n.kind === 'agent' && !!n.replies?.[0]?.choices && !n.replies[0].text;
+  const said = (x) => talk(x).flatMap((n) => opened(n) ? n.replies.map((r, ri) => ({ ...r, ...(ri ? {} : { text: n.text }), ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as) : [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0) && talk(x).some((n) => n.proposal || server().asked(n));      // an answer to a question or offer of theirs, or a new proposal
   // chosen means settled, unless the reviewer's last word there is still waiting for an answer
@@ -1197,7 +1199,7 @@
         useTrack(tracks()[0].id, from); render(); loadBox(boxLine());
       } else { render(); loadBox(boxLine()); pump(); }
       $('sAsk').replaceChildren();
-      for (const item of [data.see, data.replaces?.tracks, data.replaces?.board].filter(Boolean)) {
+      for (const item of [data.see, data.replaces?.tracks, data.replaces?.board].filter((i) => i && server().has(i))) {
         const k = button('see-item', W.oldNotes(server().titleOf(item), server().notesOf(item)), () => { try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: null, item })); } catch {} location.hash = `#/${item}`; });
         $('sAsk').append(k);
       }
