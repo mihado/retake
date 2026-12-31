@@ -336,3 +336,27 @@ class Boards(unittest.TestCase):
         self.assertEqual({k: v['choice'] for k, v in inbox.answers(p).items()}, {'voice': '2', 'flat': 'yes'})
         v = inbox.videos(p)['tale-board']
         self.assertEqual([x['id'] for x in script.load(p, v['versions'][-1])['lines']], ['1.a', '2.a'])
+
+    def test_a_redrawn_board_is_the_next_version_and_changed_words_alone_are_not(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        old = store.HOME, store.PROBE_FILE
+        store.HOME, store.PROBE_FILE = tmp, os.path.join(tmp, 'probe.json')
+        self.addCleanup(lambda: (setattr(store, 'HOME', old[0]), setattr(store, 'PROBE_FILE', old[1])))
+        box, folder = os.path.join(tmp, 'box'), os.path.join(tmp, 'p')
+        os.makedirs(box), os.makedirs(folder)
+        was = os.environ.get('RETAKE_INBOX')
+        os.environ['RETAKE_INBOX'] = box
+        self.addCleanup(lambda: os.environ.__setitem__('RETAKE_INBOX', was) if was else os.environ.pop('RETAKE_INBOX'))
+        p = {'folder': folder, 'id': 'p', 'title': 'P'}
+
+        def put(shots, words, stamp):
+            for name, data in (('a.png', b'1'), ('tale.script.json', json.dumps({'shots': shots, 'lines': [{'id': 'x', 'kind': 'say', 'text': words}]}).encode())):
+                Path(box, name).write_bytes(data)
+                os.utime(Path(box, name), (stamp, stamp))
+            inbox.open_item(p, 'tale')
+            return inbox.videos(p)['tale']['latest']
+        one = [{'id': '1', 'title': 'Door', 'images': ['a.png'], 'secs': 2}]
+        self.assertEqual(put(one, 'Once.', 10), 1)
+        self.assertEqual(put(one, 'Once, then.', 20), 1)
+        self.assertEqual(put(one + [{'id': '2', 'title': 'Stairs', 'images': ['a.png'], 'secs': 2}], 'Once, then.', 30), 2)

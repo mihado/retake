@@ -561,6 +561,42 @@ try {
   await settle();
   await settle();
   assert.equal(JSON.parse(fs.readFileSync(path.join(films, 'wording.json'), 'utf8')).items.two.c.secs, 0.5);
+  // words and a pause past the last picture: the picture is held, the stretch can be gone to and written on
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'h_v1.wav'));
+  const heldBoard = (shots, lines) => JSON.stringify({ lang: 'en', shots, lines });
+  const door = { id: '1', title: 'Red', images: ['a.png'], secs: 1 }, stairs = { id: '2', title: 'Blue', images: ['b.png'], secs: 1 };
+  fs.writeFileSync(path.join(films, 'h_v1.script.json'), heldBoard([door, stairs], [{ id: 'a', kind: 'say', text: 'These words run on well past the two short pictures.', shots: ['1', '2'] }, { id: 'z', kind: 'pause', secs: 3, shots: ['2'] }]));
+  await page.goto(url + '#/h');
+  await page.reload();
+  await page.locator('.bhold').waitFor();
+  await made();
+  await page.locator('.bhold').click({ position: { x: 30, y: 10 } });
+  assert.equal(await page.locator('#sAt').innerText(), 'shot 2');
+  assert.match(await page.locator('#bPic').getAttribute('src'), /b\.png/, 'the last picture is held');
+  await page.locator('#sTxt').fill('still wanted here');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked').waitFor();
+  const made_ = JSON.parse(fs.readFileSync(path.join(films, 'review', 'h.json'), 'utf8')).notes[0];
+  assert.ok(made_.t > 2 && made_.shot === '2', `a note at a moment after the last picture (${made_.t})`);
+  await page.locator('body').press('Escape');
+  await page.locator('.bline.bpause').click();
+  assert.match(await page.locator('#sAt').innerText(), /^pause 3 s/);
+  await page.locator('body').press('Escape');
+  await page.locator('#sVers').waitFor({ state: 'hidden' });
+  // the next drawing: shots renumbered, one gone, one new. Notes stay with their shot; the others say their version
+  await shot(1).click();
+  await page.locator('#sTxt').fill('about the red one');
+  await page.locator('#sAskBtn').click();
+  await page.locator('.note.picked', { hasText: 'about the red one' }).waitFor();
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'h_v2.wav'));
+  fs.writeFileSync(path.join(films, 'h_v2.script.json'), heldBoard([{ id: '1', title: 'New first', images: ['c.png'], secs: 2 }, { ...door, id: '2' }], [{ id: 'a', kind: 'say', text: 'Other words now.', shots: ['1', '2'] }]));
+  await page.reload();
+  await page.locator('.bshot[data-shot="2"] .dot').waitFor();
+  const gone = page.locator('.note', { hasText: 'still wanted here' });
+  assert.match(await gone.innerText(), /on version 1/);
+  await shot(2).click();
+  assert.match(await page.locator('.note.picked').innerText(), /about the red one/, 'it followed its shot to the new number');
+  assert.doesNotMatch(await page.locator('.note.picked').innerText(), /on version/);
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
