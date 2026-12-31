@@ -617,6 +617,7 @@
     L.replaceChildren();
     const inOrder = [], seenShot = new Set();
     for (const x of data.lines) { for (const id of x.shots || []) if (!seenShot.has(id)) { seenShot.add(id); const p = pics.find((p) => String(p.shot.id) === String(id)); if (p) inOrder.push(p); } inOrder.push(x); }
+    inOrder.push(...pics.filter((p) => !seenShot.has(String(p.shot.id)) && !seenShot.has(p.shot.id)));      // a shot with no words is still a picture to talk about
     const all = inOrder.filter((x) => talk(x).length), toCheck = (x) => talk(x).some(isFixed), stillOpen = (x) => open(x) && talk(x).some(isOpen), gone = notes.filter((n) => !home(n));
     const filter = server().tabs({ fixed: notes.filter(isFixed).length, pend: all.filter(stillOpen).length + gone.filter(isOpen).length, all: all.length + gone.length }, vid);
     if (filter === 'fixed') for (const x of all) for (const note of talk(x).filter(isFixed)) L.append(checkCard(x, note));
