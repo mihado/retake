@@ -168,6 +168,8 @@ def overview(project: dict, viewer: str = '') -> dict:
     if not m:
         return {}
     reasons, judged = why(project), script.everything(project)
+    seen_scenes = inbox.state(project).get('seen_scenes', {}) or {}
+    folder = _folder(project)
     parts = []
     for p in m['parts']:
         scenes = []
@@ -183,10 +185,65 @@ def overview(project: dict, viewer: str = '') -> dict:
                 if os.path.isfile(os.path.join(project['folder'], 'review', f'{sc.get("script")}.json')) else 0
             tapped = judged.get(str(sc.get('script')), {})
             news = sum(_news(x, reasons, viewer) and not (tapped.get(str(x.get('id'))) or {}).get('verdict') for x in lines)
-            scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': sc.get('secs'), 'script': sc.get('script'),
+            first = None
+            for b in boards:
+                if b['old']:
+                    continue
+                for _, _, row in b['rows']:
+                    for s, _ in row:
+                        pics = s.get('images') or s.get('pictures') or []
+                        if pics:
+                            first = f'{b["item"]}~{b.get("version", 0)}~{os.path.basename(str(pics[0]))}'
+                            break
+                    if first:
+                        break
+                if first:
+                    break
+            times = []
+            for b in boards:
+                if b.get('old'):
+                    continue
+                bp = os.path.join(folder, f'{b["item"]}.board.json')
+                if os.path.isfile(bp):
+                    times.append(os.path.getmtime(bp))
+                else:
+                    try:
+                        vv = store.get_video(project, b['item'], with_probe=False)['versions'][-1]
+                        sp = script.path(project, vv)
+                        if os.path.isfile(sp):
+                            times.append(os.path.getmtime(sp))
+                    except store.RetakeError:
+                        pass
+                for _, _, row in b['rows']:
+                    for sh, _ in row:
+                        for f in sh.get('images') or sh.get('pictures') or []:
+                            fp = os.path.join(folder, str(f).split('~')[-1])
+                            if os.path.isfile(fp):
+                                times.append(os.path.getmtime(fp))
+            for fl in _films(m, sid):
+                try:
+                    times.append(store.get_video(project, fl, with_probe=False)['versions'][-1]['mtime'])
+                except store.RetakeError:
+                    pass
+            changed = max(times) if times else 0
+            seen_at = seen_scenes.get(str(sid).lower(), seen_scenes.get(sid, 0))
+            seen = bool(changed and float(seen_at or 0) >= changed)
+            secs = sc.get('secs')
+            if not secs:
+                board_secs = sum(float(s.get('secs') or 0) for b in boards if not b['old'] for _, _, row in b['rows'] for s, _ in row)
+                films = _films(m, sid)
+                if board_secs:
+                    secs = round(board_secs, 1)
+                elif films:
+                    try:
+                        ver = store.get_video(project, films[0], with_probe=True)['versions'][-1]
+                        secs = ver.get('duration')
+                    except store.RetakeError:
+                        pass
+            scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': secs, 'script': sc.get('script'),
                            'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
-                           'film': 'all' if _films(m, sid) else 'none'})
+                           'film': 'all' if _films(m, sid) else 'none', 'first': first, 'changed': changed, 'seen': seen})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})
     return {'title': m.get('title') or '', 'parts': parts}
 
@@ -402,13 +459,14 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
                                and any(str(f).rsplit('~', 1)[-1] == n['pic'] for f in c.get('images') or [])), None)
             if not target:
                 return None
-            n.update(version=1, shot=target, line_id=None, line=next(s['title'] for s in scene['doc']['shots'] if s['id'] == target))
+            n.update(version=1, shot=target, line_id=None, line=next(s['title'] for s in scene['doc']['shots'] if s['id'] == target), item=item)
             return n
         if str(n.get('line_id')) not in lines:
             return None
         n.update(version=1)
         if n.get('lang') != 'eng':
             n['line'] = lines[str(n['line_id'])].get('text') or ''
+        n['item'] = item
         return n
     board = next(b for b in scene['boards'] if b['item'] == item)
     latest = board['version']
@@ -444,6 +502,7 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
         n.update(version=note.get('version'), line=note.get('line') or '', line_id=None, shot=None)
     else:
         n.update(version=1, line=text)
+    n['item'] = item
     return n
 
 

@@ -30,6 +30,7 @@
   let cachedShapes = new Map(), boardReady = false;
   let sigs = {}, verdictSigs = {}, hist = {};      // the words each line was read with, and what can be undone on it
   let openId = null, heardLast = null, playing = null; const settledShown = new Set();
+  const prefetchedVoices = new Map(); let resumeAfterNote = false;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
   const narrow = matchMedia('(max-width: 900px)');
@@ -309,7 +310,9 @@
         notes.push(note);
       }
     } catch { return false; }
-    allTalk.delete(x.id); read(x); redraw(x); return true;
+    allTalk.delete(x.id); read(x); redraw(x);
+    if (resumeAfterNote || server().playAllActive?.()) { resumeAfterNote = false; play(); }
+    return true;
   }
   async function saveTake(x, dir) {
     if (!server().author()) return server().askName(() => saveTake(x, dir));
@@ -378,12 +381,20 @@
   }
 
   // ---------------------------------------------------------------- the voice
-  async function make(req) {
-    const r = await fetch(`${server().base}/api/voice/${vid}`, { method: 'POST', signal: voiceRequests.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: ver, script_lang: scriptLang(), ...req }) });
+  const voiceKey = (videoId, version, req) => `${videoId}/${version}/${req.line}/${req.which}/${req.text || ''}/${req.take || 0}`;
+  async function make(req, videoId = vid, version = ver, langs = scriptLang(), prefetch = false) {
+    const key = voiceKey(videoId, version, req);
+    if (prefetchedVoices.has(key)) { const got = prefetchedVoices.get(key); prefetchedVoices.delete(key); return got; }
+    const r = await fetch(`${server().base}/api/voice/${videoId}`, { method: 'POST', signal: prefetch ? undefined : voiceRequests.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, script_lang: langs, ...req }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const buf = await r.arrayBuffer(), pcm = new Int16Array(buf, 44), rate = new DataView(buf).getUint32(24, true), step = rate / 20, peaks = [];
     for (let i = 0; i < pcm.length; i += step) { let p = 0; for (let j = i; j < Math.min(pcm.length, i + step); j += 4) p = Math.max(p, Math.abs(pcm[j])); peaks.push(p / 32768); }
     return { url: URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })), dur: pcm.length / rate, peaks };
+  }
+  async function prefetchVoice(videoId, version, req, langs) {
+    const key = voiceKey(videoId, version, req);
+    if (prefetchedVoices.has(key)) return;
+    try { const got = await make(req, videoId, version, langs, true); prefetchedVoices.set(key, got); } catch {}
   }
   function unlock() {      // a phone only lets sound start from a touch
     if (unlocked) return;
@@ -443,7 +454,7 @@
         if (a.ended) { sounding = false; off = s.dur; } else if (a.currentSrc === s.url) off = Math.min(a.currentTime, s.dur);
       } else off += passed;
       if (off >= s.dur + s.gap && !sounding) {
-        if (i === segs.length - 1) { p.pause(); return; }
+        if (i === segs.length - 1) { p.pause(); emit('ended'); return; }
         i++; off = 0; start();
       }
       emit('timeupdate');
@@ -1447,6 +1458,7 @@
     if (boarded()) {
       if (!audio.paused) pumpBoard();
       const t = audio.currentTime;
+      if (server().playAllActive?.()) { const left = total() - t; if (left >= 0 && left < Math.min(20, Math.max(5, total() * 0.25))) server().prefetchNext?.(); }
       $('sTime').replaceChildren(clock(t), el('span', 'of', ` / ${clock(total())}`)); $('sTime').dataset.total = String(total()); $('sPlay').classList.toggle('playing', !audio.paused); $('sNow').textContent = '';
       ensureClip(t); screen(); if (openId == null && !$('sTxt').value.trim()) loadBox(boxLine()); else label(lineOf(boxFor));
       draw();
@@ -1473,6 +1485,7 @@
   }
   for (const a of [recorded, live]) ['play', 'pause', 'seeked', 'timeupdate', 'loadedmetadata', 'durationchange'].forEach((e) => a.addEventListener(e, () => a === audio && tick()));
   recorded.addEventListener('play', hush); live.addEventListener('play', hush);
+  live.addEventListener('ended', () => { if (server().playAllActive?.()) server().playAllEnded?.(data?.scene?.id); });
   function unfollow() { if (!follow) return; follow = false; $('sFollow').hidden = false; }
   function jump(dir) {
     const t = audio.currentTime, list = data.lines.map((x, i) => ({ x, i })).filter(({ x }) => asks(x) && !(clean() && x.kind === 'cut'));
@@ -1623,7 +1636,7 @@
     $('sRest').onclick = rest;
     const t = $('sTxt'), ask = $('sAskBtn');
     t.oninput = typed;
-    t.onfocus = () => { if (openId == null && boxLine()) openLine(boxLine(), { keep: true }); };
+    t.onfocus = () => { if (openId == null && boxLine()) { resumeAfterNote = !!server().playAllActive?.() && !audio.paused; openLine(boxLine(), { keep: true }); } };
     const sendBox = async () => { const x = lineOf(boxFor), words = t.value.trim(); if (!x || !words) return t.focus(); ask.disabled = true; try { if (await send(x, words)) emptyBox(); } finally { ask.disabled = false; } };
     server().ways(ask, $('sAskAlt'), ask, sendBox);
     t.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') (e.shiftKey ? $('sAskAlt') : ask).click(); if (e.key === 'Escape') { t.blur(); shut(); } };
@@ -1728,10 +1741,15 @@
       id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
       const language = canTranslate(vid) ? server().preferredLang() : '';
-      const peaksP = vid.startsWith('scene-') ? (server().earlyPeaks?.(vid, language) || server().api(`/api/peaks/${vid}${language === 'eng' ? '?script_lang=en' : ''}`).catch(() => null)) : Promise.resolve(null);
+      const pre = !response && vid.startsWith('scene-') ? server().takePrefetch?.(vid, language) : null;
+      const peaksP = pre?.peaks || (vid.startsWith('scene-') ? (server().earlyPeaks?.(vid, language) || server().api(`/api/peaks/${vid}${language === 'eng' ? '?script_lang=en' : ''}`).catch(() => null)) : Promise.resolve(null));
       if (!keep && vid.startsWith('scene-')) server().loadList().then(() => { if (visit === at && data) renderBoard(); }).catch(() => {});
-      const early = !response ? server().earlyData?.(vid, language) : null;
+      const early = pre ? { script: pre.script, notes: pre.notes } : (!response ? server().earlyData?.(vid, language) : null);
       let [s, n, peaksR] = await Promise.all([response || early?.script || server().api(scriptUrl(key, language)), early?.notes || server().api(notesUrl(language)), peaksP]);
+      if (visit !== at) return;
+      if (!s) s = await (response || server().api(scriptUrl(key, language)));
+      if (!s || visit !== at) return;
+      if (!n) n = await server().api(notesUrl(language));
       if (visit !== at) return;
       if (!s.script.bilingual && canTranslate(vid)) n = await server().api(`/api/notes/${vid}`);
       if (visit !== at) return;
@@ -1791,6 +1809,7 @@
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
       if (visit === at) unlockStage();
       clipArmed = true;
+      if (visit === at && data?.scene && server().playAllReady) server().playAllReady(data.scene.id);
     },
     async note(n) {
       pendingNote = n;
@@ -1804,6 +1823,10 @@
       toNote();
     },
     close() { if (id === null) return; leaveAll(); $('scriptView').hidden = true; },
+    startPlay() { if (data && audio?.play) play(); },
+    isOpen() { return !!data; },
+    unlock() { unlock(); },
+    prefetchVoice,
     cards,
     render,
     async refresh(force = false) {      // replies, taps and script changes made elsewhere

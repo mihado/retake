@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -45,6 +45,13 @@
     now.title = W.map; now.setAttribute('aria-label', `${W.map}: ${now.textContent}`);
     box.querySelectorAll('.sstep').forEach((k) => (k.hidden = !s));
     box.querySelector('.sview')?.remove(); if (s?.films.length) box.prepend(viewSwitch(s));
+    let all = box.querySelector('.splayall');
+    if (!all) {
+      all = el('button', 'splayall', `▶ ${W.playAll}`); all.title = W.playAllTitle; all.setAttribute('aria-label', W.playAll);
+      all.onclick = () => window.RT?.playAllFrom?.(sceneOf()?.id);
+      box.append(all);
+    }
+    all.hidden = !s; all.textContent = `▶ ${W.playAll}`;
   }
   function panel(on) {
     $('sceneMap')?.remove(); $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
@@ -79,5 +86,5 @@
     const all = flat(), i = all.findIndex((s) => s.id === sid), s = (dir > 0 ? all.slice(i + 1) : all.slice(0, i).reverse()).find((x) => x.news);
     return s && vid(s);
   };
-  window.SCENE = { load, header, news, nextNews, filmFor, sceneOf };
+  window.SCENE = { load, header, news, nextNews, filmFor, sceneOf, all: flat, vid };
 })();

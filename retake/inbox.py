@@ -333,6 +333,14 @@ def open_item(project: dict, iid: str) -> None:
             store.jsave(state_path(project), s)
 
 
+def mark_scene_seen(project: dict, sid: str) -> None:
+    key = str(sid).removeprefix('scene-').lower()
+    with _lock:
+        s = state(project)
+        s.setdefault('seen_scenes', {})[key] = time.time()
+        store.jsave(state_path(project), s)
+
+
 def boards(project: dict, items: list, older: list) -> list:
     """A storyboard that "replaces" older items stands for them: one row, their questions on it, their answers
     still kept under their own ids. Returns the rows taken off the list."""
@@ -375,7 +383,8 @@ def waiting(project: dict, rows: list) -> list:
             out.append({'id': iid, 'note': n['id'], 'reply': i, 'choices': replies[i]['choices'], 'title': r.get('title') or v['title'],
                         'question': replies[i].get('text') or (n.get('text') if n.get('kind') == 'agent' else '') or ' | '.join(replies[i]['choices']), 'at': replies[i].get('at', ''),
                         'kind': r.get('kind'), 'version': r.get('version'), 'thumb': r.get('thumb', False), 't': n.get('t'),
-                        'line': n.get('line_id'), 'shot': n.get('shot')})
+                        'line': n.get('line_id'), 'shot': n.get('shot'), 'pic': n.get('pic'), 'of': n.get('of'),
+                        'attach': replies[i].get('attach') or []})
     return sorted(out, key=lambda a: a['at'], reverse=True)
 
 

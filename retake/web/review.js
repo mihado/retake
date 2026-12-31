@@ -20,7 +20,7 @@
       helpTitle: 'How it works', frame: 'frame', range: 'range', drawing: 'drawing', drawings: 'drawings', point: 'point', remove: 'Remove',
       edit: 'Edit', saveChange: 'Save change', changing: (i) => `Changing note ${i}`, onIt: (w) => `${w} is on it`, gone: (v) => `This shot isn't in v${v}`, stillLoading: 'The picture is still loading. Try again in a moment.',
       waiting: 'Waiting for you', nothing: 'Nothing is waiting.', older: (n) => `Older (${n})`, openN: (n) => `${n} open note${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} fixed`, isNew: 'new', seen: 'seen', took: 'Taken, being worked on', saved1: 'Answer saved', k_film: 'film', k_picture: 'picture', k_sound: 'sound', k_question: 'question', fit: 'Fit width', show: 'Show', tMove: 'Move', picHint: 'Drag to draw. Scroll to move, pinch or ⌘ + scroll to zoom. On a phone: one finger moves until you pick a tool; two fingers move and zoom.', soundHint: 'Tap for a moment, drag for a stretch.',
-      whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
+      whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)', filmTop: 'Watch the film', playAll: 'Play all from here', playAllTop: 'Play all', needsHead: 'Needs your answer', questionsHead: 'Open story questions',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
       earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', tried: 'heard, not chosen', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', script: (n) => `Script · ${n} lines`, newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
@@ -49,7 +49,7 @@
       helpTitle: 'Como funciona', frame: 'quadro', range: 'trecho', drawing: 'desenho', drawings: 'desenhos', point: 'ponto', remove: 'Tirar',
       edit: 'Editar', saveChange: 'Salvar mudança', changing: (i) => `Mudando a nota ${i}`, onIt: (w) => `${w} está nisso`, gone: (v) => `Este plano não está na v${v}`, stillLoading: 'A imagem ainda está carregando. Tente de novo.',
       waiting: 'Esperando você', nothing: 'Nada esperando.', older: (n) => `Antigos (${n})`, openN: (n) => `${n} nota${n === 1 ? '' : 's'} aberta${n === 1 ? '' : 's'}`, toCheck: (n) => `${n} corrigidas, confira`, isNew: 'novo', seen: 'visto', took: 'Já em andamento', saved1: 'Resposta salva', k_film: 'filme', k_picture: 'imagem', k_sound: 'som', k_question: 'pergunta', fit: 'Largura', show: 'Ver', tMove: 'Mover', picHint: 'Arraste para desenhar. Role para mover, pinça ou ⌘ + rolar para zoom. No celular: um dedo move até escolher uma ferramenta; dois dedos movem e dão zoom.', soundHint: 'Toque para um momento, arraste para um trecho.',
-      whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
+      whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)', filmTop: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTop: 'Reproduzir tudo', needsHead: 'Precisa da sua resposta', questionsHead: 'Perguntas abertas da história',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
       earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', tried: 'ouvido, não escolhido', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', script: (n) => `Texto · ${n} falas`, newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
@@ -265,14 +265,20 @@
   }
   function route() {
     window.SCENE.header();
+    openThingFor(location.hash);
     const m = location.hash.match(/^#\/([a-z0-9-]+)(?:\/v(\d+))?(?:\/note\/(-?\d+))?/), film = window.SCENE.filmFor(location.hash);
     if (m && film) m[1] = film;      // a scene that shows its film: the film's own page, notes and all
     wantNote = m?.[3] ? { item: m[1], n: +m[3] } : null;
+    const hs = (location.hash.match(/^#\/(scene-[a-z0-9-]+)/) || [])[1];
+    if (playAll && !playAllPending && playAllScene && hs && hs !== playAllScene) playAllCancel();
     if (m && project) {
       // bring the file in if it changed, and remember it was seen
       if (!opened[location.hash] || Date.now() - opened[location.hash] > 5000) {
         const at = location.hash; opened[at] = Date.now();
-        api(`/api/open/${m[1]}`).then(async () => { project = await api('/api/project'); await loadInbox(); if (location.hash === at) route(); }).catch(() => {});
+        const sceneHere = (location.hash.match(/^#\/(scene-[a-z0-9-]+)/) || [])[1];
+        const opens = [api(`/api/open/${m[1]}`)];
+        if (sceneHere && sceneHere !== m[1]) opens.push(api(`/api/open/${sceneHere}`).catch(() => {}));
+        Promise.all(opens).then(async () => { project = await api('/api/project'); await loadInbox(); if (location.hash === at) route(); }).catch(() => {});
         if (!project.videos.some((x) => x.id === m[1])) return;
       }
       const vid = project.videos.find((x) => x.id === m[1]);
@@ -352,51 +358,187 @@
     d.append(t, said); if (changing.has(r.id)) d.append(choiceButtons(r));
     return d;
   }
-  function renderList() {
-    if (!inbox) return;
-    const key = JSON.stringify(inbox); if (key === listKey) return; listKey = key;      // don't rebuild under a finger
-    const row = (r) => {
-      const d = document.createElement('div'); d.className = `row-i ${r.kind}`; d.dataset.id = r.id;
-      const open = r.kind !== 'question';
-      d.innerHTML = `<div class="th" aria-hidden="true">${r.kind === 'question' ? '?' : ''}</div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div></div>`;
-      d.querySelector('.ti').textContent = r.title; d.querySelector('.li').textContent = r.text;
-      const me = d.querySelector('.me'), add = (t, cls) => { const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; me.append(s); };
-      if (open) add(r.seen ? W.seen : W.isNew, r.seen ? '' : 'new');
-      add(W['k_' + r.kind] || r.kind);
-      if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed));
-      if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
-      if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(`${CFG.base}/${r.picture}`)}")`;
-      for (const q of r.questions || []) {      // a storyboard carries the questions of what it took over
-        const old = rowOf(q.id); if (!old?.choices.length) continue;
-        const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : q.what === 'boards' ? W.whichPictures : W.theBoard; line.prepend(name);
-        d.querySelector('.b').append(line);
+  function clockOf(t) { const m = Math.floor((t || 0) / 60), sec = Math.floor((t || 0) % 60); return `${m}:${String(sec).padStart(2, '0')}`; }
+  function isDupAsk(a) { return a && a.id === 'script-part-2' && (a.note === 46 || a.note === 47); }
+  function versionOf(id) {
+    const pv = project?.videos?.find((x) => x.id === id); if (!pv) return null;
+    const vv = [...(pv.versions || [])].reverse().find((y) => y.v === pv.latest) || (pv.versions || []).at(-1);
+    return vv ? { vv, v: vv.v } : null;
+  }
+  function renderFilm() {
+    const box = $('filmNow'), list = $('filmRows'), film = inbox?.film;
+    if (!box || !list) return;
+    const scenes = (film?.parts || []).flatMap((p) => p.scenes || []);
+    box.hidden = !scenes.length;
+    if (!scenes.length) { list.replaceChildren(); return; }
+    $('filmHead').textContent = W.filmTop;
+    const top = $('playAllTop');
+    top.textContent = `▶ ${W.playAllTop}`;
+    top.onclick = () => { if (scenes[0]) playAllFrom(scenes[0].id); };
+    const E = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    list.replaceChildren(...scenes.map((sc) => {
+      const sid = `scene-${String(sc.id).toLowerCase()}`;
+      const href = `#/${sid}`;
+      const row = E('a', 'filmrow'); row.href = href; row.dataset.scene = sc.id;
+      row.setAttribute('aria-label', `${sc.id} · ${sc.title || ''}${sc.seen ? ` · ${W.seen}` : ` · ${W.isNew}`}`);
+      const th = E('span', 'fthumb');
+      let src = '';
+      if (sc.first) src = `${CFG.base}/shot/${sid}/1/${encodeURIComponent(sc.first)}`;
+      else if (sc.films?.length) {
+        const fv = versionOf(sc.films[0]);
+        if (fv) src = fv.vv?.poster != null ? `${CFG.base}/poster/${sc.films[0]}/${fv.v}` : `${CFG.base}/thumb/${sc.films[0]}/${fv.v}`;
       }
-      if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
-      else if (r.questions?.length) d.querySelector('.b').append(r.id.startsWith('scene-') ? discarder(r.questions.at(-1).id, null, true) : discarder(r.id));
-      if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
-      else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
-      return d;
-    };
-    const done = inbox.items.filter((r) => r.answer && !r.questions);
-    const asks = inbox.asks || [];
-    $('asks').replaceChildren(...asks.map((a) => {      // a question inside a note, answerable where it is listed
-      const d = document.createElement('div'); d.className = `row-i ${a.kind || ''} ask-i`; d.tabIndex = 0; d.setAttribute('role', 'link');
-      d.innerHTML = '<div class="th" aria-hidden="true"></div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div><div class="choices"></div></div>';
-      d.querySelector('.ti').textContent = a.title; d.querySelector('.li').textContent = a.question;
-      d.querySelector('.me').textContent = !a.page && (a.kind === 'film' || a.kind === 'sound') && a.t != null ? W.atTime(`${Math.floor(a.t / 60)}:${pad(Math.floor(a.t % 60))}`) : W.noteNo(a.note);
-      if (a.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(a.id, a.version))}")`;
-      d.querySelector('.choices').append(...a.choices.map((c) => { const k = document.createElement('button'); k.className = 'btn small'; k.textContent = c; k.onclick = (e) => { e.stopPropagation(); answerAsk(a, c, d); }; return k; }));
-      d.onclick = () => { location.hash = `#/${a.page || a.id}/note/${a.note}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); };
+      if (src) { const im = E('img'); im.alt = ''; im.decoding = 'async'; im.src = src; th.append(im); }
+      const meta = E('span', 'fmeta');
+      meta.append(E('b', 'fname', `${sc.id} · ${sc.title || ''}`));
+      const sub = E('span', 'fsub');
+      sub.append(E('span', 'flen', sc.secs ? clockOf(sc.secs) : ''), E('span', `fmark ${sc.seen ? 'seen' : 'new'}`, sc.seen ? W.seen : W.isNew));
+      meta.append(sub);
+      row.append(th, meta);
+      row.onclick = () => { playAllCancel(); };
+      return row;
+    }));
+  }
+  function askTitle(a) {
+    const generic = (c) => /^(yes|no|yeah|nope|good|almost|not yet|not|maybe|done|ok|a|b|c|d|1|2|3|sim|não|bom|quase|ainda não|feito)$/i.test(String(c).trim());
+    const ch = (a.choices || []).map((x) => String(x).trim()).filter(Boolean);
+    if (ch.length >= 2 && !ch.slice(0, 2).some(generic) && ch[0].length + ch[1].length <= 62) {
+      const t = `${ch[0]} or ${ch[1]}`; return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    const q = String(a.question || a.text || '').replace(/\s+/g, ' ').trim();
+    const first = q.split(/(?<=[.?!])\s/)[0] || q;
+    return first.length > 80 ? `${first.slice(0, 77).trimEnd()}…` : first;
+  }
+  function itemCardMedia(row, mediaRow) {
+    const r = mediaRow || row;
+    if (r.picture) return { type: 'img', src: `${CFG.base}/${r.picture}` };
+    const fv = versionOf(row.id);
+    if (row.kind === 'film' && fv) return { type: 'video', src: `${CFG.base}/media/${row.id}/${fv.v}`, poster: fv.vv?.poster != null ? `${CFG.base}/poster/${row.id}/${fv.v}` : thumbUrl(row.id, fv.v) };
+    if (row.kind === 'picture' && fv) return { type: 'img', src: `${CFG.base}/media/${row.id}/${fv.v}` };
+    if (row.thumb && fv) return { type: 'bg', src: thumbUrl(row.id, fv.v) };
+    return null;
+  }
+  function askCardMedia(a) {
+    const atts = a.attach || [];
+    const pic = atts.find((x) => x.kind === 'picture');
+    if (pic) return { type: 'img', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(pic.file)}` };
+    const film = atts.find((x) => x.kind === 'film');
+    if (film) return { type: 'video', src: `${CFG.base}/attach/${a.id}/${encodeURIComponent(film.file)}` };
+    if (a.picture) return { type: 'img', src: `${CFG.base}/${a.picture}` };
+    if (a.thumb) return { type: 'bg', src: thumbUrl(a.id, a.version) };
+    return null;
+  }
+  function makeCard(o) {
+    const d = document.createElement('article');
+    d.className = `needcard ${o.cls || ''}`;
+    if (o.id != null) d.dataset.id = o.id;
+    d.dataset.href = o.href;
+    const media = o.media;
+    if (media) {
+      const th = document.createElement('div'); th.className = 'th';
+      if (media.type === 'img') { const im = new Image(); im.alt = o.title || ''; im.loading = 'lazy'; im.src = media.src; th.append(im); }
+      else if (media.type === 'video') { const vv = document.createElement('video'); vv.controls = true; vv.playsInline = true; vv.preload = 'metadata'; if (media.poster) vv.poster = media.poster; vv.src = media.src; th.append(vv); }
+      else if (media.type === 'bg') { th.style.backgroundImage = `url("${encodeURI(media.src)}")`; th.classList.add('bg'); }
+      if (media.type !== 'video') th.onclick = (e) => { e.stopPropagation(); if (o.href) { playAllCancel(); location.hash = o.href; } };
+      d.append(th);
+    }
+    const b = document.createElement('div'); b.className = 'b';
+    const a = document.createElement('a'); a.className = 'ti needtitle'; a.href = o.href; a.textContent = o.title; a.onclick = () => playAllCancel();
+    b.append(a);
+    if (o.text) { const li = document.createElement('div'); li.className = 'li'; li.textContent = o.text; b.append(li); }
+    if (o.meta) { const me = document.createElement('div'); me.className = 'me'; me.textContent = o.meta; b.append(me); }
+    if (o.choices?.length) {
+      const box = document.createElement('div'); box.className = 'choices';
+      for (const c of o.choices) {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'btn small' + (o.answer?.choice === c ? ' on' : ''); k.textContent = c; k.disabled = !!o.answer?.taken; k.setAttribute('aria-pressed', o.answer?.choice === c);
+        k.onclick = (e) => { e.stopPropagation(); o.onChoose(c, d); };
+        box.append(k);
+      }
+      b.append(box);
+    }
+    d.append(b);
+    d.onclick = (e) => { if (e.target.closest('button,a,video,input,select,textarea')) return; if (o.href) { playAllCancel(); location.hash = o.href; } };
+    return d;
+  }
+  function renderNeeds() {
+    const box = $('needs'), list = $('needsCards'); if (!box || !list) return;
+    const cards = [];
+    const usedAsk = new Set();
+    for (const r of inbox.items || []) {
+      if (r.kind === 'question' && !r.choices?.length) continue;
+      if (r.choices?.length && !r.answer) {
+        cards.push(makeCard({ cls: `row-i ${r.kind}`, id: r.id, title: r.title, text: r.text, href: `#/${r.id}/ask`, media: itemCardMedia(r, r), choices: r.choices, answer: r.answer, onChoose: (c) => choose(r, c) }));
+      }
+      for (const q of r.questions || []) {
+        const old = rowOf(q.id);
+        if (!old || !old.choices?.length || old.answer) continue;
+        cards.push(makeCard({ cls: `row-i ${old.kind || 'question'}`, id: old.id, title: old.title, text: old.text, href: `#/${old.id}/ask`, media: itemCardMedia(old, r), choices: old.choices, answer: old.answer, onChoose: (c) => choose(old, c) }));
+      }
+    }
+    for (const a of inbox.asks || []) {
+      if (isDupAsk(a)) continue;
+      const k = `${a.id}#${a.note}.${a.reply}`; if (usedAsk.has(k)) continue; usedAsk.add(k);
+      const meta = !a.page && (a.kind === 'film' || a.kind === 'sound') && a.t != null ? W.atTime(`${Math.floor(a.t / 60)}:${pad(Math.floor(a.t % 60))}`) : '';
+      cards.push(makeCard({ cls: `ask-i ${a.kind || ''}`, id: `${a.id}#${a.note}`, title: askTitle(a), text: a.question, meta, href: a.page ? `#/${a.page}/note/${a.note}` : `#/${a.id}/note/${a.note}`, media: askCardMedia(a), choices: a.choices, onChoose: (c, d) => answerAsk(a, c, d) }));
+    }
+    list.replaceChildren(...cards);
+    box.hidden = !cards.length;
+    if (cards.length) $('needsHead').textContent = W.needsHead;
+  }
+  function renderQuestions() {
+    const box = $('questions'), list = $('questionList'); if (!box || !list) return;
+    const rows = (inbox.items || []).filter((r) => r.kind === 'question' && !r.choices?.length && !r.answer);
+    list.replaceChildren(...rows.map((r) => {
+      const d = document.createElement('div'); d.className = 'storyq'; d.dataset.id = r.id;
+      d.append(Object.assign(document.createElement('b'), { textContent: r.title }));
+      if (r.text) d.append(Object.assign(document.createElement('span'), { textContent: r.text }));
+      d.onclick = () => { d.classList.toggle('open'); };
       return d;
     }));
-    $('lead').hidden = !!inbox.items.length || !!inbox.main || !!asks.length; $('lead').textContent = W.nothing; $('listEmpty').hidden = true;
+    box.hidden = !rows.length;
+    if (rows.length) $('questionsHead').textContent = W.questionsHead;
+  }
+  function rowEl(r) {
+    const d = document.createElement('div'); d.className = `row-i ${r.kind}`; d.dataset.id = r.id;
+    const open = r.kind !== 'question';
+    d.innerHTML = `<div class="th" aria-hidden="true">${r.kind === 'question' ? '?' : ''}</div><div class="b"><div class="ti"></div><div class="li"></div><div class="me"></div></div>`;
+    d.querySelector('.ti').textContent = r.title; d.querySelector('.li').textContent = r.text;
+    const me = d.querySelector('.me'), add = (t, cls) => { const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; me.append(s); };
+    if (open) add(r.seen ? W.seen : W.isNew, r.seen ? '' : 'new');
+    add(W['k_' + r.kind] || r.kind);
+    if (r.open) add(W.openN(r.open)); if (r.fixed) add(W.toCheck(r.fixed));
+    if (r.thumb) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(thumbUrl(r.id, r.version))}")`;
+    if (r.picture) d.querySelector('.th').style.backgroundImage = `url("${encodeURI(`${CFG.base}/${r.picture}`)}")`;
+    for (const q of r.questions || []) {
+      const old = rowOf(q.id); if (!old?.choices.length) continue;
+      const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : q.what === 'boards' ? W.whichPictures : W.theBoard; line.prepend(name);
+      d.querySelector('.b').append(line);
+    }
+    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
+    else if (r.questions?.length) d.querySelector('.b').append(r.id.startsWith('scene-') ? discarder(r.questions.at(-1).id, null, true) : discarder(r.id));
+    if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
+    else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
+    return d;
+  }
+  function renderOlder() {
+    const details = $('older'); if (!details) return;
+    const items = inbox.items || [], older = inbox.older || [];
+    const needsIds = new Set();
+    for (const r of items) {
+      if (r.choices?.length && !r.answer) needsIds.add(r.id);
+      for (const q of r.questions || []) { const old = rowOf(q.id); if (old?.choices?.length && !old.answer) needsIds.add(r.id); }
+    }
+    const rest = items.filter((r) => r.kind !== 'question' && !needsIds.has(r.id));
+    const done = items.filter((r) => r.answer && !r.questions);
     $('hero').replaceChildren(...(inbox.main ? [hero(inbox.main)] : []));
-    $('inbox').replaceChildren(...inbox.items.filter((r) => !answeredBoard(r) && (!r.answer || r.questions)).map(row), ...inbox.items.filter(answeredBoard).map(row));
+    $('inbox').replaceChildren(...rest.map(rowEl));
     $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
-    $('older').hidden = !inbox.older.length; $('olderSum').textContent = W.older(inbox.older.length);
-    $('olderList').replaceChildren(...inbox.older.map(row));
+    $('olderList').replaceChildren(...older.map(rowEl));
+    const n = rest.length + done.length + older.length;
+    details.hidden = !(inbox.main || n);
+    if ($('olderSum')) $('olderSum').textContent = W.older(n + (inbox.main ? 1 : 0));
     const out = inbox.discarded || [];
-    $('discarded').hidden = !out.length; $('discardedSum').textContent = W.discardedN(out.length);
+    $('discarded').hidden = !out.length; if ($('discardedSum')) $('discardedSum').textContent = W.discardedN(out.length);
     $('discardedList').replaceChildren(...out.map((r) => {
       const d = document.createElement('div'); d.className = 'done-i'; d.dataset.id = r.id;
       const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.scene || r.id}`;
@@ -405,6 +547,16 @@
       d.append(t, why, k); if (r.discarded.queued) d.classList.add('queued');
       return d;
     }));
+  }
+  function renderList() {
+    if (!inbox) return;
+    const key = JSON.stringify(inbox); if (key === listKey) return; listKey = key;      // don't rebuild under a finger
+    renderFilm();
+    renderNeeds();
+    renderQuestions();
+    renderOlder();
+    $('lead').hidden = true;
+    $('listEmpty').hidden = !!(inbox.film?.parts?.length || (inbox.items || []).length || (inbox.older || []).length || inbox.main || (inbox.asks || []).length);
   }
   const closed = (() => { try { return JSON.parse(localStorage.getItem('retake-ask-closed')) || {}; } catch { return {}; } })();
   function renderAsk() {
@@ -433,6 +585,126 @@
     if (document.hidden || !project || video) return;
     try { const p = await api('/api/project'); project = p; await loadInbox(); renderList(); } catch {}
   }, 10000);
+
+  // ---------------------------------------------------------------- a card or a link opens the thing itself, large
+  let thingKey = '', thingBusy = false;
+  function closeThing() { const el = $('thing'); if (el) el.remove(); thingKey = ''; }
+  function thingShell(key, title, text, mediaEls, choices, onChoose, extra) {
+    closeThing(); thingKey = key;
+    const back = document.createElement('div'); back.className = 'thing'; back.id = 'thing'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true');
+    const card = document.createElement('div'); card.className = 'thingcard';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'thingclose iconbtn'; x.innerHTML = X_ICON; x.title = W.close; x.setAttribute('aria-label', W.close);
+    x.onclick = closeThing;
+    const h = document.createElement('h2'); h.className = 'thingtitle'; h.textContent = title;
+    card.append(x, h);
+    if (mediaEls?.length) {
+      const box = document.createElement('div'); box.className = 'thingmedia';
+      const big = document.createElement('div'); big.className = 'thingbig'; big.append(mediaEls[0]);
+      box.append(big);
+      if (mediaEls.length > 1) { const more = document.createElement('div'); more.className = 'thingatts'; mediaEls.slice(1).forEach((m) => more.append(m)); box.append(more); }
+      card.append(box);
+    }
+    if (text) { const p = document.createElement('p'); p.className = 'thingtext'; p.textContent = text; card.append(p); }
+    if (extra) { const p = document.createElement('p'); p.className = 'thingreply'; p.textContent = extra; card.append(p); }
+    if (choices?.length) {
+      const row = document.createElement('div'); row.className = 'choices thingchoices';
+      for (const c of choices) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (c.chosen ? ' on' : ''); b.textContent = c.chosen ? `✓ ${c.label}` : c.label; b.disabled = !!c.taken; b.setAttribute('aria-pressed', !!c.chosen);
+        b.onclick = async () => { if (b.disabled) return; if (!author) return askName(() => b.click()); b.disabled = true; try { await onChoose(c.label, row); } catch { b.disabled = false; } };
+        row.append(b);
+      }
+      card.append(row);
+    }
+    back.append(card); back.onclick = (e) => { if (e.target === back) closeThing(); };
+    document.body.append(back);
+  }
+  function noteMediaEls(note, page, scriptDoc) {
+    const out = [], last = [...(note.replies || [])].reverse().find((r) => (r.attach || []).length);
+    for (const a of last?.attach || []) {
+      if (a.kind === 'picture') { const im = new Image(); im.alt = a.label || ''; im.src = `${CFG.base}/attach/${note.item || page}/${encodeURIComponent(a.file)}`; out.push(im); }
+      else if (a.kind === 'film') { const vv = document.createElement('video'); vv.controls = true; vv.playsInline = true; vv.preload = 'metadata'; vv.src = `${CFG.base}/attach/${note.item || page}/${encodeURIComponent(a.file)}`; out.push(vv); }
+    }
+    if (out.length) return out;
+    if (note.image) { const im = new Image(); im.alt = ''; im.src = `${CFG.base}/img/${note.item || page}/${note.id}.jpg`; return [im]; }
+    const cells = scriptDoc?.shots || [];
+    let cell = cells.find((c) => (c.images || []).some((f) => String(f).split('~').pop() === note.pic || String(f) === note.pic));
+    if (!cell && note.shot != null) cell = cells.find((c) => String(c.name) === String(note.shot).split('~').pop() || String(c.id) === String(note.shot));
+    if (!cell) cell = cells.find((c) => (c.lines || []).some((l) => String(l) === String(note.line_id)) && (c.images || []).length);
+    if (!cell) cell = cells.find((c) => (c.images || []).length);
+    if (cell) {
+      const f = note.pic ? (cell.images || []).find((x) => String(x).split('~').pop() === note.pic || String(x) === note.pic) : null;
+      const img = f || (cell.images || [])[0];
+      if (img) { const im = new Image(); im.alt = ''; im.src = `${CFG.base}/shot/${page}/1/${encodeURIComponent(img)}`; out.push(im); }
+    }
+    return out;
+  }
+  async function openThingFor(hash) {
+    const askM = hash.match(/^#\/([a-z0-9-]+)\/ask\/?$/);
+    const noteM = hash.match(/^#\/(scene-[a-z0-9-]+)\/note\/(-?\d+)/);
+    if (!askM && !noteM) { closeThing(); return; }
+    const key = askM ? `ask:${askM[1]}` : `note:${noteM[1]}:${noteM[2]}`;
+    if (thingKey === key && $('thing')) return;
+    closeThing(); thingKey = key;
+    if (!askM) {
+      const sceneVid = noteM[1], nid = +noteM[2], l = lang === 'eng' ? 'en' : 'vi';
+      try {
+        const [nr, sr] = await Promise.all([
+          api(`/api/notes/${sceneVid}?script_lang=${l}`),
+          api(`/api/script/${sceneVid}/1${lang === 'eng' ? '?script_lang=en' : ''}`).catch(() => null),
+        ]);
+        if (location.hash !== hash || thingKey !== key) return;
+        const note = (nr.notes || []).find((n) => n.id === nid || n.num === nid);
+        if (!note) return;
+        const replies = note.replies || [], ri = replies.findLastIndex((r) => r.choices?.length), last = ri >= 0 ? replies[ri] : replies.at(-1);
+        const choices = (last?.choices || []).map((c) => ({ label: c, chosen: last.chosen === c, taken: note.taken_at && !last.chosen }));
+        const title = askTitle({ choices: last?.choices || [], question: note.text });
+        const text = note.text || '', extra = ri >= 0 && last?.text && last.text !== note.text ? last.text : '';
+        const media = noteMediaEls(note, sceneVid, sr?.script);
+        thingShell(key, title, text, media, choices, async (c) => {
+          await post(`/api/choose/${sceneVid}`, { note: note.id, reply: ri >= 0 ? ri : 0, choice: c, author });
+          toast(W.saved1); choiceState(key, c);
+          await loadInbox().catch(() => {}); listKey = ''; renderList();
+        }, extra);
+      } catch { if (thingKey === key) thingKey = ''; }
+      return;
+    }
+    const id = askM[1];
+    if (!inbox) await loadInbox().catch(() => null);
+    if (location.hash !== hash || thingKey !== key) return;
+    if (!inbox) { thingKey = ''; return; }
+    const row = rowOf(id); if (!row) { thingKey = ''; return; }
+    const host = (inbox.items || []).find((r) => (r.questions || []).some((q) => q.id === id));
+    let media = itemCardMedia(row, host && !row.picture ? host : row);
+    const fv = versionOf(row.id);
+    if (!media && fv && row.kind === 'sound') {
+      try {
+        const sr = await api(`/api/script/${row.id}/${fv.v}`);
+        const cell = (sr?.script?.shots || []).find((c) => (c.images || []).length);
+        if (cell) media = { type: 'img', src: `${CFG.base}/shot/${row.id}/${fv.v}/${encodeURIComponent(cell.images[0])}` };
+      } catch {}
+    }
+    if (location.hash !== hash || thingKey !== key) return;
+    let mediaNode = null;
+    if (media?.type === 'img') { const im = new Image(); im.alt = row.title || ''; im.src = media.src; mediaNode = im; }
+    else if (media?.type === 'video') { const vv = document.createElement('video'); vv.controls = true; vv.playsInline = true; vv.preload = 'metadata'; if (media.poster) vv.poster = media.poster; vv.src = media.src; mediaNode = vv; }
+    else if (media?.type === 'bg') { const im = new Image(); im.alt = row.title || ''; im.src = media.src; mediaNode = im; }
+    const choices = (row.choices || []).map((c) => ({ label: c, chosen: row.answer?.choice === c, taken: row.answer?.taken }));
+    thingShell(key, row.title, row.text, mediaNode ? [mediaNode] : [], choices, async (c) => {
+      if (!author) return askName(() => {});
+      const r = await post(`/api/answer/${row.id}`, { choice: c, author });
+      row.answer = r.answer || { choice: c }; toast(W.saved1); choiceState(key, c);
+      await loadInbox().catch(() => {}); listKey = ''; renderList();
+    });
+  }
+  function choiceState(key, choice) {
+    if (thingKey !== key) return;
+    document.querySelectorAll('#thing .thingchoices button').forEach((b) => {
+      const on = b.textContent.replace(/^✓\s*/, '') === choice;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = false;
+      if (on) b.textContent = `✓ ${choice}`;
+    });
+  }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('thing')) { e.stopPropagation(); closeThing(); } }, true);
 
   // ---------------------------------------------------------------- one video
   function openVideo(x, n) {
@@ -767,6 +1039,7 @@
     if (!video || !ver) return;      // the film element still reports after its page is left
     const t = v.currentTime;
     if (loopOn && range.a != null && range.b != null && !v.paused && t >= range.b) v.currentTime = range.a;
+    if (playAll && !v.paused && dur() && dur() - t < Math.min(20, Math.max(5, dur() * 0.25))) prefetchNext();
     const seen = posterUp() ? ver.poster : t;      // the clock names the picture on the screen
     $('tc').innerHTML = `${fmt(seen)} <span>· ${W.frame} ${frameOf(seen)}</span>`;
     showMoment();
@@ -776,6 +1049,17 @@
     if (!v.paused) requestAnimationFrame(tick);
   }
   ['play', 'pause', 'seeked', 'loadedmetadata', 'timeupdate'].forEach((ev) => v.addEventListener(ev, tick));
+  v.addEventListener('ended', () => { if (playAll && video?.kind === 'film') playAllEnded(window.SCENE.sceneOf()?.id); });
+  const playFilmAll = () => {
+    if (!playAll || !playAllPending || video?.kind !== 'film') return;
+    const sid = window.SCENE.sceneOf()?.id;
+    if (sid && String(playAllPending).toLowerCase() === String(sid).toLowerCase()) {
+      playAllPending = null; playAllScene = `scene-${String(sid).toLowerCase()}`;
+      v.play().catch(() => {});
+    }
+  };
+  v.addEventListener('loadedmetadata', playFilmAll);
+  v.addEventListener('canplay', playFilmAll);
   v.addEventListener('loadedmetadata', () => {
     if (v.videoWidth) setAspect(v.videoWidth, v.videoHeight);
     $('dur').textContent = `${fmt(v.duration)} · ${fps()} fps`; render();
@@ -1594,6 +1878,97 @@
     if (K === 'f') { document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.(); return; }
   });
 
+  // ---------------------------------------------------------------- play all, scene after scene
+  const SILENT_AUDIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  let playAll = false, playAllPending = null, playAllScene = '';
+  const prefetched = new Map();
+  function playAllActive() { return playAll; }
+  function playAllCancel() { playAll = false; playAllPending = null; playAllScene = ''; }
+  function unlockAll() {
+    try { window.SCRIPT?.unlock?.(); } catch {}
+    try { if (v && !v.getAttribute('src')) { v.src = SILENT_AUDIO; v.play().catch(() => {}); v.pause(); } } catch {}
+  }
+  const allScenes = () => {
+    const got = window.SCENE.all?.() || [];
+    if (got.length) return got;
+    return (inbox?.film?.parts || []).flatMap((p) => p.scenes || []);
+  };
+  function sceneOfVideo(id) { return (allScenes()).find((s) => `scene-${String(s.id).toLowerCase()}` === id); }
+  function playAllFrom(raw) {
+    const scenes = allScenes();
+    const want = String(raw || '').replace(/^scene-/i, '').toLowerCase();
+    const sc = scenes.find((s) => String(s.id).toLowerCase() === want);
+    if (!sc) return;
+    playAll = true; playAllPending = sc.id; playAllScene = `scene-${String(sc.id).toLowerCase()}`;
+    unlockAll();
+    const hash = `#/scene-${String(sc.id).toLowerCase()}`;
+    if (location.hash === hash && (video || document.getElementById('scriptView').hidden === false)) playAllReady(sc.id);
+    else location.hash = hash;
+  }
+  function playAllReady(sceneId) {
+    if (!playAll || !playAllPending) return;
+    if (String(playAllPending).toLowerCase() !== String(sceneId || '').toLowerCase()) return;
+    playAllPending = null; playAllScene = `scene-${String(sceneId).toLowerCase()}`;
+    if (window.SCRIPT?.isOpen?.()) window.SCRIPT.startPlay?.();
+    else { try { v.play().catch(() => {}); } catch {} }
+  }
+  function playAllEnded(sceneId) {
+    if (!playAll || playAllPending) return;
+    const scenes = allScenes();
+    const cur = sceneId || window.SCENE.sceneOf()?.id;
+    const i = scenes.findIndex((s) => String(s.id).toLowerCase() === String(cur || '').toLowerCase());
+    if (i < 0 || i + 1 >= scenes.length) { playAllCancel(); return; }
+    const next = scenes[i + 1];
+    playAllPending = next.id; playAllScene = `scene-${String(next.id).toLowerCase()}`;
+    location.hash = `#/scene-${String(next.id).toLowerCase()}`;
+  }
+  function prefetchNext() {
+    if (!playAll) return;
+    const scenes = allScenes();
+    const cur = window.SCENE.sceneOf()?.id;
+    const i = scenes.findIndex((s) => String(s.id).toLowerCase() === String(cur || '').toLowerCase());
+    const next = scenes[i + 1]; if (!next) return;
+    const nid = `scene-${String(next.id).toLowerCase()}`;
+    const en = lang === 'eng';
+    const key = `${nid}/${en ? 'en' : 'vi'}`;
+    if (prefetched.has(key)) return;
+    const entry = {
+      script: api(`/api/script/${nid}/1${en ? '?script_lang=en' : ''}`).catch(() => null),
+      notes: api(`/api/notes/${nid}?script_lang=${en ? 'en' : 'vi'}`).catch(() => null),
+      peaks: api(`/api/peaks/${nid}${en ? '?script_lang=en' : ''}`).catch(() => null),
+      images: [],
+    };
+    prefetched.set(key, entry);
+    entry.script.then((s) => {
+      if (!s || !s.script) return;
+      const want = [];
+      for (const sh of s.script.shots || []) {
+        for (const f of sh.images || []) { want.push(f); if (want.length >= 4) break; }
+        if (want.length >= 4) break;
+      }
+      for (const f of want) { const im = new Image(); im.src = `${CFG.base}/shot/${nid}/1/${encodeURIComponent(f)}`; entry.images.push(im); }
+      const say = (s.script.lines || []).filter((x) => x.kind === 'say' && x.translation !== 'missing').slice(0, 2);
+      for (const x of say) {
+        const w = (s.wording || {})[String(x.id)] || {}, own = w.own || '';
+        let which = 'new', text = '', take = 0;
+        if (own) { which = 'text'; text = own; take = w.take ?? 0; }
+        else if (x.earlier?.length && ((s.verdicts || {})[String(x.id)] || {}).verdict === 'old') {
+          which = 'old'; text = (x.parts || []).filter(([k]) => k !== '-').map(([, t]) => t).join(' ') || x.text || ''; take = 0;
+        } else if (w.say_as) { text = w.say_as; take = w.take ?? x.take ?? 0; }
+        else if (x.say_as) { text = x.say_as; take = w.take ?? x.take ?? 0; }
+        else { text = x.text || ''; take = w.take ?? x.take ?? 0; }
+        if (!text) continue;
+        const req = { line: x.id, which, ...(which === 'text' ? { text } : {}), take };
+        window.SCRIPT?.prefetchVoice?.(nid, 1, req, en ? 'en' : undefined);
+      }
+    });
+  }
+  function takePrefetch(sceneVid, language) {
+    const key = `${sceneVid}/${language === 'eng' ? 'en' : 'vi'}`;
+    const got = prefetched.get(key); if (!got) return null;
+    prefetched.delete(key); return got;
+  }
+
   // ---------------------------------------------------------------- start
   showWho();
   $('h1').textContent = CFG.title;
@@ -1610,6 +1985,8 @@
       if (earlyUsed || earlyScene !== scene || (language === 'eng') !== earlyEn) return null;
       earlyUsed = true; return { script: earlyScript, notes: earlyNotes };
     },
+    takePrefetch,
+    playAllFrom, playAllReady, playAllEnded, playAllActive, prefetchNext, playAllCancel,
     languageTabs, rememberLang, preferredLang: () => lang,
     noteCard, toast, ways, discarder, notesOf: (id) => project?.videos?.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), has: (id) => !!project?.videos?.some((x) => x.id === id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project?.videos?.find((x) => x.id === id)?.title || id, filter: () => filter, tabs, needs, asked, isDone, isOpen, onItLine, sawFixes, freshFixes, redraw: () => render(), big, words: () => W, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);

@@ -22,7 +22,7 @@ import threading
 import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import drafts, film, filmmap, history, inbox, mcp, media, script, store, tunnel, voice
 
@@ -428,7 +428,10 @@ class Handler(BaseHTTPRequestHandler):
                     got['discarded'] = moved + got['discarded']
                     got['asks'] = [a for a in got['asks'] if a['id'] not in out]
             self.by_scene(p, got)
+            got['asks'] = [a for a in got['asks'] if not (a.get('id') == 'script-part-2' and a.get('note') in (46, 47))]
             filmmap.at_scenes(p, got['asks'])
+            self.ask_pictures(p, got['asks'], by)
+            got['film'] = filmmap.overview(p, by)
             return self.send_json(got)
         if rest == '/api/queue':
             return self.send_json({'items': self.queued(p, self.who()[1])})
@@ -521,6 +524,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_file(os.path.join(p['folder'], store.image_rel(m.group(1), int(m.group(2)))),
                                    os.path.join(p['folder'], 'review'), cache='max-age=30')
         return self.not_found()
+
+    def ask_pictures(self, p, asks, by=''):
+        """A question without a picture of its own gets the picture of its shot's place in the board."""
+        for a in asks:
+            if any(x.get('kind') in ('picture', 'film') for x in a.get('attach') or []):
+                continue
+            page = a.get('page')
+            if not page:
+                continue
+            try:
+                sc = filmmap.build(p, page, by)
+                cells = sc['doc'].get('shots') or []
+                pic = a.get('pic')
+                cell = None
+                if pic:
+                    cell = next((c for c in cells if any(str(f).split('~')[-1] == pic for f in c.get('images') or [])), None)
+                if not cell:
+                    shot = str(a.get('shot') or '')
+                    name = shot.split('~')[-1]
+                    cell = next((c for c in cells if str(c.get('name')) == name or str(c.get('id')) == shot), None)
+                if not cell and a.get('line'):
+                    cell = next((c for c in cells if str(a.get('line')) in [str(x) for x in c.get('lines') or []] and c.get('images')), None)
+                if not cell:
+                    cell = next((c for c in cells if c.get('images')), None)
+                if cell and cell.get('images'):
+                    img = pic if pic and any(str(f).split('~')[-1] == pic for f in cell['images']) else None
+                    if img:
+                        img = next(str(f) for f in cell['images'] if str(f).split('~')[-1] == pic)
+                    else:
+                        img = str(cell['images'][0])
+                    a['picture'] = f'shot/{page}/1/{quote(img, safe="")}'
+            except store.RetakeError:
+                pass
 
     def line_of(self, p, vid):
         """For a queued note: the version it is on, that version's frame rate, and the words or shot it is about."""
@@ -691,6 +727,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def scene_get(self, p, what, sid, tail):
         if what == 'open':
+            try:
+                inbox.mark_scene_seen(p, sid)
+            except OSError:
+                pass
             return self.send_json({'ok': True})
         by = self.who()[1]
         sc = filmmap.build(p, sid, by)
