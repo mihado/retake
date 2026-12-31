@@ -33,18 +33,20 @@
   let shownNow = null, shownToken = '', showKind = 'none';
   const imgCache = new Map(), prefetchMap = new Map(), prefetchDone = new Set(), prefetchRunning = new Set();
   let prefetchActive = 0, prefetchTimer = null, lastSchedAt = 0, nextSceneStarted = false;
-  let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null;
+  let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null, loadedBoard = '';
   const prefetchedVoices = new Map(); let resumeAfterNote = false;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
   const narrow = matchMedia('(max-width: 900px)');
+  const hashBoard = () => { const q = (location.hash.split('?')[1] || ''); const v = new URLSearchParams(q).get('board'); return v && /^\d+$/.test(v) ? v : ''; };
   const langKey = () => workId + (data?.translation ? '-en' : '');
   const keepEdits = () => { try { edits.size ? localStorage.setItem(`retake-edits-${langKey()}`, JSON.stringify([...edits])) : localStorage.removeItem(`retake-edits-${langKey()}`); } catch {} };
   const dropEdit = (key) => { edits.delete(key); keepEdits(); };
   const scriptLang = () => data?.translation ? 'en' : undefined;
   async function post(path, body) {
     const at = visit;
-    const result = await server().post(path, { ...body, script_lang: scriptLang() });
+    const bv = hashBoard();
+    const result = await server().post(path, { ...body, script_lang: scriptLang(), ...(bv ? { board_version: +bv } : {}) });
     if (at !== visit) throw new DOMException('Script changed', 'AbortError');
     return result;
   }
@@ -1889,13 +1891,23 @@
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
     allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
   }
-  const scriptUrl = (key, lang) => `/api/script/${key}${lang === 'eng' ? '?script_lang=en' : ''}`;
+  const scriptUrl = (key, lang) => {
+    const q = new URLSearchParams(); if (lang === 'eng') q.set('script_lang', 'en');
+    if (key.startsWith('scene-') && hashBoard()) q.set('board', hashBoard());
+    return `/api/script/${key}${q.size ? '?' + q : ''}`;
+  };
+  const peaksUrl = (key, language) => {
+    const q = new URLSearchParams(); if (language === 'eng') q.set('script_lang', 'en');
+    if (key.startsWith('scene-') && hashBoard()) q.set('board', hashBoard());
+    return `/api/peaks/${key}${q.size ? '?' + q : ''}`;
+  };
   const canTranslate = (item) => /^(script-part-[1-9]|scene-[a-z0-9-]+)$/.test(item);
   function notesUrl(language, include = pendingNote) {
     const params = new URLSearchParams();
     if (canTranslate(vid)) {
       params.set('script_lang', language === 'eng' ? 'en' : 'vi');
       if (include != null) params.set('include_note', include);
+      if (vid.startsWith('scene-') && hashBoard()) params.set('board', hashBoard());
     }
     return `/api/notes/${vid}${params.size ? '?' + params : ''}`;
   }
@@ -1938,7 +1950,8 @@
       if (!wired) { wired = true; wire(); }
       $('scriptView').hidden = false; $('sBox').hidden = false;
       const key = `${video.id}/${version.v}`;
-      if (key === id && !keep) {
+      const boardNow = hashBoard();
+      if (key === id && loadedBoard === boardNow && !keep) {
         if (!data) return;
         showLanguage(video, version);
         const back = server().goLine; server().goLine = null;
@@ -1947,11 +1960,11 @@
       const want = pendingNote; leaveAll(); pendingNote = want; $('sBox').hidden = false; lockStage();
       audio = recorded; own = {}; voice = false; trouble(''); $('sMade').textContent = '';
       const at = visit;
-      id = key; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
+      id = key; loadedBoard = boardNow; vid = video.id; ver = version.v; notes = []; verdicts = {}; wave = null; follow = true; current = -1; cursor = -1;
       $('sFollow').hidden = true; $('sLines').textContent = W.loading; $('sCount').textContent = ''; $('sRest').hidden = true; $('sPrevPart').hidden = $('sNextPart').hidden = true; $('sScroll').scrollTop = 0; $('notes').replaceChildren(); $('nonotes').hidden = true;
       const language = canTranslate(vid) ? server().preferredLang() : '';
       const pre = !response && vid.startsWith('scene-') ? server().takePrefetch?.(vid, language) : null;
-      const peaksP = pre?.peaks || (vid.startsWith('scene-') ? (server().earlyPeaks?.(vid, language) || server().api(`/api/peaks/${vid}${language === 'eng' ? '?script_lang=en' : ''}`).catch(() => null)) : Promise.resolve(null));
+      const peaksP = pre?.peaks || (vid.startsWith('scene-') ? (server().earlyPeaks?.(vid, language) || server().api(peaksUrl(vid, language)).catch(() => null)) : Promise.resolve(null));
       if (!keep && vid.startsWith('scene-')) server().loadList().then(() => { if (visit === at && data) renderBoard(); }).catch(() => {});
       const early = pre ? { script: pre.script, notes: pre.notes } : (!response ? server().earlyData?.(vid, language) : null);
       let [s, n, peaksR] = await Promise.all([response || early?.script || server().api(scriptUrl(key, language)), early?.notes || server().api(notesUrl(language)), peaksP]);

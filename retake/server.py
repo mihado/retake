@@ -676,6 +676,15 @@ class Handler(BaseHTTPRequestHandler):
             raise store.RetakeError('This has no script.')
         return script.edition(d, iid, data.get('script_lang'))
 
+    def wanted_board(self, data=None):
+        raw = (data or {}).get('board_version')
+        if raw in (None, ''):
+            raw = parse_qs(urlparse(self.path).query).get('board', [None])[0]
+        try:
+            return int(raw) if raw not in (None, '') else None
+        except (TypeError, ValueError):
+            return None
+
     def script_edition(self, d, iid):
         language = parse_qs(urlparse(self.path).query).get('script_lang', [None])[0]
         path_ = script.english_file(iid)
@@ -702,7 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 made = store.add_note(p, iid, text=str(b.get('text') or ''), author=by, version=b.get('version'), t=b.get('t') or 0, t2=b.get('t2'),
                                       pin=b.get('pin'), drawing=b.get('drawing'), image_data_url=b.get('image'), browser=b.get('browser'),
                                       lang=b.get('lang'), line_id=b.get('line_id'), shot=b.get('shot'),
-                                      pic=b.get('pic'), into=b.get('into'), of=b.get('of'))['id']
+                                      pic=b.get('pic'), into=b.get('into'), of=b.get('of'),
+                                      board_version=b.get('board_version'))['id']
             elif kind == 'reply':
                 store.reply_note(p, iid, int(b['note']), text=b.get('text') or '', author=by, kind='person')
                 made = b['note']
@@ -825,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return self.send_json({'ok': True})
         by = self.who()[1]
-        sc = filmmap.build(p, sid, by)
+        sc = filmmap.build(p, sid, by, self.wanted_board())
         here = lambda i: store.version_of(store.get_video(p, i), None)
         if what == 'script':
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
@@ -931,7 +941,7 @@ class Handler(BaseHTTPRequestHandler):
     def scene_post(self, p, rest, kind, sid, data):
         """Send a write made on a scene's page to the item it belongs to, and answer in the scene's terms.
         Returns the new path, or None when it has been answered here."""
-        sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''))
+        sc = filmmap.build(p, sid, self.who()[1] or str(data.get('author') or ''), self.wanted_board(data))
         if data.get('queue') and kind != 'verdict':
             data['scene'] = sid
             shot = next((s for s in sc['doc']['shots'] if s['id'] == str(data.get('shot'))), None)
@@ -1177,7 +1187,7 @@ class Handler(BaseHTTPRequestHandler):
                                version=data.get('version'), t=data.get('t') or 0, t2=data.get('t2'),
                                pin=data.get('pin'), drawing=data.get('drawing'), image_data_url=data.get('image'),
                                browser=data.get('browser'), lang=data.get('lang'), line_id=data.get('line_id'), shot=data.get('shot'),
-                               pic=data.get('pic'), into=data.get('into'), of=data.get('of'))
+                               pic=data.get('pic'), into=data.get('into'), of=data.get('of'), board_version=data.get('board_version'))
             return self.send_json({'note': n | {'mine': True, 'browser': None}, 'mtime': store.notes_mtime(p, m.group(1))})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})/(\d{1,6})', rest)
         if m:

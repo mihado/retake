@@ -8,6 +8,7 @@ tap made on it goes to the item it belongs to. Without a map there are no scenes
 from __future__ import annotations
 
 import os
+import re
 
 from . import inbox, media, script, store
 
@@ -108,13 +109,63 @@ def _ids(line: dict, board: str, first: bool) -> list:
     return named if named or any('.' in i for i in ids) else (ids if first else [])
 
 
-def _board(project: dict, board: dict, cache: dict) -> dict | None:
+def _board_versions(project: dict, m: dict, sid: str, item: str | None = None) -> list[int]:
+    """Board versions beside the current board: versions/SCENE.v1.board.json (or the board's own name)."""
+    folder = _folder(project)
+    out = set()
+    cur = _current_board_doc(project, m, sid, item)
+    if cur:
+        try:
+            out.add(int(cur.get('version') or 1))
+        except (TypeError, ValueError):
+            out.add(1)
+    d = os.path.join(folder, 'versions')
+    names = [str(x.get('item')) for x in _listed(project, m, sid)] + [sid]
+    if item:
+        names.append(item)
+    if os.path.isdir(d):
+        for fn in os.listdir(d):
+            mm = re.fullmatch(r'(.+)\.v(\d+)\.board\.json', fn)
+            if not mm or mm.group(1) not in names:
+                continue
+            doc = store.jload(os.path.join(d, fn), None)
+            if isinstance(doc, dict):
+                out.add(int(mm.group(2)))
+    return sorted(out)
+
+
+def _current_board_doc(project: dict, m: dict, sid: str, item: str | None = None) -> dict | None:
+    folder = _folder(project)
+    if item:
+        d = store.jload(os.path.join(folder, item + '.board.json'), None)
+        if isinstance(d, dict):
+            return d
+    for x in _listed(project, m, sid):
+        d = store.jload(os.path.join(folder, os.path.basename(str(x.get('item'))) + '.board.json'), None)
+        if isinstance(d, dict) and d.get('shots'):
+            return d
+    return None
+
+
+def _old_board_doc(project: dict, m: dict, sid: str, item: str, version: int) -> dict | None:
+    folder = _folder(project)
+    d = os.path.join(folder, 'versions')
+    for name in (sid, item):
+        f = os.path.join(d, f'{name}.v{version}.board.json')
+        if os.path.isfile(f):
+            got = store.jload(f, None)
+            if isinstance(got, dict) and got.get('shots'):
+                return got
+    return None
+
+
+def _board(project: dict, board: dict, cache: dict, override: dict | None = None) -> dict | None:
     """One board of a scene: {item, version, doc, rows: [(row id, title, [(shot, [script line ids])])], to}.
     A board with its own lines names the script's line on each (`line`), or the map does (`lines`); one without
     lines, NAME.board.json, has shots that cover the script's lines by name."""
     item = os.path.basename(str(board.get('item')))
     own = os.path.isfile(os.path.join(_folder(project), item + script.SUFFIX))
-    new = store.jload(os.path.join(_folder(project), item + '.board.json'), None)
+    new = override if override is not None else store.jload(os.path.join(_folder(project), item + '.board.json'), None)
     if item not in cache:
         cache[item] = _document(project, item)
     d, version = cache[item]
@@ -123,7 +174,7 @@ def _board(project: dict, board: dict, cache: dict) -> dict | None:
         cuts = new.get('cuts') or [{'id': '', 'title': '', 'shots': list(by)}]
         rows = [(str(c.get('id') or ''), c.get('title') or '', [(by[i] | {'images': by[i].get('pictures') or []}, _covers(by[i])) for i in c.get('shots') or [] if i in by])
                 for c in cuts if c.get('state') != 'discarded']
-        return {'item': item, 'version': 0, 'doc': new, 'rows': rows, 'to': {}, 'new': True}
+        return {'item': item, 'version': 0, 'board_version': int(new.get('version') or 1), 'doc': new, 'rows': rows, 'to': {}, 'new': True}
     if not d:
         return None
     lines = d['tracks'][0].get('lines') or [] if d.get('tracks') else d.get('lines') or []
@@ -142,7 +193,7 @@ def _board(project: dict, board: dict, cache: dict) -> dict | None:
                 mine = next((_covers(y) for y in (new or {}).get('shots') or [] if set(map(os.path.basename, y.get('pictures') or [])) & set(map(os.path.basename, s.get('images') or []))), [])
             row.append((s | {'id': sid}, list(dict.fromkeys(mine))))
         rows.append((bid if len(sets) > 1 else '', b.get('title') or '', row))
-    return {'item': item, 'version': version, 'doc': d, 'rows': rows, 'to': to}
+    return {'item': item, 'version': version, 'board_version': int(d.get('version') or 1), 'doc': d, 'rows': rows, 'to': to}
 
 
 def replaced(project: dict) -> dict:
@@ -164,13 +215,22 @@ def _listed(project: dict, m: dict, sid: str) -> list:
     return list(out.values())
 
 
-def _boards(project: dict, m: dict, sid: str, cache: dict) -> list:
+def _boards(project: dict, m: dict, sid: str, cache: dict, board_version: int | None = None) -> list:
     """The scene's boards. One whose lines another, newer in form, covers entirely is superseded (`old`): its pictures
     are not drawn any more, its notes and open choices stay with the scene."""
     listed, taken = _listed(project, m, sid), replaced(project)
     names = {os.path.basename(str(x.get('item'))) for x in listed}
     listed += [{'item': old, 'scene': sid} for old, v in taken.items() if v.get('by') in names and old not in names]
-    got = [b for b in (_board(project, x, cache) for x in listed) if b]
+    cur = _current_board_doc(project, m, sid)
+    latest = int((cur or {}).get('version') or 1)
+    overrides = {}
+    if board_version and int(board_version) != latest:
+        for x in listed:
+            item = os.path.basename(str(x.get('item')))
+            old = _old_board_doc(project, m, sid, item, int(board_version))
+            if old:
+                overrides[item] = old
+    got = [b for b in (_board(project, x, cache, overrides.get(os.path.basename(str(x.get('item'))))) for x in listed) if b]
     covered = lambda b: {i for _, _, row in b['rows'] for _, ids in row for i in ids}
     for b in got:
         b['old'] = (taken.get(b['item']) or {}).get('by') in {o['item'] for o in got} or any(o.get('new') and not b.get('new') and covered(b) <= covered(o) for o in got) or \
@@ -202,6 +262,8 @@ def overview(project: dict, viewer: str = '') -> dict:
             lines, _ = _lines(project, sc, cache)
             said = {str(x['id']) for x in lines if x['kind'] == 'say'}
             boards = _boards(project, m, sid, cache)
+            bver = max([b.get('board_version') or 1 for b in boards] + [1])
+            bvers = _board_versions(project, m, sid)
             drawn = said & {i for b in boards for _, _, row in b['rows'] for s, ids in row if s.get('images') for i in ids}
             shots = len({(b['item'], str(s.get('id'))) for b in boards if not b['old'] for _, _, row in b['rows'] for s, _ in row})
             said_or = said | {str(x['id']) for x in lines}
@@ -268,7 +330,8 @@ def overview(project: dict, viewer: str = '') -> dict:
                            'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
                            'film': 'all' if _films(m, sid) else 'none', 'first': first, 'changed': changed, 'seen': seen,
-                           'lock': ((lock_answers.get(vid(sid)) or {}).get('choice') or '')})
+                           'lock': ((lock_answers.get(vid(sid)) or {}).get('choice') or ''),
+                           'board_version': bver, 'board_versions': bvers})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})
     return {'title': m.get('title') or '', 'parts': parts}
 
@@ -342,7 +405,7 @@ def is_scene(project: dict, item: str) -> bool:
     return item.startswith(PREFIX) and _find(read(project), item) is not None
 
 
-def build(project: dict, item: str, viewer: str = '') -> dict:
+def build(project: dict, item: str, viewer: str = '', board_version: int | None = None) -> dict:
     """{doc: what the page draws, script: the item with the words, items: [script, boards...], where, maps, boards}"""
     m, cache = read(project), {}
     found = _find(m, item)
@@ -358,7 +421,13 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
         if i in stems:
             inbox.sync(project, stems[i], have[stems[i]])
     lines, version = _lines(project, sc, cache)
-    every_board = _boards(project, m, sid, cache)
+    cur_doc = _current_board_doc(project, m, sid)
+    latest_bv = int((cur_doc or {}).get('version') or 1)
+    bv = int(board_version) if board_version else latest_bv
+    bvers = _board_versions(project, m, sid)
+    if bv not in bvers and bv != latest_bv:
+        bv = latest_bv
+    every_board = _boards(project, m, sid, cache, bv)
     at = {str(x.get('id')): n for n, x in enumerate(lines)}
     boards = sorted((b for b in every_board if not b['old']), key=lambda b: min((at[i] for _, _, row in b['rows'] for _, ids in row for i in ids if i in at), default=len(at)))
     view = None
@@ -395,6 +464,9 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
             cell = {'id': key, 'num': str(s.get('id')) if str(s.get('id')).isdigit() and len(boards) == 1 else str(done + 1), 'name': str(s.get('id')), 'title': s.get('title') or '',
                     'sound': s.get('sound') or '', 'secs': float(s.get('secs') or 3),
                     'images': [f'{b["item"]}~{b["version"]}~{os.path.basename(f)}' for f in s.get('images') or []], 'lines': []}
+            for extra in ('size', 'angle', 'lens', 'camera', 'moves', 'layers', 'staging', 'acting', 'into', 'why', 'view'):
+                if s.get(extra) is not None:
+                    cell[extra] = s[extra]
             if isinstance(s.get('at'), list) and len(s['at']) == len(cell['images']):      # where each picture starts within the shot
                 cell['at'] = s['at']
             if s.get('clip'):      # a moving picture over this shot, or over the shots up to clip_to
@@ -460,6 +532,8 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
                      'shots': len({(s['id'].rpartition('.')[2]) for s in shots if not s.get('gap')}),
                      'lines': sum(x['kind'] == 'say' for x in lines), 'drawn': sum(x['kind'] == 'say' and str(x['id']) in drawn for x in lines)}}
     doc['scene']['asks'] = list(dict.fromkeys(asks))
+    doc['scene']['board_version'] = bv
+    doc['scene']['board_versions'] = bvers
     if not view and films:
         try:
             ver_ = store.get_video(project, films[0], with_probe=True)['versions'][-1]
@@ -493,8 +567,12 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
     k = scene['items'].index(item)
     n = dict(note, id=k * STEP + note['id'] if note['id'] >= 0 else -(k * STEP - note['id']), num=note['id'])
     lines = {str(x['id']): x for x in scene['doc']['lines']}
+    board_now = int((scene['doc'].get('scene') or {}).get('board_version') or 1)
+    note_bv = int(note.get('board_version') or 1)
     if k == 0:
         if n.get('shot') is not None:      # a note on a picture of a board that has no item of its own
+            if note_bv != board_now:
+                return None
             board_, _, name = str(n['shot']).partition('~')
             target = next((v for (i, _, s), v in scene['where'].items() if i == board_ and s == name), None)
             if not target and n.get('pic'):      # the shot was renamed: keep the note on its picture
@@ -513,6 +591,8 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
         n['item'] = item
         return n
     board = next(b for b in scene['boards'] if b['item'] == item)
+    if (n.get('shot') is not None or n.get('pic')) and note_bv != board_now:
+        return None
     latest = board['version']
     went = {}
     if latest and note.get('version') != latest:
@@ -586,6 +666,7 @@ def route(scene: dict, rest: str, data: dict) -> tuple[str, str]:
         if not hit:
             raise store.RetakeError('There is no picture there yet. Write on a line.')
         board = next(b for b in scene['boards'] if b['item'] == hit[0])
+        data['board_version'] = int((scene['doc'].get('scene') or {}).get('board_version') or 1)
         if board.get('new'):      # no item of its own: kept with the words, named by board and shot
             cell = next(s for s in scene['doc']['shots'] if s['id'] == str(data['shot']))
             data.update(shot=f'{hit[0]}~{hit[2]}', line_id=(cell['lines'] or [None])[0])

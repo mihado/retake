@@ -2017,9 +2017,12 @@
   // a scene's cached voice shapes and words can start with the page, before the map and project arrive
   const earlyScene = (location.hash.match(/^#\/(scene-[a-z0-9-]+)/) || [])[1] || null;
   const earlyEn = lang === 'eng';
-  const earlyPeaks = earlyScene ? api(`/api/peaks/${earlyScene}${earlyEn ? '?script_lang=en' : ''}`).catch(() => null) : null;
-  const earlyScript = earlyScene ? api(`/api/script/${earlyScene}/1${earlyEn ? '?script_lang=en' : ''}`).catch(() => null) : null;
-  const earlyNotes = earlyScene ? api(`/api/notes/${earlyScene}?script_lang=${earlyEn ? 'en' : 'vi'}`).catch(() => null) : null;
+  const hashBoard = () => { const q = (location.hash.split('?')[1] || ''); const v = new URLSearchParams(q).get('board'); return v && /^\d+$/.test(v) ? v : ''; };
+  const earlyQ = (en, board) => { const q = new URLSearchParams(); if (en) q.set('script_lang', 'en'); if (board) q.set('board', board); return q.size ? '?' + q : ''; };
+  const eb = earlyScene ? hashBoard() : '';
+  const earlyPeaks = earlyScene ? api(`/api/peaks/${earlyScene}${earlyQ(earlyEn, eb)}`).catch(() => null) : null;
+  const earlyScript = earlyScene ? api(`/api/script/${earlyScene}/1${earlyQ(earlyEn, eb)}`).catch(() => null) : null;
+  const earlyNotes = earlyScene ? api(`/api/notes/${earlyScene}?script_lang=${earlyEn ? 'en' : 'vi'}${eb ? `&board=${eb}` : ''}`).catch(() => null) : null;
   let earlyUsed = false;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
     earlyPeaks: (scene, language) => earlyScene === scene && (language === 'eng') === earlyEn ? earlyPeaks : null,

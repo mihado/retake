@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -63,6 +63,18 @@
         lk.append(k);
       }
       box.append(lk);
+    }
+    box.querySelector('.sbvers')?.remove();
+    if (s && (s.board_versions || []).length > 1) {
+      const here = +((location.hash.match(/[?&]board=(\d+)/) || [])[1] || s.board_version || s.board_versions.at(-1));
+      const bg = el('div', 'sbvers'); bg.append(el('span', null, W.version));
+      s.board_versions.forEach((v, i) => {
+        if (i) bg.append(el('span', 'vsep', '|'));
+        const k = el('button', v === here ? 'on' : '', String(v)); k.type = 'button'; k.setAttribute('aria-pressed', v === here);
+        k.onclick = () => { panel(false); location.hash = `#/${vid(s)}${v === s.board_version ? '' : `?board=${v}`}`; };
+        bg.append(k);
+      });
+      box.append(bg);
     }
   }
   function panel(on) {

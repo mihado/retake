@@ -507,7 +507,8 @@ def fixed_note(project: dict, vid: str, nid: int, text: str, *, author: str = 'A
 
 def add_note(project: dict, vid: str, *, text: str, author: str, version: int | None = None, t: float = 0,
              t2: float | None = None, pin=None, drawing=None, image_data_url: str | None = None,
-             browser: str | None = None, lang=None, line_id=None, shot=None, pic=None, into=None, of=None) -> dict:
+             browser: str | None = None, lang=None, line_id=None, shot=None, pic=None, into=None, of=None,
+             board_version: int | None = None) -> dict:
     video = get_video(project, vid)
     ver = version_of(video, version)
     text = str(text or '').strip()[:4000]
@@ -553,6 +554,11 @@ def add_note(project: dict, vid: str, *, text: str, author: str, version: int | 
             note['pic'] = os.path.basename(str(pic))[:160]
             note['of'] = str(of or '')[:120]
             note['into'] = round(max(0.0, _num(into or 0)), 2)
+        if board_version is not None and board_version != '':
+            try:
+                note['board_version'] = int(board_version)
+            except (TypeError, ValueError):
+                pass
         if read and lang in ('vie', 'eng'):
             note['lang'] = lang
             if lang == 'eng' and note.get('line_id') is not None:
