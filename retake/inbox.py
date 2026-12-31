@@ -289,14 +289,15 @@ def discard_key(iid: str, note: int | None = None) -> str:
     return f'{iid}#discard' if note is None else f'{iid}#{note}#discard'
 
 
-def discard(project: dict, iid: str, *, note: int | None = None, why: str = '', by: str = '', undo: bool = False) -> None:
+def discard(project: dict, iid: str, *, note: int | None = None, why: str = '', by: str = '', undo: bool = False, question: bool = False) -> None:
     """"We don't do this, stop." On an item, or on one note. Its open notes close as discarded, not fixed."""
     why = ' '.join(str(why or '').split())[:600]
     it = item(project, iid)
     has = iid in videos(project)
     if not it and not has:
         raise store.RetakeError('That is no longer there. Reload the page.')
-    if has:
+    question = question or bool(undo and note is None and (answers(project).get(discard_key(iid)) or {}).get('question'))
+    if has and not question:      # a question alone: what was asked is dropped, the item's notes stay as they are
         store.discard_notes(project, iid, note=note, why=why, by=by, undo=undo)
     elif note is not None:
         raise store.RetakeError('No such note.')
@@ -308,7 +309,7 @@ def discard(project: dict, iid: str, *, note: int | None = None, why: str = '', 
             return
         history = (old or {}).get('history', []) + ([{'choice': old['choice'], 'at': old['at']}] if old else [])
         a[key] = {'title': (it['title'] if it else videos(project)[iid]['title']) + (f' · note #{note}' if note is not None else ''),
-                  'choice': BACK if undo else GONE, 'why': why, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
+                  'choice': BACK if undo else GONE, **({'question': True} if question else {}), 'why': why, 'at': store.now_iso(), 'by': by[:60], 'taken': None, 'history': history}
         _save_answers(project, a)
 
 

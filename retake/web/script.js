@@ -719,7 +719,7 @@
     }
     if (!data.scene) box.querySelector('.btext.on')?.scrollIntoView({ block: 'nearest' });      // on a short screen the area scrolls to the lit version
   }
-  const questions = () => (data.scene ? data.scene.asks.map((item) => ({ what: boards().length > 1 ? 'boards' : 'board', item, row: server().rowOf(item) })).filter((q, i, all) => q.row?.choices.length && all.findIndex((o) => `${o.row?.choices}` === `${q.row.choices}`) === i) : [['tracks', data.replaces?.tracks], ['boards', data.replaces?.boards], ['board', data.replaces?.board], [boards().length > 1 ? 'boards' : 'board', vid]].map(([what, item]) => ({ what, item, row: item && server().rowOf(item) })).filter((q) => q.row?.choices.length));
+  const questions = () => (data.scene ? data.scene.asks.map((item) => ({ what: boards().length > 1 ? 'boards' : 'board', item, row: server().rowOf(item) })).filter((q, i, all) => q.row?.choices.length && !q.row.discarded && all.findIndex((o) => `${o.row?.choices}` === `${q.row.choices}`) === i) : [['tracks', data.replaces?.tracks], ['boards', data.replaces?.boards], ['board', data.replaces?.board], [boards().length > 1 ? 'boards' : 'board', vid]].map(([what, item]) => ({ what, item, row: item && server().rowOf(item) })).filter((q) => q.row?.choices.length));
   function ask(q) {
     const box = el('div', `bask ${q.what}`);
     box.append(el('span', null, q.what === 'tracks' ? W.which : q.what === 'boards' ? W.pictures : W.board), ...q.row.choices.map((c) => {
@@ -729,7 +729,7 @@
       });
       k.setAttribute('aria-pressed', on); return k;
     }));
-    if (data.scene && !q.row.discarded) box.append(server().discarder(q.item));
+    if (data.scene) box.append(server().discarder(q.item, null, true));
     return box;
   }
   function renderBoard() {

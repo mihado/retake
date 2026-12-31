@@ -734,6 +734,41 @@ try {
   await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await page.locator('#sceneNav .sstep.on').click();
   await page.locator('#bTime', { hasText: 'S2 starts here' }).waitFor();
+  // one queue over everything: a film, a picture, a sound and a button on the list, sent once
+  fs.copyFileSync(path.join(films, 'r_v1.wav'), path.join(films, 'tune_v1.wav'));
+  fs.copyFileSync(path.join(films, 'pic.png'), path.join(films, 'still_v1.png'));
+  let n = 0;
+  for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) {
+    await page.goto(url + `#/${id}`);
+    await page.reload();
+    await page.locator('#txt').fill(words);
+    await page.locator(n ? '#add' : '#addAlt').click();      // once something waits, the queue is the main button
+    await page.locator('.queuebar', { hasText: `${++n} not sent` }).waitFor();
+  }
+  const read = (id) => (fs.existsSync(path.join(films, 'review', `${id}.json`)) ? fs.readFileSync(path.join(films, 'review', `${id}.json`), 'utf8') : '');
+  assert.doesNotMatch(read('f') + read('still') + read('tune'), /queued-(film|picture|sound)/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) assert.match(read(id), new RegExp(words), `${words} arrived`);
+  assert.match(run('round', 'T'), /3 items/);
+  // a button on the list of what waits goes into the same queue
+  await page.waitForTimeout(61_000);      // a visitor may write 30 times a minute, and the tests above have
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
+  await page.goto(url + '#/f');
+  await page.reload();
+  await page.locator('#txt').fill('queued-with-a-button');
+  await page.locator('#addAlt').click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  await page.goto(url + '#/');
+  const choice = page.locator('.choices button:not(.on)').first();
+  if (await choice.count()) {
+    await choice.click();
+    await page.locator('.queuebar', { hasText: '2 not sent' }).waitFor();
+    assert.doesNotMatch(run('answers', 'T'), /queued/);
+  } else console.log('no button on the list in this test folder');
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });

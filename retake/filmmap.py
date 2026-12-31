@@ -178,10 +178,13 @@ def overview(project: dict, viewer: str = '') -> dict:
             boards = _boards(project, m, sid, cache)
             drawn = said & {i for b in boards for _, _, row in b['rows'] for s, ids in row if s.get('images') for i in ids}
             shots = len({(b['item'], str(s.get('id'))) for b in boards if not b['old'] for _, _, row in b['rows'] for s, _ in row})
+            said_or = said | {str(x['id']) for x in lines}
+            check = sum(n.get('status') == 'fixed' and str(n.get('line_id')) in said_or for n in store.read_notes(project, str(sc.get('script')))['notes']) \
+                if os.path.isfile(os.path.join(project['folder'], 'review', f'{sc.get("script")}.json')) else 0
             tapped = judged.get(str(sc.get('script')), {})
             news = sum(_news(x, reasons, viewer) and not (tapped.get(str(x.get('id'))) or {}).get('verdict') for x in lines)
             scenes.append({'id': sid, 'title': sc.get('title') or sid, 'secs': sc.get('secs'), 'script': sc.get('script'),
-                           'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news,
+                           'boards': [b['item'] for b in boards], 'films': _films(m, sid), 'news': news, 'check': check,
                            'shots': shots, 'lines': len(said), 'drawn': len(drawn), 'words': _state(len(said), 1), 'pictures': _state(len(drawn), len(said)),
                            'film': 'all' if _films(m, sid) else 'none'})
         parts.append({'id': str(p.get('id')), 'title': p.get('title') or '', 'scenes': scenes})

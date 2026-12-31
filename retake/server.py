@@ -562,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                 drafts.add(p, kind, iid, data, by)
                 return self.send_json({'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d))})
             if kind == 'discard':
-                drafts.add(p, kind, iid, {'note': data.get('note'), 'why': ' '.join(str(data.get('why') or '').split())[:600]}, by)
+                drafts.add(p, kind, iid, {'note': data.get('note'), 'why': ' '.join(str(data.get('why') or '').split())[:600], 'question': bool(data.get('question'))}, by)
                 return self.send_json({'ok': True, 'queued': True})
             drafts.add(p, kind, iid, data, by)
             return self.send_json({'answer': {'choice': data.get('choice'), 'at': store.now_iso(), 'by': by, 'queued': True}})
@@ -613,7 +613,7 @@ class Handler(BaseHTTPRequestHandler):
             elif kind == 'answer':
                 inbox.answer(p, iid, str(b.get('choice') or ''), by)
             elif kind == 'discard':
-                inbox.discard(p, iid, note=b.get('note'), why=b.get('why') or '', by=by)
+                inbox.discard(p, iid, note=b.get('note'), why=b.get('why') or '', by=by, question=bool(b.get('question')))
                 return b.get('note')
             elif kind == 'choose':
                 inbox.choose(p, iid, int(b.get('note') or 0), int(b.get('reply') or 0), str(b.get('choice') or ''), by)
@@ -739,6 +739,16 @@ class Handler(BaseHTTPRequestHandler):
             if r['choices']:      # the item that is judged now comes before what it took over
                 row['questions'] = [q for q in row['questions'] if q['what'] != 'board'] + [{'id': r['id'], 'what': 'board'}]
             got['replaced'].append(r)
+        for r in got.get('discarded') or []:
+            sc = of.get(r['id'])
+            if not sc:
+                continue
+            vid = filmmap.vid(sc['id'])
+            if sc['id'] not in seen_ and (sc['news'] or sc['check']):
+                seen_[sc['id']] = r | {'id': vid, 'title': f'{sc["id"]} · {sc["title"]}', 'choices': [], 'answer': None, 'questions': [], 'discarded': None,
+                                       'text': f'{sc["shots"]} shots, {sc["drawn"]} of {sc["lines"]} lines have pictures'}
+                rows.append(seen_[sc['id']])
+            r.update(title=f'{sc["id"]} · {r["title"]}', scene=vid)
         got['items'] = rows
 
     def project_post(self, token, rest):
@@ -790,7 +800,7 @@ class Handler(BaseHTTPRequestHandler):
         if m := re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest):
             if not by:
                 raise store.RetakeError('Missing author name.')
-            inbox.discard(p, m.group(1), note=data.get('note'), why=data.get('why') or '', by=by)
+            inbox.discard(p, m.group(1), note=data.get('note'), why=data.get('why') or '', by=by, question=bool(data.get('question')))
             return self.send_json({'ok': True})
         m = re.fullmatch(r'/api/verdict/([a-z0-9-]{1,120})', rest)
         if m:

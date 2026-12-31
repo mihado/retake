@@ -337,7 +337,7 @@
         d.querySelector('.b').append(line);
       }
       if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
-      else if (r.questions?.length) d.querySelector('.b').append(discarder(r.id.startsWith('scene-') ? r.questions.at(-1).id : r.id));
+      else if (r.questions?.length) d.querySelector('.b').append(r.id.startsWith('scene-') ? discarder(r.questions.at(-1).id, null, true) : discarder(r.id));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
       else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
@@ -364,7 +364,7 @@
     $('discarded').hidden = !out.length; $('discardedSum').textContent = W.discardedN(out.length);
     $('discardedList').replaceChildren(...out.map((r) => {
       const d = document.createElement('div'); d.className = 'done-i'; d.dataset.id = r.id;
-      const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.id}`;
+      const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.scene || r.id}`;
       const why = document.createElement('span'); why.className = 'gonewhy'; why.textContent = r.discarded.why;
       const k = document.createElement('button'); k.className = 'said'; k.textContent = W.bringBack; k.onclick = () => bringBack(r.id);
       d.append(t, why, k); if (r.discarded.queued) d.classList.add('queued');
@@ -623,7 +623,7 @@
   }
 
   // ---------------------------------------------------------------- discard: "we don't do this, stop"
-  function discarder(iid, note = null) {
+  function discarder(iid, note = null, question = false) {
     const open = document.createElement('button'); open.type = 'button'; open.className = 'discard'; open.textContent = W.discard;
     open.onclick = (e) => {
       e.stopPropagation();
@@ -631,11 +631,11 @@
       const f = document.createElement('form'); f.className = 'why'; f.onclick = (e) => e.stopPropagation(); f.onsubmit = (e) => e.preventDefault();
       const why = document.createElement('input'); why.maxLength = 600; why.placeholder = W.why; why.setAttribute('aria-label', W.why);
       const alt = document.createElement('button'), main = document.createElement('button'), label = document.createElement('span');
-      alt.type = 'button'; alt.className = 'btn small ghost'; main.type = 'button'; main.className = 'btn small'; main.append(label);
+      alt.type = 'button'; alt.className = 'btn small'; main.type = 'button'; main.className = 'btn small primary'; main.append(label);
       f.append(why, alt, main); open.replaceWith(f); why.focus();
       const go = async () => {
         main.disabled = alt.disabled = true;
-        try { await post(`/api/discard/${iid}`, { note, why: why.value.trim(), author }); } catch { main.disabled = alt.disabled = false; return; }
+        try { await post(`/api/discard/${iid}`, { note, why: why.value.trim(), author, ...(question ? { question } : {}) }); } catch { main.disabled = alt.disabled = false; return; }
         f.replaceWith(open); queueKey = ''; await loadInbox().catch(() => {}); refreshAll(); renderDiscard();
       };
       ways(main, alt, label, go);
