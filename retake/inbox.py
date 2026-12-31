@@ -123,6 +123,15 @@ def videos(project: dict) -> dict:
     return {v['id']: v for v in store.scan(project, with_probe=False)}
 
 
+def drawing(data: dict, folder: str) -> list:
+    """What makes a storyboard another drawing: its shots, their pictures and which lines there are."""
+    shots = [s for b in data.get('boards') or [] for s in b.get('shots') or []] + list(data.get('shots') or [])
+    lines = [x for t in data.get('tracks') or [] for x in t.get('lines') or []] + list(data.get('lines') or [])
+    seen = [(str(s.get('id')), str(s.get('title')), [digest(os.path.join(folder, f)) if os.path.isfile(os.path.join(folder, f)) else f
+                                                    for f in s.get('images') or []]) for s in shots]
+    return [seen, sorted(str(x.get('id')) for x in lines)]
+
+
 def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
     """Copy the file into the project if it isn't one of its versions yet. Cheap when nothing changed."""
     src = os.path.join(source(), name)
@@ -149,10 +158,18 @@ def sync(project: dict, stem: str, name: str, have: dict | None = None) -> None:
             return
         if v and store.kind(v['versions'][-1]['file']) != kind:
             return      # a picture never becomes a version of a film
+        data = (store.jload(src, {}) or {}) if live else {}
+        board = bool(data.get('shots') or data.get('boards'))
+        if board and any(not os.path.isfile(f) or time.time() - os.path.getmtime(f) < SETTLE for f in shown):
+            return      # its pictures are still arriving
         same = None
         if v:
             d = hashlib.sha1(script.silence()).hexdigest() if live else digest(src)
             same = next((x for x in v['versions'] if digest(os.path.join(project['folder'], x['file'])) == d), None)
+        if board and v:      # the silent stand-in never changes: compare the drawing itself
+            last = v['versions'][-1]
+            old = store.jload(script.path(project, last), {}) or {}
+            same = last if old and drawing(old, script.shot_dir(project, vid, last['v'])) == drawing(data, source()) else None
         side = {lang: j for lang, j in (('vi', os.path.join(source(), stem + '.json')), ('en', os.path.join(source(), 'en', stem + '.json')))
                 if store.kind(name) == 'film' and 'shots' in (store.jload(j, {}) or {})}
         if kind == 'sound' and {'lines', 'tracks'} & set(store.jload(read, {}) or {}):

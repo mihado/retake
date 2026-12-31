@@ -6,14 +6,14 @@
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'dizer de novo', took: (v) => `Escolhida: ${v}`, undo: 'voltar',
-    fresh: 'resposta nova', oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
+    fresh: 'resposta nova', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'say it again', took: (v) => `Kept: ${v}`, undo: 'undo',
-    fresh: 'new answer', oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
+    fresh: 'new answer', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
@@ -42,7 +42,14 @@
   let pics = [];      // the shots of a storyboard, each able to be talked about like a line
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
-  const talk = (x) => notes.filter((n) => (x.kind === 'shot' ? n.shot != null && String(n.shot) === String(x.shot.id) : String(n.line_id) === String(x.id))).sort((a, b) => a.id - b.id);
+  const talk = (x) => notes.filter((n) => home(n) === x).sort((a, b) => a.id - b.id);
+  function home(n) {
+    const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
+    const byId = all.find((x) => (shot ? String(x.shot.id) === String(n.shot) : String(x.id) === String(n.line_id)));
+    if (byId && (n.version === ver || same(text(byId)) === same(n.line || ''))) return byId;
+    if (n.version === ver && !shot && byId === undefined && !n.line) return null;
+    return (n.line && all.find((x) => same(text(x)).slice(0, 480) === same(n.line).slice(0, 480))) || null;
+  }
   const said = (x) => talk(x).flatMap((n) => [{ author: n.author, text: n.text, note: n, at: n.created, kind: n.kind, wording: n.wording }, ...(n.replies || []).map((r, ri) => ({ ...r, ri, nid: n.id, note: n })).filter((r) => r.text || r.wording || r.attach || r.choices || r.see || r.say_as)]);
   const answers = (x) => said(x).filter((m) => m.kind === 'agent').length;
   const unread = (x) => answers(x) > (seen[x.id] || 0);
@@ -138,6 +145,10 @@
       notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
     }
   }
+  function moment(x) {      // where in the shot the playhead stands, the held stretch after the last one included
+    const all = shotsAt(x.shot.board || ''), a = all.find((b) => b.s === x.shot), t = audio.currentTime;
+    return a && t >= a.t && (t < a.end || a === all.at(-1)) ? Math.round(t * 1000) / 1000 : x.t0 ?? 0;
+  }
   async function send(x, text) {
     if (!server().author()) { server().askName(() => send(x, text)); return false; }
     const who = { author: server().author(), browser: server().browser }, last = talk(x).filter((n) => n.status !== 'approved').at(-1);
@@ -145,7 +156,7 @@
       if (last) {
         const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
         notes = notes.map((n) => (n.id === last.id ? { ...r.note, mine: n.mine } : n));
-      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.t0 ?? 0, text, ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who })).note);
+      } else notes.push((await server().post(`/api/notes/${vid}`, { version: ver, t: x.kind === 'shot' ? moment(x) : x.t0 ?? 0, text, ...(x.kind === 'shot' ? { shot: x.shot.id, ...(await drawn(x)) } : { line_id: x.id }), ...who })).note);
     } catch { return false; }
     allTalk.delete(x.id); read(x); redraw(x); return true;
   }
@@ -162,7 +173,7 @@
   }
 
   // ---------------------------------------------------------------- pauses
-  let pauseAt = null, stopAt = null;
+  let pauseAt = null, stopAt = null, openGone = null;
   const pauseSet = (x) => own[x.id]?.[x.kind === 'pause' ? 'secs' : 'pause_before'];
   const pauseNow = (x) => { if (boarded() && x.kind !== 'pause') return Math.max(0, Math.round((timing(x.track || '').find((r) => r.x === x)?.silence ?? 0.35) * 10) / 10); if (pauseSet(x) != null) return pauseSet(x); if (x.kind === 'pause') return +x.secs || 1.5; const k = live.segs.findIndex((s) => s.line === x); return live.segs[k - 1]?.usual ?? 0.35; };
   function retime(set = own) {      // the times of everything after the change move with it
@@ -409,7 +420,7 @@
   const draftKey = (x) => `retake-draft-${vid}-${x.id}`;
   const short = (t, n = 4) => { const w = same(t).split(' '); return w.length > n ? `${w.slice(0, n).join(' ')}…` : w.join(' '); };
   let boxFor = null;
-  function label(x) { $('sAt').textContent = x ? (x.kind === 'shot' ? shotName([x.shot.id]) : short(x.kind === 'cut' ? oldWords(x) : nowText(x))) : ''; }
+  function label(x) { $('sAt').textContent = x ? (x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? `${W.pause} ${own[x.id]?.secs ?? x.secs ?? 1.5} s` : short(x.kind === 'cut' ? oldWords(x) : nowText(x))) : ''; }
   function loadBox(x) {
     if (!x) return;
     label(x);
@@ -427,7 +438,7 @@
   const emptyBox = () => { $('sTxt').value = ''; typed(); };
 
   function versionsCard(force) {
-    const card = $('sVers'), at = openId != null && !clean() ? lineOf(openId) : null, x = at?.kind === 'shot' ? null : at;
+    const card = $('sVers'), at = openId != null && !clean() ? lineOf(openId) : null, x = at?.kind === 'shot' || (boarded() && at?.kind === 'pause') ? null : at;
     if (!force && x && card.dataset.line === String(x.id) && card.contains(document.activeElement) && document.activeElement.isContentEditable) return;      // not under the cursor
     card.dataset.line = x ? x.id : '';
     card.hidden = !x; card.replaceChildren(); if (!x) return;
@@ -520,7 +531,7 @@
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
       const d = server().noteCard(n, {
-        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: x.kind === 'shot' ? shotName([x.shot.id]) : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
+        picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
         state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
@@ -528,9 +539,15 @@
       });
       L.append(d);
     }
+    for (const note of notes.filter((n) => !home(n))) {      // its shot or line is gone: kept, and it says from where
+      const picked = openGone === note.id;
+      if (filter !== 'all' && (filter === 'pend') !== (note.status !== 'approved') && !picked) continue;
+      L.append(server().noteCard({ ...note, mine: false }, { plain: true, picked, label: W.onVersion(note.version), onV: short(note.line || '', 5), state: note.status === 'approved' ? { cls: 'approved', text: W.settled } : null,
+        go: () => { openGone = openGone === note.id ? null : note.id; cards(); } }));
+    }
     L.scrollTop = keep;
     L.querySelector('.picked')?.scrollIntoView({ block: 'nearest' });
-    $('nonotes').hidden = shown.length > 0; $('nonotes').textContent = W.noTalk;
+    $('nonotes').hidden = L.children.length > 0; $('nonotes').textContent = W.noTalk;
     $('count').textContent = '';
   }
 
@@ -624,7 +641,7 @@
     const c = $('bDraw'), im = $('bPic'); if (!im.naturalWidth) return;
     const k = Math.min($('bStage').clientWidth / im.naturalWidth, $('bStage').clientHeight / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * 2; c.height = h * 2;
-    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' ? talk(open).flatMap((n) => n.drawing || []) : [];
+    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
   }
   async function drawn() {      // what goes with a note on a picture: the shapes, and the picture with them on it
@@ -708,6 +725,14 @@
         k.onclick = (e) => { e.stopPropagation(); setBoard(b.id); audio.pause(); seek(a.t + 0.01); openLine(x); }; k.onpointerenter = () => point(x); k.onpointerleave = () => point(null); return k;
       }));
       strip.onclick = () => setBoard(b.id);      // press a row: that one plays; the time stays
+      const last = shotsAt(b.id).at(-1);
+      if (last && whole - last.end > 0.05) {      // words or a pause run past the last picture: it is held, and can be gone to
+        const pic = pics.find((p) => p.shot === last.s), k = el('button', 'bhold'); k.style.left = pct(last.end); k.style.width = pct(whole - last.end);
+        const im = el('img'); im.src = shotUrl((last.s.images || []).at(-1)); im.alt = ''; k.append(im, el('small', null, W.held((whole - last.end).toFixed(1))));
+        k.title = `${shotName([last.s.id])} · ${W.held((whole - last.end).toFixed(1))}`; k.setAttribute('aria-label', k.title); k.dataset.shot = last.s.id;
+        k.onclick = (e) => { e.stopPropagation(); const r = k.getBoundingClientRect(), at = last.end + Math.max(0.05, ((e.clientX - r.left) / r.width) * (whole - last.end)); setBoard(b.id); audio.pause(); openLine(pic); seek(Math.min(at, whole - 0.05)); };
+        strip.append(k);
+      }
       if (!b.id) return [strip];
       const name = button(`bname${b.id === board ? ' on' : ''}`, `${b.id} · ${b.title}`, () => setBoard(b.id)); name.setAttribute('aria-pressed', b.id === board);
       return [name, strip];
@@ -722,7 +747,7 @@
         b.title = words_; b.append(el('span', null, words_));
         if (r.over) b.append(el('small', 'over', `+${r.over.toFixed(1)} s`));
         if (talk(r.x).length) b.append(el('i', 'dot'));
-        b.onclick = (e) => { e.stopPropagation(); if (t.id !== track) useTrack(t.id, r.start); if (r.x.kind === 'pause') showPause(r.x); else openLine(r.x); }; b.onpointerenter = () => point(r.x); b.onpointerleave = () => point(null);
+        b.onclick = (e) => { e.stopPropagation(); if (t.id !== track) useTrack(t.id, r.start); openLine(r.x); if (r.x.kind === 'pause') showPause(r.x); }; b.onpointerenter = () => point(r.x); b.onpointerleave = () => point(null);
         row_.append(b);
         if (audio === live && r.x.kind === 'say') {      // the silence before the line, at its left edge
           const set = own[r.x.id]?.pause_before, gap = button(`bgap${set != null ? ' set' : ''}`, set != null ? `${set} s` : '‖', () => showPause(r.x));

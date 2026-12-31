@@ -588,6 +588,10 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .lightbox img, .lightbox video { max-width: 100%; max-height: calc(100dvh - 32px); }
 .backto { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; box-shadow: var(--shadow-float); }
 @media (max-width: 900px) { .carried .pl { width: 44px; height: 44px; } .carried .pick, .see-item { min-height: 40px; } }
+.see-item { height: auto; max-width: 100%; padding-top: 6px; padding-bottom: 6px; line-height: 1.35; text-align: left; border-radius: 16px; white-space: normal; }
+.bhold { position: absolute; top: 0; bottom: 0; padding: 0; overflow: hidden; border: 1px dashed var(--muted); border-radius: 6px; background: var(--fill); cursor: pointer; }
+.bhold img { width: 100%; height: 100%; object-fit: cover; opacity: .35; }
+.bhold small { position: absolute; left: 2px; bottom: 2px; padding: 0 4px; border-radius: 4px; background: rgba(0,0,0,.65); color: #fff; font: 11px/1.4 var(--font); white-space: nowrap; }
 /* the page was updated while open */
 .newapp { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-float); font-size: 14px; white-space: nowrap; }
 /* the silence before a line: nothing at rest; a set one stays as a quiet mark */
@@ -626,6 +630,7 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
 .ver .redo { border: 0; background: none; color: var(--muted); font-size: 16px; min-height: 24px; width: 24px; cursor: pointer; }
 .review.kind-script .side .note .nmeta .t { font-family: var(--font); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review.kind-script .side .note:not(.picked) .nbody { padding-right: 0; }
+.review.kind-script .side .note:not(.picked) .nbody:has(> a) { padding-right: 68px; }
 @media (min-width: 901px) { body.reviewing.folded .review.kind-script .side { display: none; } }
 @media (max-width: 900px) {
   body.reviewing:has(.review.kind-script:not([hidden])) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
