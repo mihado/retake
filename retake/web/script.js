@@ -48,7 +48,7 @@
   const fileOf = (image) => String(image || '').split('~').pop();
   const isFixed = (n) => n.status === 'fixed', isOpen = (n) => n.status === 'open' || n.status === 'still_there';
   function aim(n) {      // {cell, k}: the picture a note is about now — where its fix shows, else where it was written
-    const look = n.status === 'fixed' || n.status === 'approved' ? n.look : null;
+    const look = n.status !== 'open' ? n.look : null;      // fixed, and still so after "good" or "not yet"
     const name = look?.shot || (look?.picture ? n.of || String(n.shot || '').split('~').pop() : n.of);
     const picture = look?.shot || look?.picture ? look.picture : n.pic;
     if (!name && picture == null && n.shot == null) return null;
@@ -735,7 +735,7 @@
     const c = $('bDraw'), im = $('bPic'); if (!im.naturalWidth) return;
     const k = Math.min($('bStage').clientWidth / im.naturalWidth, $('bStage').clientHeight / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * 2; c.height = h * 2;
-    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver && isOpen(n) && (!n.pic || n.pic === fileOf(stageKey.split('|')[1]))).flatMap((n) => n.drawing || []) : [];
+    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver && isOpen(n) && !n.look && (!n.pic || n.pic === fileOf(stageKey.split('|')[1]))).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
   }
   function onScreen() {      // the picture a note written now is about
