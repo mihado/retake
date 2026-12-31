@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from retake import filmmap, store
+from retake import filmmap, inbox, store
 
 
 class FilmMapTest(unittest.TestCase):
@@ -59,6 +59,12 @@ class FilmMapTest(unittest.TestCase):
         self.assertEqual(got['doc']['scene']['asks'], ['new', 'old'])
         note = filmmap.place(self.project, got, 'old', {'id': 4, 'version': 0, 'shot': '1'})
         self.assertEqual((note['shot'], note['num']), ('new~S1-door', 4))
+
+    def test_a_boards_pictures_are_not_items_of_their_own(self):
+        Path(self.box, 'door.png').write_bytes(b'x')
+        Path(self.box, 'loose.png').write_bytes(b'x')
+        self.put('house.board.json', {'scene': 'S1', 'shots': [{'id': 'S1-door', 'pictures': ['door.png']}]})
+        self.assertEqual(list(inbox.files()), ['loose'])
 
     def test_a_line_changed_by_someone_else_shows_what_it_was(self):
         self.put('tale.script.json', {'lines': [{'id': 'l1', 'kind': 'say', 'text': 'New.', 'earlier': [{'was': 'Old.', 'who': 'Writer'}]}]})

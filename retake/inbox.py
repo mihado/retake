@@ -47,6 +47,10 @@ def files() -> dict:
         return out
     rank = {'film': 0, 'picture': 1, 'sound': 2}
     boards = {f for n in os.listdir(d) if n.endswith(script.SUFFIX) for f in script.images(store.jload(os.path.join(d, n), {}) or {})}
+    for n in os.listdir(d):      # nor are the pictures of a board that covers the script's lines
+        if n.endswith('.board.json'):
+            shots = (store.jload(os.path.join(d, n), {}) or {}).get('shots') or []
+            boards |= {os.path.basename(f) for s in shots for f in s.get('pictures') or []}
     for f in sorted(os.listdir(d), key=lambda f: rank.get(store.kind(f), 9)):
         stem = os.path.splitext(f)[0]
         if store.kind(f) and f not in boards and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
