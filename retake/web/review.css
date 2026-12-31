@@ -936,3 +936,9 @@ body.reviewing .side > .vcard { flex: 0 1 auto; overflow-y: auto; }
   .scenenav .slock { margin-left: 0; }
   .scenenav .slock .btn { min-height: 28px; padding: 0 7px; font-size: 11px; }
 }
+
+/* the board pane has one fixed shape for the whole scene, from the board's view / first picture */
+.bstage { flex: none; width: 100%; height: auto; aspect-ratio: var(--bar, 16 / 9); min-height: 0; }
+.boarded .bstage, .boarded.scene .bstage { min-height: 0; }
+.bstage .bpic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 900px) { .bstage { flex: none; height: auto; min-height: 0; aspect-ratio: var(--bar, 16 / 9); } }

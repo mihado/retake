@@ -272,3 +272,218 @@ def make(project: dict, vid: str, version: dict):
                 os.replace(tmp, out)
             elif os.path.isfile(tmp):
                 os.remove(tmp)
+
+
+# ---------------------------------------------------------------- light previews for board pictures and clips
+import hashlib
+import struct
+
+PREVIEW_WIDTH = 1600
+PREVIEW_QUALITY = 82
+PREVIEW_CLIP_WIDTH = 640
+_pic_hash: dict = {}
+_pic_lock = threading.Lock()
+_pic_size: dict = {}
+
+
+def file_hash(path: str) -> str:
+    """A short content hash: same bytes, same address; republished bytes get a new one."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ''
+    with _pic_lock:
+        got = _pic_hash.get(key)
+    if got:
+        return got
+    h = hashlib.sha1()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b''):
+            h.update(chunk)
+    out = h.hexdigest()[:16]
+    with _pic_lock:
+        _pic_hash[key] = out
+    return out
+
+
+def image_size(path: str) -> tuple[int, int] | None:
+    """Width and height from the picture header (PNG, JPEG, WebP), else ffprobe."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    with _pic_lock:
+        if key in _pic_size:
+            return _pic_size[key]
+    w = h = 0
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(32)
+            if head[:8] == b'\x89PNG\r\n\x1a\n' and len(head) >= 24:
+                w, h = struct.unpack('>II', head[16:24])
+            elif head[:2] == b'\xff\xd8':
+                fh.seek(2)
+                while True:
+                    b = fh.read(1)
+                    if not b:
+                        break
+                    if b != b'\xff':
+                        continue
+                    m = fh.read(1)
+                    while m == b'\xff':
+                        m = fh.read(1)
+                    if not m:
+                        break
+                    if m[0] in (0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf):
+                        seg = fh.read(7)
+                        if len(seg) >= 7:
+                            h, w = struct.unpack('>HH', seg[3:7])
+                        break
+                    ln = fh.read(2)
+                    if len(ln) < 2:
+                        break
+                    skip = struct.unpack('>H', ln)[0] - 2
+                    if skip < 0:
+                        break
+                    fh.seek(skip, 1)
+            elif head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+                kind = head[12:16]
+                if kind == b'VP8X' and len(head) >= 30:
+                    w = 1 + int.from_bytes(head[24:27], 'little')
+                    h = 1 + int.from_bytes(head[27:30], 'little')
+                elif kind == b'VP8 ' and len(head) >= 30:
+                    w = int.from_bytes(head[26:28], 'little') & 0x3fff
+                    h = int.from_bytes(head[28:30], 'little') & 0x3fff
+                elif kind == b'VP8L' and len(head) >= 25:
+                    bits = int.from_bytes(head[21:25], 'little')
+                    w = (bits & 0x3fff) + 1
+                    h = ((bits >> 14) & 0x3fff) + 1
+    except OSError:
+        return None
+    if not w or not h:
+        ff = shutil.which('ffprobe')
+        if ff:
+            try:
+                r = subprocess.run([ff, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height',
+                                    '-of', 'csv=p=0:s=x', path], capture_output=True, text=True, timeout=10)
+                parts = r.stdout.strip().split('x')
+                if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                    w, h = int(parts[0]), int(parts[1])
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    if not w or not h:
+        return None
+    out = (w, h)
+    with _pic_lock:
+        _pic_size[key] = out
+    return out
+
+
+def preview_dirs(project: dict) -> list[str]:
+    from . import inbox
+    out = []
+    src = inbox.source()
+    if src:
+        out.append(os.path.join(src, 'previews'))
+    if project and project.get('folder'):
+        out.append(os.path.join(project['folder'], 'review', '_previews'))
+    return out
+
+
+def preview_name(path: str, kind: str = 'picture') -> str:
+    h = file_hash(path)
+    return f'{h}.webp' if kind == 'picture' else f'{h}.mp4'
+
+
+def preview_path_for(project: dict, path: str, kind: str = 'picture') -> str | None:
+    name = preview_name(path, kind)
+    sub = '' if kind == 'picture' else 'clips'
+    for root in preview_dirs(project):
+        f = os.path.join(root, sub, name)
+        if os.path.isfile(f) and os.path.getsize(f) > 0:
+            return f
+    return None
+
+
+def make_preview(src: str, dest: str, kind: str = 'picture') -> bool:
+    ff = ffmpeg()
+    if not ff or not os.path.isfile(src):
+        return False
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = f'{dest}.{os.getpid()}.{threading.get_ident()}.tmp.{os.path.splitext(dest)[1].lstrip(".") or "bin"}'
+    if kind == 'picture':
+        args = [ff, '-nostdin', '-v', 'error', '-y', '-i', src, '-frames:v', '1',
+                '-vf', f"scale='min({PREVIEW_WIDTH},iw)':-2", '-c:v', 'libwebp', '-quality', str(PREVIEW_QUALITY),
+                '-compression_level', '4', tmp]
+    else:
+        args = [ff, '-nostdin', '-v', 'error', '-y', '-i', src, '-an',
+                '-vf', f"scale='min({PREVIEW_CLIP_WIDTH},iw)':-2", '-c:v', 'libx264', '-preset', 'veryfast',
+                '-crf', '28', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp]
+    r = subprocess.run(args, capture_output=True, timeout=600)
+    if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+        os.replace(tmp, dest)
+        return True
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    return False
+
+
+def ensure_preview(project: dict, src: str, kind: str = 'picture', write_to: str | None = None) -> str:
+    """The preview for `src`, made if needed. `write_to` chooses the folder (publishing); else the project's cache."""
+    h = file_hash(src)
+    if not h:
+        return ''
+    name = f'{h}.webp' if kind == 'picture' else f'{h}.mp4'
+    sub = '' if kind == 'picture' else 'clips'
+    for root in preview_dirs(project):
+        f = os.path.join(root, sub, name)
+        if os.path.isfile(f) and os.path.getsize(f) > 0:
+            return h
+    root = write_to or (preview_dirs(project)[-1] if project else '')
+    if not root:
+        return ''
+    dest = os.path.join(root, sub, name)
+    if not (os.path.isfile(dest) and os.path.getsize(dest) > 0):
+        try:
+            make_preview(src, dest, kind)
+        except OSError:
+            return ''
+    return h if os.path.isfile(dest) and os.path.getsize(dest) > 0 else ''
+
+
+def preview_all_dir(folder: str, workers: int = 8) -> tuple[int, int]:
+    """Make previews for every picture and clip a published board names, beside it in previews/."""
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    pics, clips = set(), set()
+    board_files = []
+    for d in (folder, os.path.join(folder, 'versions')):
+        if os.path.isdir(d):
+            board_files += [os.path.join(d, f) for f in os.listdir(d) if f.endswith('.board.json')]
+    for bf in board_files:
+        try:
+            d = json.load(open(bf, encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        for s in d.get('shots') or []:
+            for key in ('pictures', 'clean', 'images'):
+                for f in s.get(key) or []:
+                    if isinstance(f, str) and os.path.isfile(os.path.join(folder, os.path.basename(f))):
+                        pics.add(os.path.basename(f))
+            if s.get('clip'):
+                c = os.path.basename(str(s['clip']))
+                if os.path.isfile(os.path.join(folder, c)):
+                    clips.add(c)
+    out = os.path.join(folder, 'previews')
+    jobs = [(os.path.join(folder, f), os.path.join(out, f'{file_hash(os.path.join(folder, f))}.webp'), 'picture') for f in sorted(pics)]
+    jobs += [(os.path.join(folder, f), os.path.join(out, 'clips', f'{file_hash(os.path.join(folder, f))}.mp4'), 'clip') for f in sorted(clips)]
+    todo = [(s, d, k) for s, d, k in jobs if not (os.path.isfile(d) and os.path.getsize(d) > 0)]
+    if todo:
+        os.makedirs(out, exist_ok=True)
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+            list(ex.map(lambda j: make_preview(*j), todo))
+    return len(pics), len(clips)

@@ -30,6 +30,10 @@
   let cachedShapes = new Map(), boardReady = false;
   let sigs = {}, verdictSigs = {}, hist = {};      // the words each line was read with, and what can be undone on it
   let openId = null, heardLast = null, playing = null; const settledShown = new Set();
+  let shownNow = null, shownToken = '', showKind = 'none';
+  const imgCache = new Map(), prefetchMap = new Map(), prefetchDone = new Set(), prefetchRunning = new Set();
+  let prefetchActive = 0, prefetchTimer = null, lastSchedAt = 0, nextSceneStarted = false;
+  let wantStillKey = '', wantStillSeq = 0, fullKey = '', fullPromise = null;
   const prefetchedVoices = new Map(); let resumeAfterNote = false;
   let visit = 0, workId = null, carriedNotes = [], switchingLanguage = false, voiceRequests = new AbortController();
   const rows = [], allOf = new Set(), allTalk = new Set(), edits = new Map();      // words being changed, not yet a version
@@ -84,16 +88,17 @@
     for (const i of ['sTxt', 'sAskBtn', 'sAskAlt']) { const b = $(i); if (b) b.disabled = true; }
     if ($('sTxt')) $('sTxt').value = '';
     $('sAt').textContent = W.loading;
-    $('bPic').hidden = true; $('bPic').removeAttribute('src');
-    $('bDraw').hidden = true;
-    if ($('bClip')) { const v = $('bClip'); v.pause(); v.hidden = true; v.removeAttribute('src'); v.dataset.name = ''; }
-    if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
+    // keep the old picture (or held clip/film frame) on screen until the new scene's first picture is decoded
+    const hadVisual = showKind !== 'none' || !!($('bPic') && $('bPic').getAttribute('src'));
+    shownNow = null; shownToken = ''; showKind = 'none'; wantStillKey = ''; wantStillSeq++; fullKey = ''; fullPromise = null;
+    if ($('bClip')) $('bClip').pause();
+    if ($('bFilm')) $('bFilm').pause();
     if ($('bTime')) $('bTime').replaceChildren();
     if ($('bText')) $('bText').replaceChildren();
     if ($('notes')) $('notes').replaceChildren();
     if ($('sVers')) $('sVers').hidden = true;
-    if ($('bStage')) { $('bStage').classList.add('nopic'); $('bStage').dataset.none = W.loading; }
-    stageKey = ''; strokes = []; pin = null;
+    if ($('bStage')) { $('bStage').classList.toggle('nopic', !hadVisual); $('bStage').dataset.none = W.loading; }
+    stageKey = ''; strokes = []; pin = null; shownNow = null; shownToken = ''; showKind = 'none';
   }
   function unlockStage() {
     $('scriptView').classList.remove('loading-scene');
@@ -603,7 +608,7 @@
   }
   function shut() { if (openId == null) return; const x = lineOf(openId); openId = null; carriedNotes = []; heardLast = null; hush(); if (x) redraw(x); loadBox(boxLine()); }
   // no line open: the box is about the line being spoken
-  const boxLine = () => (openId != null && data ? lineOf(openId) : data?.shots?.length ? pics.find((p) => p.shot === shotNow(audio.currentTime).s) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
+  const boxLine = () => (openId != null && data ? lineOf(openId) : data?.shots?.length ? pics.find((p) => p.shot === ((shownNow && shownNow.s) || shotNow(audio.currentTime).s)) : data && [...data.lines.slice(0, current + 1)].reverse().find(spokenLine) || data?.lines.find(spokenLine));
   const draftKey = (x) => `retake-draft-${langKey()}-${x.id}`;
   const short = (t, n = 4) => { const w = same(t).split(' '); return w.length > n ? `${w.slice(0, n).join(' ')}…` : w.join(' '); };
   let boxFor = null;
@@ -912,7 +917,159 @@
   // ---------------------------------------------------------------- a storyboard, seen like a film
   // The picture where a film is; under it one time scale: the shots, then a row for each version of the voice.
   const shotUrl = (name) => `${server().base}/shot/${vid}/${ver}/${encodeURIComponent(name)}`;
+  const fullShotUrl = (name) => `${server().base}/shot/${vid}/${ver}/${encodeURIComponent(name)}?full=1`;
+  const previewUrl = (token) => {
+    const h = data?.previews?.[token];
+    return h ? `${server().base}/preview/${h}/${vid}/${ver}/${encodeURIComponent(token)}` : shotUrl(token);
+  };
   const boarded = () => !!data?.shots?.length;
+  function applyView(view) {
+    const st = $('bStage'); if (!st) return;
+    if (view && view.w && view.h) { st.style.setProperty('--bar', `${view.w} / ${view.h}`); st.style.aspectRatio = `${view.w} / ${view.h}`; }
+    else { st.style.removeProperty('--bar'); st.style.aspectRatio = ''; }
+  }
+  function loadPic(url) {
+    if (!url) return Promise.reject(new Error('no picture'));
+    if (imgCache.has(url)) return imgCache.get(url);
+    const p = new Promise((resolve, reject) => {
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => { const done = () => resolve(im); if (im.decode) im.decode().then(done).catch(done); else done(); };
+      im.onerror = () => { imgCache.delete(url); reject(new Error('picture failed')); };
+      im.src = url;
+    });
+    imgCache.set(url, p);
+    return p;
+  }
+  function boardPicList() {
+    if (!boarded()) return [];
+    const out = [];
+    for (const a of shotsAt(board)) {
+      const s = a.s, files = s.images || [];
+      if (!files.length || s.gap) continue;
+      const len = files.length, dur = Math.max(0.01, a.end - a.t);
+      for (let k = 0; k < len; k++) {
+        const token = files[k], when = a.t + (s.at && s.at.length === len ? +s.at[k] : (k / len) * dur);
+        out.push({ t: when, token, url: previewUrl(token), key: `${s.id}|${token}` });
+      }
+    }
+    return out.sort((x, y) => x.t - y.t);
+  }
+  function enqueuePrefetch(url, priority) {
+    if (!url || prefetchDone.has(url) || prefetchRunning.has(url)) return;
+    const old = prefetchMap.get(url);
+    if (old == null || priority > old) prefetchMap.set(url, priority);
+    kickPrefetch();
+  }
+  function kickPrefetch() { if (prefetchTimer) return; prefetchTimer = setTimeout(pumpPrefetch, 0); }
+  function pumpPrefetch() {
+    prefetchTimer = null;
+    while (prefetchActive < 2 && prefetchMap.size && !pumping) {      // voice first while a line is slow
+      let best = null, bp = -Infinity;
+      for (const [u, p] of prefetchMap) if (p > bp) { bp = p; best = u; }
+      prefetchMap.delete(best); prefetchRunning.add(best); prefetchActive++;
+      loadPic(best).then(() => prefetchDone.add(best)).catch(() => {}).finally(() => { prefetchRunning.delete(best); prefetchActive--; kickPrefetch(); });
+    }
+    if (prefetchMap.size && (prefetchActive >= 2 || pumping)) prefetchTimer = setTimeout(pumpPrefetch, 100);
+  }
+  function schedulePrefetch(force = false) {
+    if (!boarded() || switchingLanguage) return;
+    const nowMs = performance.now();
+    if (!force && nowMs - lastSchedAt < 350) return;
+    lastSchedAt = nowMs;
+    const list = boardPicList(); if (!list.length) return;
+    const t = audio.currentTime;
+    let idx = list.findLastIndex((e) => e.t <= t + 0.05); if (idx < 0) idx = 0;
+    const urgent = new Set(), end = t + 10;
+    let count = 0;
+    for (let i = idx; i < list.length; i++) {
+      if (count >= 12 && list[i].t > end) break;
+      urgent.add(list[i].url); count++;
+      if (list[i].t > end && count >= 6) break;
+      if (count >= 6 && list[i].t > end) break;
+    }
+    if (idx > 0) urgent.add(list[idx - 1].url);
+    for (const e of list) enqueuePrefetch(e.url, urgent.has(e.url) ? 2 : 0);
+  }
+  function prefetchFirstFive() {
+    for (const e of boardPicList().slice(0, 5)) enqueuePrefetch(e.url, 3);
+  }
+  async function prefetchNextScene() {
+    if (nextSceneStarted || !data?.scene) return;
+    nextSceneStarted = true;
+    const all = window.SCENE?.all?.() || [];
+    const i = all.findIndex((s) => String(s.id).toLowerCase() === String(data.scene.id).toLowerCase());
+    const next = all[i + 1]; if (!next) return;
+    const nid = `scene-${String(next.id).toLowerCase()}`, en = !!data.translation || data.lang === 'en';
+    try {
+      const s = await server().api(`/api/script/${nid}/1${en ? '?script_lang=en' : ''}`);
+      if (!s || !s.script) return;
+      const pm = s.script.previews || {}; let n = 0;
+      for (const sh of s.script.shots || []) for (const tok of sh.images || []) {
+        const h = pm[tok];
+        const url = h ? `${server().base}/preview/${h}/${nid}/1/${encodeURIComponent(tok)}` : `${server().base}/shot/${nid}/1/${encodeURIComponent(tok)}`;
+        enqueuePrefetch(url, -1); n++; if (n >= 3) return;
+      }
+    } catch {}
+  }
+  function finishStillSwap(key, token, now, url, underClip = false) {
+    const cur = $('bPic'), nxt = $('bPicNext');
+    if (!cur || !nxt) return;
+    if (cur.dataset.url === url && (underClip || showKind === 'still')) {
+      if (!underClip) {
+        if (stageKey && stageKey !== key) strokes = [];
+        stageKey = key; shownToken = token || ''; shownNow = now; showKind = 'still'; fullKey = '';
+        if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
+        const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
+        $('bPic').hidden = false; $('bDraw').hidden = false; ink();
+      }
+      return;
+    }
+    nxt.alt = `${shotName([now.s.id])}: ${now.s.title || ''}`;
+    nxt.hidden = false; cur.hidden = true;
+    cur.id = 'bPicNext'; nxt.id = 'bPic'; cur.onload = null; nxt.onload = ink;
+    if (stageKey && stageKey !== key) strokes = [];
+    stageKey = key; shownToken = token || ''; shownNow = now;
+    if (underClip) {
+      // the still is ready under the clip; the clip stays on top until it is done
+      $('bDraw').hidden = false;
+      ink(); return;
+    }
+    showKind = 'still'; fullKey = ''; fullPromise = null;
+    if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
+    const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
+    $('bPic').hidden = false; $('bDraw').hidden = false;
+    ink();
+  }
+  async function displayStill(key, token, now, seq, url, underClip = false) {
+    try { await loadPic(url); } catch { return; }
+    if (seq !== wantStillSeq || wantStillKey !== key || !boarded()) return;
+    const nxt = $('bPicNext');
+    if (nxt.dataset.url !== url) { nxt.dataset.url = url; nxt.dataset.token = token || ''; nxt.src = url; }
+    try { await nxt.decode(); } catch {}
+    if (seq !== wantStillSeq || wantStillKey !== key || !boarded()) return;
+    finishStillSwap(key, token, now, url, underClip);
+  }
+  async function preloadFirstPicture(now, token) {
+    const key = `${now.s.id}|${token}`, url = previewUrl(token);
+    wantStillKey = key; const seq = ++wantStillSeq;
+    await displayStill(key, token, now, seq, url, false);
+  }
+  async function ensureFullCurrent() {
+    if (!boarded() || !shownToken || !shownNow) return;
+    const key = stageKey; if (fullKey === key) return fullPromise || Promise.resolve();
+    if (fullPromise) return fullPromise;
+    const token = shownToken, now = shownNow, url = fullShotUrl(token);
+    fullPromise = (async () => {
+      try { await loadPic(url); } catch { return; }
+      if (stageKey !== key) return;
+      const nxt = $('bPicNext'); if (!nxt) return;
+      if (nxt.dataset.url !== url) { nxt.dataset.url = url; nxt.dataset.token = token; nxt.src = url; }
+      try { await nxt.decode(); } catch {}
+      if (stageKey !== key) return;
+      finishStillSwap(key, token, now, url, false); fullKey = key;
+    })().finally(() => { fullPromise = null; });
+    return fullPromise;
+  }
   // where a note's picture is on this board now: its shot, its picture, and its place inside the shot
   function noteSpot(n) {
     if (!boarded() || !n || !data?.shots) return null;
@@ -1091,15 +1248,17 @@
     const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver && isOpen(n) && !n.look && (!n.pic || n.pic === fileOf(stageKey.split('|')[1]))).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
   }
-  function onScreen() {      // the picture a note written now is about
+  function onScreen() {      // the picture a note written now is about: the one really on screen
     if (!boarded() || !stageKey) return {};
     const [shot, image] = stageKey.split('|'), cell = data.shots.find((s) => String(s.id) === shot);
     if (!cell || !image) return {};
-    const a = shotsAt(cell.board || '').find((a) => a.s === cell);
-    return { pic: fileOf(image), of: cell.name ?? String(cell.id), into: Math.max(0, Math.round((audio.currentTime - (a?.t ?? 0)) * 100) / 100) };
+    const a = shotsAt(cell.board || '').find((a) => a.s === cell), span = a ? Math.max(0, a.end - a.t) : 0;
+    const into = span ? Math.max(0, Math.min(span - 0.001, audio.currentTime - (a?.t ?? 0))) : Math.max(0, audio.currentTime - (a?.t ?? 0));
+    return { pic: fileOf(image), of: cell.name ?? String(cell.id), into: Math.max(0, Math.round(into * 100) / 100) };
   }
   async function drawn() {      // what goes with a note on a picture: the shapes, and the picture with them on it
     if (!strokes.length) return {};
+    await ensureFullCurrent();
     const clip = $('bClip'), useClip = clip && !clip.hidden && clip.readyState >= 2, im = useClip ? clip : $('bPic');
     const iw = im.videoWidth || im.naturalWidth, ih = im.videoHeight || im.naturalHeight;
     if (!iw) return {};
@@ -1135,7 +1294,10 @@
     const key = `${vid}/${r.name}`;
     if (clipLoaded === key) return;
     clipLoaded = key;
-    const v = clipEl(); v.dataset.name = r.name; v.src = `${server().base}/clip/${vid}/${encodeURIComponent(r.name)}`; v.load();
+    const v = clipEl(); v.dataset.name = r.name;
+    const ch = data?.clip_previews?.[r.name];
+    const src = ch ? `${server().base}/preview/clip/${ch}/${vid}/${encodeURIComponent(r.name)}` : `${server().base}/clip/${vid}/${encodeURIComponent(r.name)}`;
+    if (v.dataset.src !== src) { v.hidden = true; v.dataset.src = src; v.src = src; v.load(); }
   }
   function filmEl(film) {
     let v = $('bFilm');
@@ -1144,7 +1306,7 @@
     if (v.dataset.src !== src) { v.dataset.src = src; if (src) v.src = src; else v.removeAttribute('src'); }
     return v;
   }
-  function screen() {      // the picture of this moment
+  function screen() {      // the picture of this moment: old stays until the new one is decoded
     if (!boarded()) return;
     const t = audio.currentTime, open = openId != null && lineOf(openId), a = shotNow(t), held = open?.kind === 'shot' && audio.paused ? shotsAt().find((b) => b.s === open.shot) : null;
     let now = held || a;
@@ -1153,34 +1315,73 @@
     if (held_) now = held_;
     const files = now.s.images || [], into = t - now.t, k = held_ ? pin.k : now.s.at ? Math.max(0, now.s.at.findLastIndex((a) => a <= into + 0.001))
       : Math.max(0, Math.min(files.length - 1, Math.floor((into / Math.max(0.1, now.end - now.t)) * files.length)));      // else an even share each
+    const token = files[k] || '', key = token ? `${now.s.id}|${token}` : '';
     before(open || null);
-    const key = `${now.s.id}|${files[k]}`;
-    // a shot's clip: same clock, muted, fetched only near its shot; its own still stays as the small picture
-    let clipShown = false;
+    // a shot's clip: same clock, muted, fetched only near its shot
     const range = now.s.clip ? clipRanges().find((r) => r.id === (now.s.clip_base || now.s.id) && r.name === now.s.clip) : null;
-    if (range) {
-      const v = clipEl();
-      if (v.dataset.name === range.name && v.readyState >= 2 && !v.error) {
-        const local = Math.max(0, t - now.t), from = Number.isFinite(now.s.clip_from) ? now.s.clip_from : 0;
-        const part = Number.isFinite(now.s.clip_len) ? now.s.clip_len : (now.end - now.t);
-        const ct = from + Math.min(local, Math.max(0, part - 0.001));      // this shot's own part; its last frame is held if the voice stretches it
-        const maxT = (v.duration || 0) > 0 ? Math.max(0, v.duration - 0.02) : ct, target = Math.min(ct, maxT);
-        v.muted = true;
-        if (!audio.paused) {
-          if (v.paused) v.play().catch(() => {});
-          if (Math.abs(v.currentTime - target) > 0.12 && !v.seeking) v.currentTime = target;
-        } else {
-          if (!v.paused) v.pause();
-          if (Math.abs(v.currentTime - target) > 0.005 && !v.seeking) v.currentTime = target;
+    const clipElNow = $('bClip');
+    let clipReady = false;
+    if (range && clipElNow && clipElNow.dataset.name === range.name && clipElNow.readyState >= 2 && !clipElNow.error) {
+      clipReady = true;
+      const local = Math.max(0, t - now.t), from = Number.isFinite(now.s.clip_from) ? now.s.clip_from : 0;
+      const part = Number.isFinite(now.s.clip_len) ? now.s.clip_len : (now.end - now.t);
+      const ct = from + Math.min(local, Math.max(0, part - 0.001));      // this shot's own part; its last frame is held if the voice stretches it
+      const maxT = (clipElNow.duration || 0) > 0 ? Math.max(0, clipElNow.duration - 0.02) : ct, target = Math.min(ct, maxT);
+      clipElNow.muted = true;
+      if (!audio.paused) {
+        if (clipElNow.paused) clipElNow.play().catch(() => {});
+        if (Math.abs(clipElNow.currentTime - target) > 0.12 && !clipElNow.seeking) clipElNow.currentTime = target;
+      } else {
+        if (!clipElNow.paused) clipElNow.pause();
+        if (Math.abs(clipElNow.currentTime - target) > 0.005 && !clipElNow.seeking) clipElNow.currentTime = target;
+      }
+    }
+    let clipShown = false;
+    if (clipReady) {
+      const cur = $('bPic');
+      cur.hidden = false; if ($('bPicNext')) $('bPicNext').hidden = true;
+      clipElNow.hidden = false; clipShown = true;
+      wantStillKey = token ? key : ''; const seq = ++wantStillSeq;
+      const underUrl = token ? previewUrl(token) : '';
+      if (token && cur.dataset.url !== underUrl) displayStill(key, token, now, seq, underUrl, true);
+      if (token && cur.dataset.url === underUrl) { shownToken = token; cur.hidden = false; ink(); }
+      stageKey = token ? key : `${now.s.id}|clip:${range.name}`; shownNow = now; showKind = 'clip';
+      if (!token) shownToken = '';
+      const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
+      $('bDraw').hidden = !files.length;
+    } else if (token) {
+      wantStillKey = key; const seq = ++wantStillSeq;
+      const url = previewUrl(token), cur = $('bPic');
+      if (clipElNow && !clipElNow.hidden) { clipElNow.hidden = true; if (!clipElNow.paused) clipElNow.pause(); }
+      if (stageKey === key && (showKind === 'still' || showKind === 'clip') && cur.dataset.token === token && cur.complete && cur.naturalWidth) {
+        if (!cur.hidden && showKind === 'still') { shownNow = now; shownToken = token; }
+        else {
+          if ($('bPicNext')) $('bPicNext').hidden = true;
+          cur.hidden = false;
+          const reel = $('bFilm'); if (reel) { reel.hidden = true; if (!reel.paused) reel.pause(); }
+          showKind = 'still'; fullKey = fullKey === key ? fullKey : ''; shownNow = now; shownToken = token;
+          $('bDraw').hidden = false; ink();
         }
-        v.hidden = false; clipShown = true;
-      } else { v.hidden = true; if (!v.paused) v.pause(); }
-    } else if ($('bClip')) { const v = $('bClip'); v.hidden = true; if (!v.paused) v.pause(); }
-    const film = data.scene?.film, reel = filmEl(film);
-    reel.hidden = !film || !!files[k] || clipShown; if (!reel.hidden && !audio.paused) reel.pause();
-    $('bStage').classList.toggle('nopic', !files[k] && !film && !clipShown); $('bStage').dataset.none = W.noPicture;
-    $('bPic').hidden = !files[k] || clipShown; $('bDraw').hidden = !files[k] && !clipShown;
-    if (key !== stageKey) { if (stageKey && key !== stageKey) strokes = []; stageKey = key; if (!files[k]) $('bPic').removeAttribute('src'); else $('bPic').src = shotUrl(files[k]); $('bPic').alt = `${shotName([now.s.id])}: ${now.s.title || ''}`; } else ink();
+      } else {
+        if (showKind === 'clip' && clipElNow && !clipElNow.paused) clipElNow.pause();
+        displayStill(key, token, now, seq, url, false);
+      }
+    } else {
+      wantStillKey = ''; wantStillSeq++;
+      const film = data.scene?.film;
+      if (film) {
+        const reel = filmEl(film);
+        reel.hidden = false; if (!audio.paused) reel.pause();
+        $('bPic').hidden = true; if ($('bPicNext')) $('bPicNext').hidden = true;
+        if ($('bClip')) { $('bClip').hidden = true; if (!$('bClip').paused) $('bClip').pause(); }
+        stageKey = `${now.s.id}|film:${film.id}`; shownToken = ''; shownNow = now; showKind = 'film';
+        $('bDraw').hidden = true;
+      }
+    }
+    const film = data.scene?.film, reel = film ? $('bFilm') : null;
+    if (reel && showKind !== 'film' && !reel.hidden) reel.hidden = true;
+    $('bStage').classList.toggle('nopic', showKind === 'none' && !files[k] && !film && !clipShown);
+    $('bStage').dataset.none = W.noPicture;
     const x = Math.min(100, (t / total()) * 100); if ($('bHead')) $('bHead').style.left = `${x}%`;
     const box = $('bTime'); if (!audio.paused && box.scrollWidth > box.clientWidth) box.scrollLeft = (x / 100) * box.scrollWidth - box.clientWidth / 2;
     // which shots the words below are about: what is pointed at or open, else what is being said now
@@ -1190,6 +1391,7 @@
     under(ids.length ? ids : [String(a.s.id)]);
     if (openId == null && !boarded()) $('sAt').textContent = shotName(ids.length ? ids : [String(a.s.id)]);
     $('scriptView').querySelectorAll('[data-of]').forEach((b) => b.classList.toggle('on', !audio.paused && b.dataset.track === track && +b.dataset.start <= t && t < +b.dataset.end));
+    schedulePrefetch();
   }
   // point at a line or a shot: what goes with it is lit, in both rows
   function light() {
@@ -1252,7 +1454,7 @@
         k.title = `${shotName([a.s.id])} · ${a.s.title || ''} · ${a.s.secs} s`; k.setAttribute('aria-label', k.title);
         // the same picture at the same time as on the board that plays: quiet, so the eye goes to what differs
         if (b.id !== board && mine.some((m) => m.t < a.end && a.t < m.end && String(m.s.images) === String(a.s.images))) k.classList.add('same');
-        const im = el('img'); im.src = shotUrl((a.s.images || [])[0]); im.alt = ''; k.append(im, el('b', null, numOf(a.s.id) ?? (b.id ? String(a.s.id).slice(b.id.length + 1) : `${a.s.id}`)), el('small', null, `${a.s.secs} s`));
+        const im = el('img'); im.loading = 'lazy'; im.decoding = 'async'; im.src = previewUrl((a.s.images || [])[0]); im.alt = ''; k.append(im, el('b', null, numOf(a.s.id) ?? (b.id ? String(a.s.id).slice(b.id.length + 1) : `${a.s.id}`)), el('small', null, `${a.s.secs} s`));
         if (talk(x).length) k.append(el('i', 'dot'));
         k.onclick = (e) => { e.stopPropagation(); setBoard(b.id); audio.pause(); seek(a.t + 0.01); openLine(x); }; k.onpointerenter = () => point(x); k.onpointerleave = () => point(null); return k;
       }));
@@ -1260,7 +1462,7 @@
       const last = shotsAt(b.id).at(-1);
       if (last && !data.scene && whole - last.end > 0.05) {      // words or a pause run past the last picture: it is held, and can be gone to
         const pic = pics.find((p) => p.shot === last.s), k = el('button', 'bhold'); k.style.left = pct(last.end); k.style.width = pct(whole - last.end);
-        const im = el('img'); im.src = shotUrl((last.s.images || []).at(-1)); im.alt = ''; k.append(im, el('small', null, W.held((whole - last.end).toFixed(1))));
+        const im = el('img'); im.loading = 'lazy'; im.decoding = 'async'; im.src = previewUrl((last.s.images || []).at(-1)); im.alt = ''; k.append(im, el('small', null, W.held((whole - last.end).toFixed(1))));
         k.title = `${shotName([last.s.id])} · ${W.held((whole - last.end).toFixed(1))}`; k.setAttribute('aria-label', k.title); k.dataset.shot = last.s.id;
         k.onclick = (e) => { e.stopPropagation(); const r = k.getBoundingClientRect(), at = last.end + Math.max(0.05, ((e.clientX - r.left) / r.width) * (whole - last.end)); setBoard(b.id); audio.pause(); openLine(pic); seek(Math.min(at, whole - 0.05)); };
         strip.append(k);
@@ -1373,13 +1575,18 @@
     bar.append(button('tb', '↶', () => { strokes.pop(); ink(); }));
     const c = $('bDraw'), at = (e) => { const r = c.getBoundingClientRect(); return [+Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)).toFixed(4), +Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)).toFixed(4)]; };
     c.onpointerdown = (e) => {
-      audio.pause(); const shot = stageKey.split('|')[0], x = pics.find((p) => String(p.shot.id) === shot);
+      audio.pause(); ensureFullCurrent(); const shot = stageKey.split('|')[0], x = pics.find((p) => String(p.shot.id) === shot);
       if (x && openId !== x.id) { const keep = audio.currentTime; openLine(x); seek(keep); }
       c.setPointerCapture(e.pointerId); const p = at(e); drawing = tool === 'pen' ? { type: 'pen', color, pts: [p] } : { type: tool, color, a: p, b: p };
     };
     c.onpointermove = (e) => { if (!drawing) return; if (drawing.pts) drawing.pts.push(at(e)); else drawing.b = at(e); ink(); };
     c.onpointerup = () => { if (drawing && (drawing.pts ? drawing.pts.length > 2 : Math.hypot(drawing.b[0] - drawing.a[0], drawing.b[1] - drawing.a[1]) > 0.015)) strokes.push(drawing); drawing = null; ink(); };
     $('bPic').onload = ink; new ResizeObserver(ink).observe($('bStage'));
+    $('bStage').ondblclick = (e) => {
+      if (!boarded() || !audio.paused || !shownToken || !shownNow) return;
+      e.preventDefault();
+      ensureFullCurrent().then(() => server().big({ kind: 'picture' }, fullShotUrl(shownToken))).catch(() => {});
+    };
   }
 
   function render() {
@@ -1439,7 +1646,7 @@
   }
   const dur = () => audio.duration || wave?.peaks.length / wave?.rate || Math.max(0, ...data.lines.map((x) => x.t1 || 0));
   const when = (n) => lineOf(n.line_id)?.t0 ?? n.t;
-  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); };
+  const seek = (t) => { pin = null; audio.currentTime = Math.max(0, Math.min(t, tlDur() || t)); tick(); schedulePrefetch(true); };
   const play = () => {
     if (switchingLanguage || (data?.translation && !voice)) return;
     if (audio === live) unlock(); hush();
@@ -1674,9 +1881,11 @@
     visit++; voiceRequests.abort(); voiceRequests = new AbortController(); again.clear(); pending = null;
     placed = null; fit = 'drawn'; clipLoaded = ''; clipArmed = false; boardReady = false; cachedShapes = new Map();
     if ($('sWave')) delete $('sWave').dataset.shapes;
-    if ($('bFilm')) { $('bFilm').pause(); $('bFilm').hidden = true; }
-    if ($('bClip')) { const v = $('bClip'); v.pause(); v.hidden = true; v.removeAttribute('src'); v.dataset.name = ''; v.load(); }
+    if ($('bFilm')) $('bFilm').pause();
+    if ($('bClip')) $('bClip').pause();
     audio.pause(); hush(); live.clear(); openId = null; carriedNotes = []; pointed = null; pin = null;
+    shownNow = null; shownToken = ''; showKind = 'none'; wantStillKey = ''; wantStillSeq++; fullKey = ''; fullPromise = null;
+    prefetchMap.clear(); nextSceneStarted = false; if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
     made = new Map(); board = ''; stageKey = ''; strokes = []; pauseAt = stopAt = null; boxFor = null; data = null; id = null;
     allOf.clear(); allTalk.clear(); settledShown.clear(); sigs = {}; verdictSigs = {}; hist = {}; tlZoom = { z: 1, a: 0 }; scrubHush(); for (const i of ['sBox', 'sVers']) $(i).hidden = true;
   }
@@ -1754,6 +1963,7 @@
       if (!s.script.bilingual && canTranslate(vid)) n = await server().api(`/api/notes/${vid}`);
       if (visit !== at) return;
       data = s.script; if (s.version) ver = s.version; agent = s.agent || ''; parts = { prev: s.prev, next: s.next }; verdicts = s.verdicts; moved = s.moved || {}; notes = n.notes; own = s.wording || {}; voice = s.voice;
+      if (data.scene?.view) applyView(data.scene.view); else applyView(null);
       sigs = s.sigs || {}; verdictSigs = s.verdict_sigs || sigs; hist = s.history || {};
       workId = data.wording_item || vid;
       edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${langKey()}`) || '[]')) edits.set(k, t); } catch {}
@@ -1782,6 +1992,9 @@
         boards().flatMap((b) => shotsAt(b.id)).forEach((a) => { const p = pics.find((p) => p.shot === a.s); if (p) p.t0 = a.t; });      // every board's
         if (!data.bilingual) data.shots.forEach((s) => (s.images || []).forEach((f) => (new Image().src = shotUrl(f))));
         board = keep?.board ?? boards()[0].id; $('sLines').textContent = ''; $('sRest').hidden = true; tools(); audio = live;
+        // the first picture is ready before the scene is shown: no empty pane at the start, even on a slow network
+        const firstA = shotsAt(board)[0], firstTok = firstA?.s.images?.[0];
+        if (firstTok && visit === at) await preloadFirstPicture(firstA, firstTok);
         let from = 0; if (data.scene) try { from = +localStorage.getItem(`retake-at-${id}${data.translation ? '-en' : ''}`) || drawnSpan()[0]; } catch {}
         useTrack(keep?.track ?? tracks()[0].id, from);
         if ($('sWave')) $('sWave').dataset.shapes = 'ready';
@@ -1809,6 +2022,7 @@
       if (!reading) try { wave = await server().api(`/api/wave/${key}`); draw(); } catch {}
       if (visit === at) unlockStage();
       clipArmed = true;
+      if (visit === at && boarded()) { prefetchFirstFive(); schedulePrefetch(true); prefetchNextScene(); }
       if (visit === at && data?.scene && server().playAllReady) server().playAllReady(data.scene.id);
     },
     async note(n) {
@@ -1827,6 +2041,7 @@
     isOpen() { return !!data; },
     unlock() { unlock(); },
     prefetchVoice,
+    prefetchPic: (url, priority = 1) => enqueuePrefetch(url, priority),
     cards,
     render,
     async refresh(force = false) {      // replies, taps and script changes made elsewhere

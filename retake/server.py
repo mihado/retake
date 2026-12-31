@@ -216,6 +216,12 @@ class Handler(BaseHTTPRequestHandler):
             raise store.RetakeError('Invalid JSON.')
         return data
 
+    def redirect(self, where: str):
+        self.send_response(302)
+        self.send_header('Location', where)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
     def serve_file(self, p: str | None, inside: str, cache='no-cache'):
         if not p:
             return self.not_found()
@@ -411,6 +417,21 @@ class Handler(BaseHTTPRequestHandler):
                     out.append({'id': filmmap.vid(sc['id']), 'title': f'{sc["id"]} · {sc["title"]}', 'latest': 1, 'kind': 'sound', 'notes': {'total': 0}, 'notes_mtime': 0,
                                 'versions': [{'v': 1, 'script': True, 'ready': True}]})
             return self.send_json({'title': p['title'], 'videos': out, 'owner': self.is_owner(), 'app': app_version()})
+        m = re.fullmatch(r'/preview/clip/([0-9a-f]{8,40})(?:/.*)?', rest)
+        if m:
+            for root in media.preview_dirs(p):
+                d = os.path.join(root, 'clips')
+                f = os.path.join(d, m.group(1) + '.mp4')
+                if os.path.isfile(f):
+                    return self.serve_file(f, d, cache='public, max-age=31536000, immutable')
+            return self.not_found()
+        m = re.fullmatch(r'/preview/([0-9a-f]{8,40})(?:/.*)?', rest)
+        if m:
+            for root in media.preview_dirs(p):
+                f = os.path.join(root, m.group(1) + '.webp')
+                if os.path.isfile(f):
+                    return self.serve_file(f, root, cache='public, max-age=31536000, immutable')
+            return self.not_found()
         if rest == '/api/list':
             got, by = inbox.listing(p), self.who()[1]
             if by:
@@ -750,6 +771,52 @@ class Handler(BaseHTTPRequestHandler):
                             for i, r in enumerate(n.get('replies') or [])]
         return notes
 
+    def picture_file(self, p, token):
+        parts = str(token).split('~', 2)
+        if len(parts) != 3:
+            return None
+        item, v, file = parts
+        try:
+            v = int(v)
+        except ValueError:
+            return None
+        if v == 0:
+            for d in (inbox.source(), os.path.join(p['folder'], 'review')):
+                if d and os.path.isfile(os.path.join(d, file)):
+                    return os.path.join(d, file)
+            return None
+        try:
+            return script.picture(p, item, store.version_of(store.get_video(p, item, with_probe=False), v), file)
+        except store.RetakeError:
+            return None
+
+    def clip_file(self, p, name):
+        for d in (inbox.source(), p['folder']):
+            if d and os.path.isfile(os.path.join(d, name)):
+                return os.path.join(d, name)
+        return None
+
+    def scene_previews(self, p, sc):
+        """Preview hashes for the scene's pictures and clips, as {token: hash} / {clip: hash}. """
+        pics, clips = {}, {}
+        for s in (sc.get('doc') or {}).get('shots') or []:
+            for tok in s.get('images') or []:
+                if tok in pics:
+                    continue
+                path = self.picture_file(p, tok)
+                if path:
+                    h = media.ensure_preview(p, path, 'picture')
+                    if h:
+                        pics[tok] = h
+            name = s.get('clip')
+            if name and name not in clips:
+                path = self.clip_file(p, str(name))
+                if path:
+                    h = media.ensure_preview(p, path, 'clip')
+                    if h:
+                        clips[str(name)] = h
+        return pics, clips
+
     def scene_get(self, p, what, sid, tail):
         if what == 'open':
             try:
@@ -770,6 +837,8 @@ class Handler(BaseHTTPRequestHandler):
             sigs = {str(x['id']): script.sig(x) for x in (whole or d)['lines']}
             verdict_sigs = {str(x['id']): script.sig(x) for x in d['lines']}
             hkey = script.wording_key(sc['script'], d)
+            prevs, clip_prev = self.scene_previews(p, sc)
+            d = d | {'previews': prevs, 'clip_previews': clip_prev}
             return self.send_json({'script': d, 'agent': p.get('agent') or '', 'prev': None, 'next': None, 'moved': {},
                                    'verdicts': {} if d.get('translation') else drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc)), 'voice': self.script_voice(d),
                                    'wording': drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {},
@@ -832,17 +901,31 @@ class Handler(BaseHTTPRequestHandler):
             name = unquote(tail.partition('/')[2])
             got = next((f for s in sc['doc']['shots'] for f in s['images'] if f == name), None)
             if got:
-                item, v, file = got.split('~', 2)
-                if v == '0':
-                    return self.serve_file(os.path.join(inbox.source(), file), inbox.source(), cache='no-cache')
-                return self.serve_file(script.picture(p, item, store.version_of(store.get_video(p, item), int(v)), file), p['folder'], cache='no-cache')
+                path = self.picture_file(p, got)
+                if not path:
+                    return self.not_found()
+                full = parse_qs(urlparse(self.path).query).get('full', [''])[0] == '1'
+                if full:
+                    return self.serve_file(path, p['folder'] if path.startswith(p['folder']) else inbox.source(), cache='no-cache')
+                h = media.ensure_preview(p, path, 'picture')
+                if h:
+                    tok = self.path.split('?')[0].split('/')[2] if self.path.startswith('/p/') else ''
+                    return self.redirect(f'/p/{tok}/preview/{h}/{sid}/{quote(tail, safe="/")}')
+                return self.serve_file(path, p['folder'] if path.startswith(p['folder']) else inbox.source(), cache='no-cache')
         if what == 'clip':
             name = unquote(tail)
             refs = {s.get('clip') for s in sc['doc']['shots'] if s.get('clip')}
             if re.fullmatch(r'[\w-][\w. -]*\.(mp4|mov|webm)', name) and name in refs:
-                for d in (inbox.source(), p['folder']):
-                    if d and os.path.isfile(os.path.join(d, name)):
-                        return self.serve_file(os.path.join(d, name), d, cache='max-age=3600')
+                path = self.clip_file(p, name)
+                if path:
+                    full = parse_qs(urlparse(self.path).query).get('full', [''])[0] == '1'
+                    if full:
+                        return self.serve_file(path, inbox.source() if path.startswith(inbox.source() or '') else p['folder'], cache='no-cache')
+                    h = media.ensure_preview(p, path, 'clip')
+                    if h:
+                        tok = self.path.split('?')[0].split('/')[2] if self.path.startswith('/p/') else ''
+                        return self.redirect(f'/p/{tok}/preview/clip/{h}/{sid}/{quote(name, safe="/")}')
+                    return self.serve_file(path, inbox.source() if path.startswith(inbox.source() or '') else p['folder'], cache='max-age=3600')
         return self.not_found()
 
     def scene_post(self, p, rest, kind, sid, data):

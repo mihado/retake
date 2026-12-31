@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from . import inbox, script, store
+from . import inbox, media, script, store
 
 PREFIX = 'scene-'
 STEP = 10000      # a note's number on a scene's page: <which item> * STEP + its number there
@@ -32,6 +32,29 @@ def why(project: dict) -> dict:
     """why.json beside the map: {line id: why it changed}, or a list of {line, why}. These are the changes to hear."""
     got = store.jload(os.path.join(_folder(project), 'why.json'), {})
     return {str(x.get('line')): x.get('why') or '' for x in got} if isinstance(got, list) else {str(k): str(v) for k, v in got.items()}
+
+
+def _doc_view(project: dict, doc: dict | None, item: str = '', version: int | None = None) -> dict | None:
+    """The pane's fixed shape: board view w/h, else the first picture's real size."""
+    if not isinstance(doc, dict):
+        return None
+    v = doc.get('view')
+    if isinstance(v, dict) and v.get('w') and v.get('h'):
+        return {'w': int(v['w']), 'h': int(v['h'])}
+    if isinstance(v, (list, tuple)) and len(v) >= 2 and v[0] and v[1]:
+        return {'w': int(v[0]), 'h': int(v[1])}
+    pic = next((os.path.basename(str(f)) for s in doc.get('shots') or [] for f in (s.get('pictures') or s.get('images') or []) if f), None)
+    if not pic:
+        return None
+    paths = [os.path.join(_folder(project), pic)]
+    if item:
+        paths.append(os.path.join(project['folder'], 'review', item, 'shots', f'v{version or 0}', pic))
+    for p in paths:
+        if p and os.path.isfile(p):
+            sz = media.image_size(p)
+            if sz:
+                return {'w': sz[0], 'h': sz[1]}
+    return None
 
 
 def _document(project: dict, item: str) -> tuple[dict | None, int]:
@@ -338,6 +361,13 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
     every_board = _boards(project, m, sid, cache)
     at = {str(x.get('id')): n for n, x in enumerate(lines)}
     boards = sorted((b for b in every_board if not b['old']), key=lambda b: min((at[i] for _, _, row in b['rows'] for _, ids in row for i in ids if i in at), default=len(at)))
+    view = None
+    picture_part = None
+    for b in boards + [b for b in every_board if b['old']]:
+        view = _doc_view(project, b.get('doc'), b['item'], b.get('version'))
+        if view:
+            picture_part = (b.get('doc') or {}).get('picture_part')
+            break
     reasons = why(project)
     lines = [_as_change(x, reasons) if _news(x, reasons, viewer) else {a: b for a, b in x.items() if a not in ('parts', 'why')}
              for x in lines if x.get('kind') != 'cut' or _news(x, reasons, viewer)]
@@ -430,6 +460,18 @@ def build(project: dict, item: str, viewer: str = '') -> dict:
                      'shots': len({(s['id'].rpartition('.')[2]) for s in shots if not s.get('gap')}),
                      'lines': sum(x['kind'] == 'say' for x in lines), 'drawn': sum(x['kind'] == 'say' and str(x['id']) in drawn for x in lines)}}
     doc['scene']['asks'] = list(dict.fromkeys(asks))
+    if not view and films:
+        try:
+            ver_ = store.get_video(project, films[0], with_probe=True)['versions'][-1]
+            if ver_.get('width') and ver_.get('height'):
+                view = {'w': int(ver_['width']), 'h': int(ver_['height'])}
+        except store.RetakeError:
+            pass
+    if view:
+        doc['scene']['view'] = view
+    if picture_part:
+        doc['scene']['picture_part'] = picture_part
+        doc['picture_part'] = picture_part
     if len(rows) > 1:
         doc['boards'] = [{'id': r[0], 'title': r[1]} for r in rows]
     if films:      # a scene with a film shows it where there is no drawn picture

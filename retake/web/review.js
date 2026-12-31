@@ -1983,7 +1983,12 @@
         for (const f of sh.images || []) { want.push(f); if (want.length >= 4) break; }
         if (want.length >= 4) break;
       }
-      for (const f of want) { const im = new Image(); im.src = `${CFG.base}/shot/${nid}/1/${encodeURIComponent(f)}`; entry.images.push(im); }
+      const pm = s.script.previews || {};
+      for (const f of want) {
+        const h = pm[f];
+        const url = h ? `${CFG.base}/preview/${h}/${nid}/1/${encodeURIComponent(f)}` : `${CFG.base}/shot/${nid}/1/${encodeURIComponent(f)}`;
+        window.SCRIPT?.prefetchPic?.(url, 2) || entry.images.push(url);
+      }
       const say = (s.script.lines || []).filter((x) => x.kind === 'say' && x.translation !== 'missing').slice(0, 2);
       for (const x of say) {
         const w = (s.wording || {})[String(x.id)] || {}, own = w.own || '';
