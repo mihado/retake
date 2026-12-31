@@ -673,6 +673,7 @@ button.mrow.here .mname { font-weight: 700; }
 .bcut { position: absolute; bottom: 0; transform: translateX(-50%); z-index: 6; width: 22px; height: 18px; border: 0; border-radius: 4px; background: var(--fill); color: var(--muted); font-size: 11px; cursor: pointer; }
 .bcut.news { background: #D98E00; color: #fff; }
 @media (max-width: 900px) { .scedge { width: 120px; font-size: 12px; } .boarded.scene .bstage { min-height: 26dvh; } }
+@media (max-width: 500px) { #itemGone { order: 9; } }      /* a phone's first row is for the title: Discard goes below */
 /* the page was updated while open */
 .newapp { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--hairline); box-shadow: var(--shadow-float); font-size: 14px; white-space: nowrap; }
 /* the silence before a line: nothing at rest; a set one stays as a quiet mark */
