@@ -5,9 +5,10 @@
 
 Reads Retake's wording.json and verdicts.json (the script parts), writes words with spirited-wanderer/tools/script.py,
 makes the views again into the review folder, and marks what it did as taken. An answer is only applied while its line
-still says what the reviewer was looking at; the rest is listed and left alone.
+still says what the reviewer was looking at; the rest is listed and left alone. Nothing the reviewer did goes unsaid:
+every record not yet acted on is in the output, and is marked as taken only when nothing in it is left.
 """
-import argparse, datetime, importlib.util, os, shutil, subprocess, sys
+import argparse, datetime, importlib.util, json, os, shutil, subprocess, sys
 
 HOME = os.path.expanduser('~/Work/samu')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -33,7 +34,7 @@ def main(argv=None):
 
     def back_up():
         if not backed:
-            to = os.path.join(a.project, '..', 'backup', 'apply-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
+            to = os.path.join(a.project, '..', 'backup', 'apply-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
             os.makedirs(to)
             for f in (md, S.side(md), script.wording_file(project), script.file(project)):
                 if os.path.isfile(f):
@@ -54,6 +55,14 @@ def main(argv=None):
         rows[x['row']] = rows[x['row']].strip().removeprefix('<!-- cut: ').removesuffix(' -->')
         S.write(md, '\n'.join(rows))
 
+    def voiced(i, **how):
+        if not a.dry_run:
+            back_up()
+            S.voice_set(md, i, a.who, **how)
+
+    def waiting(r):      # not acted on, or written to again since
+        return not r.get('taken') or str(r.get('at') or '') > r['taken']
+
     def done(path, read, save, item, key):
         if a.dry_run:
             return
@@ -64,42 +73,121 @@ def main(argv=None):
             save(project, items)
 
     changed, left = 0, []
-    # saved words and pauses
+    # first, one spot, one pause: a silence saved before a line goes onto the pause line before it, or gives way to it
+    folded = set()
     for item, recs in script.all_wording(project).items():
+        if not item.startswith('script-part-'):
+            continue
+        part = S.views(md).get(f'{item}.script.json')
+        if not part:
+            continue
+        for i, p, secs, won in script.one_pause(recs, part):
+            folded |= {(item, i), (item, p)} if won else {(item, i)}
+            print(f'{i}: {secs} s saved before it ' + (f'is the newest for this spot: it goes on the pause line {p}' if won else f'is older than the pause set on {p}: dropped'))
+        if not a.dry_run:
+            back_up()
+            with store.locked(script.wording_file(project)):
+                items = script.all_wording(project)
+                script.one_pause(items[item], part)
+                script._save_wording(project, items)
+    # saved words, tried words, how to say them, pauses
+    for item, recs in script.all_wording(project).items():
+        if a.dry_run and item.startswith('script-part-') and f'{item}.script.json' in S.views(md):
+            script.one_pause(recs, S.views(md)[f'{item}.script.json'])
         for i, r in recs.items():
-            if r.get('taken'):
+            if not waiting(r):
                 continue
+            own, said, pause, secs = r.get('own') or '', r.get('say_as') or '', r.get('pause_before'), r.get('secs')
+            tried, norm = r.get('earlier') or [], lambda t: ' '.join(t.split())
+            holds = '; '.join(f'{k} {json.dumps(r[k], ensure_ascii=False)}' for k in ('own', 'say_as', 'pause_before', 'secs', 'take', 'earlier') if r.get(k) not in (None, '', 0, []))
             if not item.startswith('script-part-'):
-                left.append(f'{item} {i}: on an old board page, not applied here')
+                left.append(f'{item} {i}: on an old board page, not applied here: {holds}')
                 continue
             x = lines().get(i)
-            own, pause = r.get('own') or '', r.get('secs')
             if not x:
-                left.append(f'{i}: no longer in the script')
-            elif own and ' '.join(own.split()) == x['text']:
+                left.append(f'{i}: no longer in the script, with {holds or "nothing written"}')
+                continue
+            stale = r['sig'] != script.sig(x)
+            kept, did = len(left), int((item, i) in folded)
+
+            def leave(why):
+                left.append(f'{i}: {why}')
+
+            if own and norm(own) == x['text']:
                 print(f'{i}: the script already says it')
-                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
-            elif own and r['sig'] != script.sig(x):
-                left.append(f'{i}: saved "{own}", but the line has changed since: "{x["text"]}"')
+                did += 1
+            elif own and stale:
+                leave(f'saved "{own}", but the line has changed since: "{x["text"]}"')
             elif own:
                 print(f'{i}\n  was: {x["text"]}\n  now: {own}')
                 put(i, own)
                 changed += 1
-                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
-            elif pause is not None and x['kind'] == 'pause':
-                words = f'nghỉ {float(pause):g} giây'.replace('.', ',')
-                print(f'{i}: pause {pause} s')
-                put(i, words)
-                changed += 1
-                done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
-            elif r.get('say_as') or r.get('pause_before') is not None:
-                left.append(f'{i}: ' + (f'say it as "{r["say_as"]}"' if r.get('say_as') else f'pause {r["pause_before"]} s before it') + ' (no place for this in the script; the page keeps it)')
+                did += 1
+            now = norm(own) if own and not stale else x['text']
+            if secs is not None:
+                if x['kind'] == 'pause' and secs == x.get('secs'):
+                    print(f'{i}: the script already has {secs} s')
+                    did += 1
+                elif x['kind'] == 'pause':
+                    print(f'{i}: pause {secs} s')
+                    put(i, f'nghỉ {float(secs):g} giây'.replace('.', ','))
+                    changed += 1
+                    did += 1
+                else:
+                    leave(f'a pause of {secs} s is saved on a line that is no pause')
+            if said:
+                if said == x.get('say_as'):
+                    print(f'{i}: the script already says it that way')
+                    did += 1
+                elif own:
+                    leave(f'say it as "{said}" was written for the words before "{own}"')
+                elif stale:
+                    leave(f'say it as "{said}", but the line has changed since: "{x["text"]}"')
+                else:
+                    print(f'{i}: say it as "{said}"')
+                    voiced(i, say_as=said)
+                    changed += 1
+                    did += 1
+            if pause is not None:      # no pause line stands before it: one is written
+                print(f'{i}: a pause of {pause} s before it')
+                try:
+                    if not a.dry_run:
+                        back_up()
+                        at = S.pause_before(md, i, pause, a.who)
+                        with store.locked(script.wording_file(project)):
+                            items = script.all_wording(project)
+                            items[item][i].pop('pause_before', None)      # it lives on the pause line now
+                            script._save_wording(project, items)
+                        print(f'  written as {at}')
+                    changed += 1
+                    did += 1
+                except S.Wrong as e:
+                    leave(f'a pause of {pause} s before it: {e}')
+            if r.get('take'):
+                leave(f'take {r["take"]} was chosen: the page keeps it, the script has no place for a take')
+            others = [w for w in tried if norm(w) not in (now, norm(own))]
+            if others and not own:
+                for w in others:
+                    leave(f'heard, not chosen: "{w}" (the script says "{now}")')
+            elif others:
+                for w in others:
+                    print(f'  {i}, also tried: "{w}"')
+            elif tried and not did:
+                print(f'{i}: the script already says what was tried')
+                did += 1
+            if len(left) == kept:
+                if not did:
+                    leave('a record with nothing to apply' + (f' (the script still has: say it as "{x["say_as"]}")' if x.get('say_as') else '')
+                          )
+                else:
+                    done(script.wording_file(project), script.all_wording, script._save_wording, item, i)
     # good / keep the old
     for item, recs in script.everything(project).items():
-        if not item.startswith('script-part-'):
-            continue
         for i, r in recs.items():
-            if r.get('taken') or not r.get('verdict'):
+            if not waiting(r) or not r.get('verdict'):
+                continue
+            if not item.startswith('script-part-'):
+                left.append(f'{item} {i}: a "{r["verdict"]}" on an old board page, not applied here')
                 continue
             x = lines().get(i)
             if not x:

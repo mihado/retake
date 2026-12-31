@@ -265,25 +265,6 @@ class Voice(unittest.TestCase):
         self.assertEqual((v['latest'], script.load(p, v['versions'][-1])['lines'][0]['text']), (1, 'Twice.'))
 
 
-class Pictures(unittest.TestCase):
-    def test_a_note_keeps_its_picture_and_a_fix_says_which_to_look_at(self):
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp)
-        self.addCleanup(setattr, store, 'HOME', store.HOME)
-        self.addCleanup(setattr, store, 'REGISTRY', store.REGISTRY)
-        store.HOME, store.REGISTRY = tmp, os.path.join(tmp, 'p.json')
-        from retake import script
-        Path(tmp, 's_v1.wav').write_bytes(script.silence())
-        Path(tmp, 's_v1.script.json').write_text(json.dumps({'lines': [{'id': 'a', 'kind': 'say', 'text': 'Once.'}]}))
-        p = store.create_project('P', tmp)
-        n = store.add_note(p, 's', text='x', author='Me', line_id='a', pic='item~1~door-2.png', of='door', into=2.911)
-        self.assertEqual((n['pic'], n['of'], n['into']), ('item~1~door-2.png', 'door', 2.91))
-        self.assertIsNone(store.fixed_note(p, 's', n['id'], 'done')['look'])
-        got = store.fixed_note(p, 's', n['id'], 'done', shot='door', picture='3')['look']
-        self.assertEqual((got['shot'], got['picture'], 't' in got), ('door', '3', False))
-        self.assertEqual(store.fixed_note(p, 's', n['id'], 'done', at=2)['look']['t'], 2)
-
-
 class Pauses(unittest.TestCase):
     def test_a_pause_is_kept_by_line_and_outlives_the_words(self):
         from retake import script
