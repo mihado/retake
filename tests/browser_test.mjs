@@ -747,6 +747,7 @@ try {
   }
   const read = (id) => (fs.existsSync(path.join(films, 'review', `${id}.json`)) ? fs.readFileSync(path.join(films, 'review', `${id}.json`), 'utf8') : '');
   assert.doesNotMatch(read('f') + read('still') + read('tune'), /queued-(film|picture|sound)/);
+  assert.equal(await page.locator('.toast', { hasText: 'already has it' }).count(), 0, 'nothing is said to be delivered while it waits');
   await page.locator('.queuebar .qsend').click();
   await page.locator('.queuebar').waitFor({ state: 'hidden' });
   for (const [id, words] of [['f', 'queued-film'], ['still', 'queued-picture'], ['tune', 'queued-sound']]) assert.match(read(id), new RegExp(words), `${words} arrived`);
