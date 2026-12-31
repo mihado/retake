@@ -705,7 +705,7 @@
   function ask(q) {
     const box = el('div', `bask ${q.what}`);
     box.append(el('span', null, q.what === 'tracks' ? W.which : q.what === 'boards' ? W.pictures : W.board), ...q.row.choices.map((c) => {
-      const on = q.row.answer?.choice === c, k = button(on ? 'on' : '', c, async () => {
+      const on = q.row.answer?.choice === c, k = button(on ? `on${q.row.answer.queued ? ' queued' : ''}` : '', c, async () => {
         if (!server().author()) return server().askName(() => k.click());
         await server().post(`/api/answer/${q.item}`, { choice: c, author: server().author() }); await server().loadList(); renderBoard();
       });

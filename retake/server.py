@@ -506,13 +506,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def queued(self, p, by) -> list:
         titles = {}
+        waiting = drafts.mine(p, by) if by else []
+        got = inbox.listing(p) if waiting else {'items': [], 'older': [], 'main': None, 'discarded': []}
+        under = {q['id']: r['id'] for r in got['items'] + got['older'] + got['discarded'] + ([got['main']] if got['main'] else []) for q in r.get('questions') or []}
 
         def title(iid):
             if iid not in titles:
                 row = inbox.item(p, iid)
                 titles[iid] = row['title'] if row else p.get('titles', {}).get(iid) or iid
             return titles[iid]
-        return [drafts.summary(x, title(x['item'])) for x in drafts.mine(p, by)] if by else []
+        out = []
+        for x in waiting:
+            at = under.get(x['item'], x['item'])
+            out.append(drafts.summary(x, title(at)) | {'item': at})
+        return out
 
     def queue_write(self, p, rest, data, by):
         """"Add to queue": keep the write, answer as if it were done, for its author's eyes only."""

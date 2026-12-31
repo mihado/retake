@@ -607,9 +607,10 @@ body.reviewing #toMain { min-height: 28px; padding: 0 12px; font-size: 13px; fle
 .note.queued { border-style: dashed; }
 .label.queued { background: none; border: 1px dashed var(--muted); color: var(--muted); }
 .reply.queued { border-left-style: dashed; }
-.btn.queued, .pick.queued, .ver.on.queued { outline: 2px dashed var(--muted); outline-offset: 2px; }
+.btn.queued, .pick.queued, .ver.on.queued, .bask button.queued { outline: 2px dashed var(--muted); outline-offset: 2px; }
 #sBox .foot .btn, .compose .foot #addAlt { white-space: nowrap; }
-@media (max-width: 900px) { .queuebar { top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); } .qlist { order: -1; } .queuebar { display: flex; flex-direction: column; } .queuebar[hidden] { display: none; } }
+@media (max-width: 900px) { #itemGone .why { position: fixed; top: 56px; left: 8px; right: 8px; z-index: 73; padding: 8px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-float); }
+  .queuebar { top: auto; bottom: calc(env(safe-area-inset-bottom) + 68px); left: auto; right: 8px; transform: none; } .qlist { order: -1; } .queuebar { display: flex; flex-direction: column; } .queuebar[hidden] { display: none; } }
 /* discard: quiet until wanted */
 .discard { border: 0; background: none; padding: 4px 8px; min-height: 30px; color: var(--muted); font: 13px/1 var(--font); cursor: pointer; }
 .discard:hover, .discard:focus-visible { color: var(--ink, inherit); text-decoration: underline; }

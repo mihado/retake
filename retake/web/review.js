@@ -658,7 +658,7 @@
     at.dataset.key = key; at.replaceChildren();
     if (!r) return;
     if (r.discarded) {
-      const s = document.createElement('span'); s.className = 'gone'; s.textContent = [W.s_discarded, r.discarded.why].filter(Boolean).join(' · '); s.title = s.textContent;
+      const s = document.createElement('span'); s.className = 'gone'; s.textContent = [W.s_discarded, r.discarded.queued && W.waitingMark, r.discarded.why].filter(Boolean).join(' · '); s.title = s.textContent;
       const k = document.createElement('button'); k.className = 'btn small'; k.textContent = W.bringBack; k.onclick = () => bringBack(id);
       at.append(s, k);
     } else if (!beside) at.append(discarder(id));
