@@ -45,7 +45,7 @@ def kind(name: str) -> str | None:
     return 'film' if e in VIDEO_EXT else 'picture' if e in PICTURE_EXT else 'sound' if e in SOUND_EXT else None
 SKIP_DIRS = {'review', 'node_modules', '__pycache__'}
 MAX_DEPTH = 3
-STATUSES = ('open', 'fixed', 'approved', 'still_there')
+STATUSES = ('open', 'fixed', 'approved', 'still_there', 'discarded')      # discarded: don't do it; undo what was made
 OWNER_KEY = os.path.join(HOME, 'owner.key')
 MAX_IMAGE_BYTES = 3_000_000           # one frame picture (the page sends ~100-400 KB)
 MAX_NOTES_PER_VIDEO = 500
@@ -602,6 +602,8 @@ def set_status(project: dict, vid: str, nid: int, status: str, *, author: str = 
         n = _find(data, nid)
         if status == 'approved' and n['status'] != 'fixed':
             n['fixed_in'] = video['latest']       # closed by the reviewer without a fix to check: in today's version
+        if status != 'discarded':
+            n.pop('discarded', None)
         n['status'] = status
         if status == 'open':
             n['fixed_in'] = None
@@ -611,6 +613,21 @@ def set_status(project: dict, vid: str, nid: int, status: str, *, author: str = 
         elif author and status in ('approved', 'still_there'):
             n['replies'].append({'author': author[:60], 'text': '', 'at': now_iso(), 'kind': 'status', 'status': status})
     return n
+
+
+def discard_notes(project: dict, vid: str, *, note: int | None = None, why: str = '', by: str = '', undo: bool = False) -> None:
+    """One note (note), or with note=None everything still open on the item. undo puts back what was there before."""
+    video = get_video(project, vid, with_probe=False)
+    with editing_notes(project, video['id'], video) as data:
+        for n in [_find(data, note)] if note is not None else data['notes']:
+            if undo:
+                d = n.get('discarded')
+                if n['status'] == 'discarded' and d and (note is not None or d.get('item')):
+                    n['status'] = d.get('was') or 'open'
+                    del n['discarded']
+            elif n['status'] != 'discarded' and (note is not None or n['status'] != 'approved'):
+                n['discarded'] = {'at': now_iso(), 'by': by[:60], 'why': why, 'was': n['status'], **({'item': True} if note is None else {})}
+                n['status'] = 'discarded'
 
 
 OWNER = object()

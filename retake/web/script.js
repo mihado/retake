@@ -42,6 +42,7 @@
   let pics = [];      // the shots of a storyboard, each able to be talked about like a line
   const mineNow = (x) => own[x.id]?.own || '';
   const nowText = (x) => mineNow(x) || x.text || '';
+  const going = (n) => n.status !== 'approved' && n.status !== 'discarded';
   const talk = (x) => notes.filter((n) => home(n) === x).sort((a, b) => a.id - b.id);
   function home(n) {
     const shot = n.shot != null, all = shot ? pics : data.lines, text = (x) => (shot ? x.shot.title || '' : x.kind === 'cut' ? oldWords(x) : x.text || '');
@@ -56,11 +57,11 @@
   // chosen means settled, unless the reviewer's last word there is still waiting for an answer
   const picked_ = (x) => !!(verdicts[x.id]?.verdict || own[x.id]?.own || own[x.id]?.say_as || own[x.id]?.pause_before != null || own[x.id]?.secs != null);
   const waiting = (x) => { const m = said(x).at(-1); return !!m && m.kind !== 'agent' && !isWording(x, m.text || ''); };
-  const open = (x) => talk(x).some((n) => n.status !== 'approved') && (proposed_(x) || !picked_(x) || waiting(x));
-  const proposed_ = (x) => talk(x).some((n) => n.proposal && n.status !== 'approved' && !(own[x.id]?.at > n.created));
+  const open = (x) => talk(x).some(going) && (proposed_(x) || !picked_(x) || waiting(x));
+  const proposed_ = (x) => talk(x).some((n) => n.proposal && going(n) && !(own[x.id]?.at > n.created));
   // a proposal asks for a decision, on a changed line or not; talking about a line doesn't make one
   const proposals = (x) => talk(x).filter((n) => n.proposal);
-  const proposed = (x) => proposals(x).some((n) => n.status !== 'approved');
+  const proposed = (x) => proposals(x).some(going);
   const asks = (x) => changed(x) || proposals(x).length > 0;
   const looked = (x) => !proposed(x) && (!!verdicts[x.id]?.verdict || !!mineNow(x) || proposals(x).length > 0);
   const pauseAsked = (x) => proposals(x).filter((n) => n.pause_before != null).at(-1)?.pause_before;
@@ -140,7 +141,7 @@
     if (next) openLine(next, { scroll: true, hear: true });
   }
   async function settle(x) {
-    for (const n of talk(x).filter((n) => n.status !== 'approved')) {
+    for (const n of talk(x).filter(going)) {
       const r = await server().post(`/api/notes/${vid}/${n.id}`, { action: 'status', status: 'approved', author: server().author() });
       notes = notes.map((m) => (m.id === n.id ? { ...r.note, mine: m.mine } : m));
     }
@@ -151,7 +152,7 @@
   }
   async function send(x, text) {
     if (!server().author()) { server().askName(() => send(x, text)); return false; }
-    const who = { author: server().author(), browser: server().browser }, last = talk(x).filter((n) => n.status !== 'approved').at(-1);
+    const who = { author: server().author(), browser: server().browser }, last = talk(x).filter(going).at(-1);
     try {
       if (last) {
         const r = await server().post(`/api/notes/${vid}/${last.id}`, { action: 'reply', text, ...who });
@@ -527,12 +528,14 @@
       const msgs = said(x), first = talk(x)[0], picked = x.id === openId, vs = versions(x);
       const point = (m) => { const w = m.kind === 'agent' ? m.wording : isWording(x, m.text || '') ? m.text : '', v = w && vs.find((v) => same(v.words) === same(w)); return { ...m, text: v && m.kind !== 'agent' ? W.see(v.name) : `${m.text || ''}${v ? ` ${W.see(v.name)}` : ''}`.trim() }; };
       const all_ = msgs.map(point), from = !picked || allTalk.has(x.id) ? 0 : Math.max(0, all_.length - 1);
-      const n = { id: first.id, version: ver, status: open(x) ? 'open' : 'approved', t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing, queued: first.queued, queued_status: talk(x).some((n) => n.queued_status),
+      const out_ = !open(x) && talk(x).findLast((n) => n.status === 'discarded');
+      const n = { id: first.id, version: ver, status: out_ ? 'discarded' : open(x) ? 'open' : 'approved', discarded: out_?.discarded, t: x.t0, t2: null, mine: first.mine, image: first.image, drawing: first.drawing, queued: first.queued, queued_status: talk(x).some((n) => n.queued_status),
         author: picked ? all_[from].author : all_.at(-1).author, text: picked ? all_[from].text : all_.at(-1).text, replies: picked ? all_.slice(from + 1) : [] };
       if (picked && all_[from].ri != null) Object.assign(n, { ri: all_[from].ri, nid: all_[from].nid, attach: all_[from].attach, choices: all_[from].choices, chosen: all_[from].chosen, see: all_[from].see, say_as: all_[from].say_as });
+      if (out_) n.nid = out_.id;
       const d = server().noteCard(n, {
         picked, line: x.id, peek: offer(x, msgs), extra: (r) => sayRow(x, r), label: x.kind === 'shot' ? shotName([x.shot.id]) : x.kind === 'pause' ? W.pause : short(x.kind === 'cut' ? oldWords(x) : nowText(x), 3), onV: '', plain: true,
-        state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) ? null : { cls: 'approved', text: W.settled },
+        state: unread(x) ? { cls: 'fixed', text: W.fresh } : open(x) || out_ ? null : { cls: 'approved', text: W.settled },
         earlier: picked && all_.length > 1 ? { n: all_.length - 1, shown: allTalk.has(x.id), toggle: () => { allTalk.has(x.id) ? allTalk.delete(x.id) : allTalk.add(x.id); cards(); } } : null,
         go: () => openLine(x, { scroll: true }),
         remove: n.mine && msgs.length === 1 ? async () => { await server().post(`/api/notes/${vid}/${first.id}`, { action: 'delete', author: server().author(), browser: server().browser }); notes = notes.filter((m) => m.id !== first.id); redraw(x); } : null,
@@ -641,7 +644,7 @@
     const c = $('bDraw'), im = $('bPic'); if (!im.naturalWidth) return;
     const k = Math.min($('bStage').clientWidth / im.naturalWidth, $('bStage').clientHeight / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
     c.style.width = `${w}px`; c.style.height = `${h}px`; c.width = w * 2; c.height = h * 2;
-    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
+    const open = openId != null && lineOf(openId), kept = open?.kind === 'shot' && stageKey.startsWith(`${open.shot.id}|`) ? talk(open).filter((n) => n.version === ver).flatMap((n) => n.drawing || []) : [];
     paint(c.getContext('2d'), [...kept, ...strokes, ...(drawing ? [drawing] : [])], c.width, c.height);
   }
   async function drawn() {      // what goes with a note on a picture: the shapes, and the picture with them on it
@@ -767,7 +770,7 @@
     const scale = el('div', 'bscale'); scale.style.setProperty('--secs', whole); scale.append(...strips, ...rowsEl, ...mine.slice(1).map((a) => { const i = el('i', 'bsep'); i.style.left = pct(a.t); return i; }), head);
     const at = $('bTime').scrollLeft; $('bTime').replaceChildren(scale); $('bTime').scrollLeft = at;
     const under_ = scale.querySelector('.btrack')?.previousElementSibling; scale.querySelectorAll('.bsep').forEach((i) => (i.style.top = `${under_ ? under_.offsetTop + under_.offsetHeight : 58}px`));
-    const qs = questions(); $('bAsk').replaceChildren(...qs.map(ask));
+    const qs = questions(); $('bAsk').replaceChildren(...qs.map(ask), ...(server().rowOf(vid)?.discarded ? [] : [server().discarder(vid)]));
     $('sTime').replaceChildren(clock(audio.currentTime), el('span', 'of', ` / ${clock(whole)}`));
     narrowBlocks(); textRoom(); underKey = ''; light(); screen();
   }

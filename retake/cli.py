@@ -79,7 +79,9 @@ def fmt_t(t):
 
 
 def still_thinking(p: dict):
-    from . import drafts
+    from . import drafts, inbox
+    for line in inbox.discards(p):
+        print(line, file=sys.stderr)
     n = drafts.count(p)
     if n:
         print(f'{n} not sent yet, the reviewer is still thinking.', file=sys.stderr)
@@ -110,6 +112,9 @@ def print_notes(p: dict, videos: list, status: str, as_json: bool):
                 extra.append(f'{len(n["drawing"])} drawing(s)')
             print(f'  #{n["id"]} [{when} · {fr} · on v{n["version"]}] {n["status"]}' +
                   (f' (fixed in v{n["fixed_in"]})' if n.get('fixed_in') else '') + f' · {n.get("author", "")}')
+            if n['status'] == 'discarded':
+                why = (n.get('discarded') or {}).get('why')
+                print(f'     DISCARDED: undo it, don\'t make another version' + (f' · why: {why}' if why else ''))
             print(f'     {n["text"]}')
             if n.get('line_id') is not None:
                 print(f'     on line {n["line_id"]}: {n.get("line", "")}')
@@ -384,6 +389,10 @@ def main(argv=None):
                 if a.take in inbox.answers(p) or not took:
                     inbox.take(p, a.take)
             for k, x in inbox.answers(p).items():
+                if k.endswith('#discard'):
+                    said = f'DISCARDED: {inbox.UNDO_IT}' if x['choice'] == inbox.GONE else 'brought back: it is wanted again'
+                    print(f'{k:<28} {said}  {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}' + (f' · why: {x["why"]}' if x.get('why') else ''))
+                    continue
                 print(f'{k:<28} {x["choice"]:<16} {x["at"]}  {x.get("by") or ""}  {"taken" if x.get("taken") else "new"}  · {x["title"]}')
             for k, lines in script.all_wording(p).items():
                 for n, x in lines.items():

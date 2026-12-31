@@ -28,7 +28,7 @@ try {
   for (let i = 0; i < 50; i++) { try { await fetch(url + 'api/project'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
   await new Promise((r) => setTimeout(r, 2500));      // the poster is made in the background
   const page = await browser.newPage();
-  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const errors = []; page.on('pageerror', (e) => errors.push(e.stack));
   await page.addInitScript(() => localStorage.setItem('retake-author', 'T'));
   let slow = false;
   await page.route('**/media/**', async (route) => { if (slow) await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
@@ -600,7 +600,7 @@ try {
   // "Add to queue": saved on the server, seen only by its author, on any of their devices; agents get it on Send
   const other = await browser.newContext();
   const phone = await other.newPage();
-  phone.on('pageerror', (x) => errors.push(String(x)));
+  phone.on('pageerror', (x) => errors.push(x.stack));
   await phone.addInitScript(() => localStorage.setItem('retake-author', 'T'));
   const agentFiles = () => ['review/f.json', 'answers.json', 'wording.json', 'verdicts.json'].map((f) => (fs.existsSync(path.join(films, f)) ? fs.readFileSync(path.join(films, f), 'utf8') : '')).join('|');
   await page.goto(url + '#/f');
@@ -654,9 +654,48 @@ try {
   await page.locator('.note:not(.queued)', { hasText: 'thought about it' }).waitFor({ timeout: 10000 });
   await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
   await other.close();
+  // Discard: on an item, with a reason; its open notes close as discarded, agents are told to undo, and it comes back
+  await page.goto(url + '#/f');
+  await page.locator('#txt').waitFor();
+  await page.locator('#itemGone .discard, #ask .discard').first().click();
+  await page.locator('.why input').fill('no longer wanted');
+  await page.locator('.why button', { hasText: 'Add to queue' }).click();
+  await page.locator('.queuebar', { hasText: '1 not sent' }).waitFor();
+  await page.locator('#itemGone', { hasText: 'no longer wanted' }).waitFor();
+  assert.doesNotMatch(run('answers', 'T'), /DISCARDED/);
+  await page.locator('.queuebar .qsend').click();
+  await page.locator('.queuebar').waitFor({ state: 'hidden' });
+  assert.match(run('answers', 'T'), /f#discard +DISCARDED: undo it, don't make another version.*why: no longer wanted/);
+  assert.match(run('notes', 'T', '--status', 'all'), /discarded[\s\S]*DISCARDED: undo it, don't make another version · why: no longer wanted/);
+  await page.locator('.back, #back').first().click();
+  await page.locator('#discarded summary', { hasText: 'Discarded (1)' }).click();
+  assert.equal(await page.locator('#inbox [data-id="f"], #olderList [data-id="f"]').count(), 0);
+  await page.locator('#discardedList [data-id="f"] .said').click();
+  await page.locator('#discarded').waitFor({ state: 'hidden' });
+  assert.match(run('answers', 'T'), /f#discard +brought back/);
+  assert.doesNotMatch(run('notes', 'T', '--status', 'all'), /DISCARDED/);
+  await page.evaluate(() => localStorage.setItem('retake-way', 'now'));
+  // a mark is drawn on its own picture only: nothing before it, nothing on a later one
+  await page.goto(url + '#/f');
+  await page.locator('#txt').waitFor();
+  const seek = (t) => page.evaluate((t) => new Promise((ok) => { const v = document.querySelector('video'); v.pause(); v.addEventListener('seeked', () => setTimeout(ok, 150), { once: true }); v.currentTime = t; }), t);
+  await seek(1.51);
+  await page.locator('[data-tool="pin"]').click();
+  await page.locator('#ov').click({ position: await page.locator('#ov').evaluate((o) => ({ x: o.clientWidth * 0.4, y: o.clientHeight * 0.3 })) });
+  await page.locator('#txt').fill('a mark for one picture');
+  await page.locator('#add').click();
+  await page.locator('.note', { hasText: 'a mark for one picture' }).waitFor();
+  const inked = () => page.locator('#ov').evaluate((o) => { const k = o.width / o.clientWidth; return [...o.getContext('2d').getImageData((o.clientWidth * 0.4 - 6) * k, (o.clientHeight * 0.3 - 6) * k, 12 * k, 12 * k).data].filter((x, i) => i % 4 === 3 && x > 0).length; });
+  await seek(1.0); assert.equal(await inked(), 0, 'not before its time');
+  await seek(1.51); assert.ok((await inked()) > 0, 'on its picture');
+  await seek(1.9); assert.equal(await inked(), 0, 'not on a later picture while paused');
+  await seek(1.3); assert.equal(await inked(), 0);
+  await page.locator('.note', { hasText: 'a mark for one picture' }).locator('.t').click();
+  await page.waitForTimeout(500); assert.ok((await inked()) > 0, 'selecting the note goes to its picture');
   // the page changed on the server: it says so
   await page.route('**/api/project', async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, json: { ...(await r.json()), app: 'changed' } }); });
   await page.locator('#newApp', { hasText: 'new version of this page' }).waitFor({ timeout: 20000 });
+  if (errors.length) console.log(errors[0]);
   assert.deepEqual(errors, []);
   console.log('ok: frame number, poster, picture while loading, zoomed sheet and film, before and after, script');
 } finally {

@@ -405,6 +405,14 @@ class Handler(BaseHTTPRequestHandler):
                     if r['id'] in pend and pend[r['id']]['choice'] in r['choices']:
                         r['answer'] = pend[r['id']]
                 got['asks'] = [a for a in got['asks'] if (a['id'], a['note'], a['reply']) not in tapped]
+                out = drafts.discarded(p, by)
+                if out:
+                    moved = [r | {'discarded': out[r['id']]} for r in got['items'] + got['older'] + got['replaced'] + ([got['main']] if got['main'] else []) if r['id'] in out]
+                    for k in ('items', 'older', 'replaced'):
+                        got[k] = [r for r in got[k] if r['id'] not in out]
+                    got['main'] = None if got['main'] and got['main']['id'] in out else got['main']
+                    got['discarded'] = moved + got['discarded']
+                    got['asks'] = [a for a in got['asks'] if a['id'] not in out]
             return self.send_json(got)
         if rest == '/api/queue':
             return self.send_json({'items': self.queued(p, self.who()[1])})
@@ -510,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
         """"Add to queue": keep the write, answer as if it were done, for its author's eyes only."""
         data.pop('author', None)
         browser = data.pop('browser', None)
-        m = re.fullmatch(r'/api/(verdict|wording|answer|choose)/([a-z0-9-]{1,120})', rest)
+        m = re.fullmatch(r'/api/(verdict|wording|answer|choose|discard)/([a-z0-9-]{1,120})', rest)
         if m:
             kind, iid = m.group(1), m.group(2)
             if kind == 'verdict':
@@ -530,6 +538,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise store.RetakeError('That line is no longer there. Reload the page.')
                 drafts.add(p, kind, iid, data, by)
                 return self.send_json({'wording': drafts.wording(p, iid, by, d, script.wording(p, iid, d))})
+            if kind == 'discard':
+                drafts.add(p, kind, iid, {'note': data.get('note'), 'why': ' '.join(str(data.get('why') or '').split())[:600]}, by)
+                return self.send_json({'ok': True, 'queued': True})
             drafts.add(p, kind, iid, data, by)
             return self.send_json({'answer': {'choice': data.get('choice'), 'at': store.now_iso(), 'by': by, 'queued': True}})
         m = re.fullmatch(r'/api/notes/([a-z0-9-]{1,120})(?:/(\d{1,6}))?', rest)
@@ -577,6 +588,9 @@ class Handler(BaseHTTPRequestHandler):
                             pause=b.get('pause'), say_as=b.get('say_as'), by=by)
             elif kind == 'answer':
                 inbox.answer(p, iid, str(b.get('choice') or ''), by)
+            elif kind == 'discard':
+                inbox.discard(p, iid, note=b.get('note'), why=b.get('why') or '', by=by)
+                return b.get('note')
             elif kind == 'choose':
                 inbox.choose(p, iid, int(b.get('note') or 0), int(b.get('reply') or 0), str(b.get('choice') or ''), by)
             if made is not None:      # the note says which round brought it
@@ -606,8 +620,9 @@ class Handler(BaseHTTPRequestHandler):
         if rest == '/api/queue/item':      # change or take back what waits
             text = data.get('text')
             x = next((x for x in drafts.mine(p, by) if x['id'] == data.get('id')), None)
-            body = None if data.get('delete') else {('own' if x and x['kind'] == 'wording' else 'text'): str(text or '').strip()[:4000]}
-            if body is not None and not any(body.values()):
+            field = {'wording': 'own', 'discard': 'why'}.get(x and x['kind'], 'text')
+            body = None if data.get('delete') else {field: str(text or '').strip()[:4000]}
+            if body is not None and field != 'why' and not any(body.values()):
                 body = None
             drafts.revise(p, int(data.get('id') or 0), by, body=body)
             return self.send_json({'items': self.queued(p, by)})
@@ -620,8 +635,22 @@ class Handler(BaseHTTPRequestHandler):
                 drafts.revise(p, int(m.group(2)), by, body={k: data[k] for k in ('text', 'drawing', 'pin', 'image') if data.get(k) is not None})
             note = next((n for n in drafts.notes(p, m.group(1), by, [], self.line_of(p, m.group(1))) if n['id'] == -int(m.group(2))), None)
             return self.send_json({'note': note, 'mtime': drafts.changed_at(p)})
+        m = re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest)
+        if m and data.get('undo'):      # taken back: what only waits is dropped; what was sent is brought back at once
+            iid, note = m.group(1), data.get('note')
+            waiting = [x for x in drafts.mine(p, by) if x['kind'] == 'discard' and x['item'] == iid and x['body'].get('note') == note]
+            if waiting:
+                drafts.remove(p, {x['id'] for x in waiting})
+            else:
+                inbox.discard(p, iid, note=note, by=by, undo=True)
+            return self.send_json({'ok': True})
         if data.pop('queue', False):
             return self.queue_write(p, rest, data, by)
+        if m := re.fullmatch(r'/api/discard/([a-z0-9-]{1,120})', rest):
+            if not by:
+                raise store.RetakeError('Missing author name.')
+            inbox.discard(p, m.group(1), note=data.get('note'), why=data.get('why') or '', by=by)
+            return self.send_json({'ok': True})
         m = re.fullmatch(r'/api/verdict/([a-z0-9-]{1,120})', rest)
         if m:
             d = script.load(p, store.version_of(store.get_video(p, m.group(1)), int(data.get('version') or 0) or None))

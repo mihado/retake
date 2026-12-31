@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} não enviado${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -129,7 +129,7 @@
   try { lang = localStorage.getItem('retake-lang') || ''; } catch {}
   const LANGS = { vie: 'Tiếng Việt', eng: 'English' };
   const track = (vid, n) => Math.max(0, (project?.videos.find((x) => x.id === vid)?.versions.find((y) => y.v === n)?.langs || []).indexOf(lang));
-  const curLang = () => (ver.langs || [])[track(video.id, ver.v)];
+  const curLang = () => (ver?.langs || [])[track(video.id, ver.v)];
   const mediaUrl = (vid, n) => `${CFG.base}/media/${vid}/${n}` + (track(vid, n) ? `?a=${track(vid, n)}` : '');
   let switching = false;
   // the new file shows black until it has sought: hold the old picture, and take no drawing or note meanwhile
@@ -260,12 +260,12 @@
     loadInbox().then(async () => { project = await api('/api/project'); if (!video) { listKey = ''; renderList(); showHome(); window.scrollTo(0, at); } }).catch(() => {});
   }
   let inbox = null, listKey = '';
-  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older, ...(inbox.replaced || [])].find((x) => x.id === id);
+  const rowOf = (id) => inbox && [...(inbox.main ? [inbox.main] : []), ...inbox.items, ...inbox.older, ...(inbox.replaced || []), ...(inbox.discarded || [])].find((x) => x.id === id);
   const answeredBoard = (r) => !!r.questions && r.questions.every((q) => rowOf(q.id)?.answer);
   let listTurn = 0;
   // an answer given while the list is on its way wins over it
   async function loadInbox() { const n = ++listTurn, x = await api('/api/list'); if (n === listTurn) inbox = x; return inbox; }
-  function choiceButtons(r) {
+  function choiceButtons(r, own) {
     const box = document.createElement('div'); box.className = 'choices';
     const taken = r.answer && r.answer.taken;
     for (const c of r.choices) {
@@ -275,6 +275,7 @@
       box.append(b);
     }
     if (taken) { const s = document.createElement('small'); s.textContent = W.took; box.append(s); }
+    if (own && !r.discarded) box.append(discarder(r.id));
     return box;
   }
   async function choose(r, c) {
@@ -301,7 +302,7 @@
     const x = project.videos.find((y) => y.id === r.id), ver0 = x?.versions.find((y) => y.v === r.version);
     if (ver0) d.querySelector('.pic0').style.backgroundImage = `url("${encodeURI(ver0.poster != null ? `${CFG.base}/poster/${r.id}/${r.version}` : thumbUrl(r.id, r.version))}")`;
     d.querySelector('.go').textContent = x && x.kind !== 'film' ? W.open : W.openFilm;
-    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
+    if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
     d.querySelector('.go').onclick = d.querySelector('.pic0').onclick = () => { location.hash = `#/${r.id}`; };
     return d;
   }
@@ -334,7 +335,8 @@
         const line = choiceButtons(old), name = document.createElement('small'); name.textContent = q.what === 'tracks' ? W.whichWords : q.what === 'boards' ? W.whichPictures : W.theBoard; line.prepend(name);
         d.querySelector('.b').append(line);
       }
-      if (r.choices.length) d.querySelector('.b').append(choiceButtons(r));
+      if (r.choices.length) d.querySelector('.b').append(choiceButtons(r, true));
+      else if (r.questions?.length) d.querySelector('.b').append(discarder(r.id));
       if (open) { d.tabIndex = 0; d.setAttribute('role', 'link'); d.onclick = () => { location.hash = `#/${r.id}`; }; d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) d.onclick(); }; }
       else { d.querySelector('.li').title = r.text; d.style.cursor = 'default'; d.onclick = () => { const l = d.querySelector('.li'); l.style.whiteSpace = l.style.whiteSpace ? '' : 'normal'; }; }
       return d;
@@ -357,6 +359,16 @@
     $('answered').replaceChildren(...(done.length ? [Object.assign(document.createElement('h2'), { textContent: W.answered }), ...done.map(folded)] : []));
     $('older').hidden = !inbox.older.length; $('olderSum').textContent = W.older(inbox.older.length);
     $('olderList').replaceChildren(...inbox.older.map(row));
+    const out = inbox.discarded || [];
+    $('discarded').hidden = !out.length; $('discardedSum').textContent = W.discardedN(out.length);
+    $('discardedList').replaceChildren(...out.map((r) => {
+      const d = document.createElement('div'); d.className = 'done-i'; d.dataset.id = r.id;
+      const t = document.createElement(r.kind === 'question' ? 'span' : 'a'); t.className = 'ti'; t.textContent = r.title; if (r.kind !== 'question') t.href = `#/${r.id}`;
+      const why = document.createElement('span'); why.className = 'gonewhy'; why.textContent = r.discarded.why;
+      const k = document.createElement('button'); k.className = 'said'; k.textContent = W.bringBack; k.onclick = () => bringBack(r.id);
+      d.append(t, why, k); if (r.discarded.queued) d.classList.add('queued');
+      return d;
+    }));
   }
   const closed = (() => { try { return JSON.parse(localStorage.getItem('retake-ask-closed')) || {}; } catch { return {}; } })();
   function renderAsk() {
@@ -369,7 +381,7 @@
     const x = document.createElement('button'); x.className = 'shut'; x.innerHTML = X_ICON; x.title = W.closeAsk; x.setAttribute('aria-label', W.closeAsk);
     x.onclick = () => { closed[video.id] = video.latest; try { localStorage.setItem('retake-ask-closed', JSON.stringify(closed)); } catch {} el.hidden = true; };
     el.replaceChildren(words, x);
-    if (r.choices.length) el.append(choiceButtons(r));
+    if (r.choices.length) el.append(choiceButtons(r, true));
   }
   function showHome() {
     const m = inbox && inbox.main;
@@ -539,13 +551,14 @@
     }
   }
   function ways(main, alt, label, run) {
+    for (let i = WAYS.length - 1; i >= 0; i--) if (!WAYS[i][0].isConnected) WAYS.splice(i, 1);
     WAYS.push([main, alt, label]);
     main.addEventListener('click', () => { if (!forced) use(mainWay()); }, true);
     main.onclick = run;
     alt.onclick = () => { use(mainWay() === 'queue' ? 'now' : 'queue'); run(); paintWays(); };
     paintWays();
   }
-  const queueable = (path, body) => /^\/api\/(notes|verdict|wording|answer|choose)\//.test(path) && !['edit', 'delete', 'fixed'].includes(body?.action);
+  const queueable = (path, body) => /^\/api\/(notes|verdict|wording|answer|choose|discard)\//.test(path) && !body?.undo && !['edit', 'delete', 'fixed'].includes(body?.action);
   async function post(path, body) {
     if (queueable(path, body)) {
       if ((forced || mainWay()) === 'queue') body = { ...body, queue: true };
@@ -599,13 +612,58 @@
     for (const x of waiting) {
       const li = document.createElement('li'), a = document.createElement('a');
       a.href = x.note != null ? `#/${x.item}/note/${x.note}` : `#/${x.item}`; a.textContent = [x.title, x.where].filter(Boolean).join(' · '); a.onclick = () => { queueOpen = false; showQueue(); };
+      if (x.kind === 'discard') a.textContent = `${W.discard}: ${a.textContent}`;
       const what = document.createElement(x.editable ? 'textarea' : 'span'); what.className = 'qtext';
-      if (x.editable) { what.value = x.text; what.rows = 1; what.setAttribute('aria-label', W.edit); what.onchange = () => changeQueued({ id: x.id, text: what.value }); } else what.textContent = `${W.qKind[x.kind] || x.kind}: ${x.text}`;
+      if (x.editable) { what.value = x.text; what.rows = 1; what.setAttribute('aria-label', W.edit); if (x.kind === 'discard') what.placeholder = W.why; what.onchange = () => changeQueued({ id: x.id, text: what.value }); } else what.textContent = `${W.qKind[x.kind] || x.kind}: ${x.text}`;
       const del = mk('qdel', '×', () => changeQueued({ id: x.id, delete: true })); del.title = W.remove; del.setAttribute('aria-label', W.remove);
       li.append(a, what, del); list.append(li);
     }
     bar.append(list);
   }
+
+  // ---------------------------------------------------------------- discard: "we don't do this, stop"
+  function discarder(iid, note = null) {
+    const open = document.createElement('button'); open.type = 'button'; open.className = 'discard'; open.textContent = W.discard;
+    open.onclick = (e) => {
+      e.stopPropagation();
+      if (!author) return askName(() => open.click());
+      const f = document.createElement('form'); f.className = 'why'; f.onclick = (e) => e.stopPropagation(); f.onsubmit = (e) => e.preventDefault();
+      const why = document.createElement('input'); why.maxLength = 600; why.placeholder = W.why; why.setAttribute('aria-label', W.why);
+      const alt = document.createElement('button'), main = document.createElement('button'), label = document.createElement('span');
+      alt.type = 'button'; alt.className = 'btn small ghost'; main.type = 'button'; main.className = 'btn small'; main.append(label);
+      f.append(why, alt, main); open.replaceWith(f); why.focus();
+      const go = async () => {
+        main.disabled = alt.disabled = true;
+        try { await post(`/api/discard/${iid}`, { note, why: why.value.trim(), author }); } catch { main.disabled = alt.disabled = false; return; }
+        f.replaceWith(open); queueKey = ''; await loadInbox().catch(() => {}); refreshAll(); renderDiscard();
+      };
+      ways(main, alt, label, go);
+      why.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ((e.metaKey || e.ctrlKey) && e.shiftKey ? alt : main).click(); } if (e.key === 'Escape') f.replaceWith(open); };
+    };
+    return open;
+  }
+  async function bringBack(iid, note = null) {
+    if (!author) return askName(() => bringBack(iid, note));
+    try { await post(`/api/discard/${iid}`, { note, undo: true, author }); } catch { return; }
+    await loadInbox().catch(() => {}); refreshAll(); renderDiscard();
+  }
+  // on an item's page: next to its choices where it has them, else by its title
+  function renderDiscard() {
+    const id = video?.id, r = id && rowOf(id);
+    let at = $('itemGone');
+    if (!at) { at = document.createElement('div'); at.id = 'itemGone'; $('vers').before(at); }
+    const beside = !r?.discarded && (document.querySelector('#bAsk:not(:empty)')?.offsetParent || document.querySelector('#ask:not([hidden]) .choices'));
+    const key = JSON.stringify([id, r?.discarded, !!beside, !r]);
+    if (at.dataset.key === key) return;
+    at.dataset.key = key; at.replaceChildren();
+    if (!r) return;
+    if (r.discarded) {
+      const s = document.createElement('span'); s.className = 'gone'; s.textContent = [W.s_discarded, r.discarded.why].filter(Boolean).join(' · '); s.title = s.textContent;
+      const k = document.createElement('button'); k.className = 'btn small'; k.textContent = W.bringBack; k.onclick = () => bringBack(id);
+      at.append(s, k);
+    } else if (!beside) at.append(discarder(id));
+  }
+  setInterval(renderDiscard, 700);
 
   // ---------------------------------------------------------------- compare (before / after)
   function setCompare(n) {
@@ -837,7 +895,26 @@
     g.lineWidth = Math.max(2, r * .16); g.strokeStyle = '#fff'; g.stroke();
     g.fillStyle = '#fff'; g.font = `600 ${Math.round(r * .9)}px ui-monospace,Menlo,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + 1);
   }
-  const nearNote = (n, t) => t >= here(n) - 0.75 && t <= here(n) + ((n.t2 ?? n.t) - n.t) + 0.75;
+  const nearNote = (n, t) => t >= here(n) - 0.75 && t <= here(n) + ((n.t2 ?? n.t) - n.t) + 0.75;      // which cards are lit
+  // A mark is about one picture, so it is only ever shown on it: its own frames, never before them. While playing it
+  // stays a second longer, long enough to find it, and goes at once at a cut (the film's shots, or the picture itself jumping).
+  const LINGER = 1, frameOf_ = (t) => Math.floor(t * fps() + 1e-3), looks = new Map(), tiny = document.createElement('canvas');
+  function thumbNow() {
+    if (!v.videoWidth || v.seeking) return null;
+    tiny.width = 16; tiny.height = 9; const g = tiny.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, 16, 9);
+    return g.getImageData(0, 0, 16, 9).data;
+  }
+  function onItsPicture(n, t) {
+    const from = here(n), to = from + ((n.t2 ?? n.t) - n.t);
+    if (frameOf_(t) < frameOf_(from)) return false;
+    if (frameOf_(t) <= frameOf_(to) + 2) { if (!v.paused) { const d = thumbNow(); if (d) looks.set(n.id, d); } return true; }
+    const was = looks.get(n.id);
+    if (v.paused || !was || t > to + LINGER || shotsNow().some(([s]) => s > from + 0.5 / fps() && s <= t + 0.001)) return false;
+    const d = thumbNow(); if (!d) return false;
+    let far = 0; for (let i = 0; i < d.length; i += 4) far += Math.abs(d[i] - was[i]) + Math.abs(d[i + 1] - was[i + 1]) + Math.abs(d[i + 2] - was[i + 2]);
+    if (far / (d.length / 4 * 3) > 30) { looks.delete(n.id); return false; }
+    return true;
+  }
   function drawOv() {
     const dpr = window.devicePixelRatio || 1, Wd = stage.clientWidth, H = stage.clientHeight;
     if (ov.width !== Math.round(Wd * dpr) || ov.height !== Math.round(H * dpr)) { ov.width = Math.round(Wd * dpr); ov.height = Math.round(H * dpr); }
@@ -845,9 +922,9 @@
     if (!video) return;
     const c = contentRect(), t = v.currentTime, col = STCOL();
     for (const n of notes) {
-      if (n.status === 'approved' && n.id !== selected) continue;
-      if (!isPic() && !nearNote(n, t)) continue;      // never on a picture it wasn't drawn on
-      if (n.id === selected || v.paused) (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
+      if ((n.status === 'approved' || n.status === 'discarded') && n.id !== selected) continue;
+      if (!isPic() && !onItsPicture(n, t)) continue;
+      (n.drawing || []).forEach((s) => paintShape(g, s, c, 3));
       if (n.pin) paintPin(g, n.pin, String(n.id), col[n.status] || col.open, c, 13);
     }
     draft.shapes.forEach((s) => paintShape(g, s, c, 3));
@@ -1050,6 +1127,11 @@
       box.append(row);
     }
     if (rest.size) { const row = document.createElement('div'); row.className = 'picks'; row.append(...[...rest].map(tap)); box.append(row); }
+    if (r.choices?.length && r.nid > 0 && !r.closed) {
+      let row = box.querySelector('.picks');
+      if (!row) { row = document.createElement('div'); row.className = 'picks'; box.append(row); }
+      row.append(discarder(video.id, r.nid));
+    }
     if (r.see) {
       const k = document.createElement('button'); k.className = 'see-item'; k.textContent = `→ ${rowOf(r.see)?.title || project.videos.find((x) => x.id === r.see)?.title || r.see}`;
       k.onclick = (e) => { e.stopPropagation(); try { sessionStorage.setItem('retake-back', JSON.stringify({ hash: location.hash, line: o.line ?? null, item: r.see })); } catch {} location.hash = `#/${r.see}`; };
@@ -1077,7 +1159,7 @@
   }
   function offered(n, reps) {
     let i = reps.length - 1; while (i >= 0 && !reps[i].choices) i--;
-    if (i >= 0 && !reps[i].chosen && n.status !== 'approved' && !reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text)) return reps[i];
+    if (i >= 0 && !reps[i].chosen && n.status !== 'approved' && n.status !== 'discarded' && !reps.slice(i + 1).some((r) => r.kind !== 'agent' && r.text)) return reps[i];
     const last = reps.filter((r) => r.kind === 'agent').at(-1);
     return last?.attach ? last : null;
   }
@@ -1096,7 +1178,7 @@
       d.querySelector('.author').textContent = n.author || '';
       if (n.queued || n.queued_status) { d.classList.add('queued'); const l = document.createElement('span'); l.className = 'label queued'; l.textContent = W.waitingMark; d.querySelector('.nmeta').append(l); }
       d.querySelector('.ntext').textContent = (n.text || '') + ((n.drawing || []).length ? '  ✎' : '');
-      if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id }, o);
+      if (n.ri != null) carried(d.querySelector('.ntext'), { ...n, nid: n.nid ?? n.id, closed: n.status === 'discarded' }, o);
       const body = d.querySelector('.nbody');
       let reps = (n.replies || []).map((r, i) => ({ ...r, ri: r.ri ?? i, nid: r.nid ?? n.id })).filter((r) => r.text || r.attach || r.choices || r.see || r.say_as);
       const long = !o.plain && reps.length > 2;      // a long talk opens at its last word
@@ -1108,14 +1190,20 @@
         reps = aside ? [still, last] : [last];
       }
       const peek = !isPicked && (o.plain ? o.peek : offered(n, whole));      // folded, but not hidden: the clip and the buttons
-      if (peek) { const p = document.createElement('div'); p.className = 'peek'; carried(p, peek, o); if (p.children.length) body.append(p); }
+      if (peek) { const p = document.createElement('div'); p.className = 'peek'; carried(p, { ...peek, closed: n.status === 'discarded' }, o); if (p.children.length) body.append(p); }
       if (o.earlier) { const k = document.createElement('button'); k.className = 'earlier'; k.textContent = o.earlier.shown ? W.fewer : W.earlier(o.earlier.n); k.onclick = (e) => { e.stopPropagation(); o.earlier.toggle(); }; body.insertBefore(k, body.querySelector('.ntext')); }
       if (reps.length) {
         const box = document.createElement('div'); box.className = 'replies';
-        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = r.queued ? W.waitingMark : ago(r.at); if (r.queued) e.classList.add('queued'); carried(e, r, o); box.append(e); }
+        for (const r of reps) { const e = document.createElement('div'); e.className = 'reply ' + (r.kind === 'agent' ? 'agent' : ''); e.innerHTML = '<b></b> <span class="txt"></span><span class="when"></span>'; e.querySelector('b').textContent = r.author + ':'; e.querySelector('.txt').textContent = r.text || ''; e.querySelector('.when').textContent = r.queued ? W.waitingMark : ago(r.at); if (r.queued) e.classList.add('queued'); carried(e, { ...r, closed: n.status === 'discarded' }, o); box.append(e); }
         body.append(box);
       }
       if (n.image) { const a = document.createElement('a'); a.href = `${CFG.base}/img/${video.id}/${n.id}.jpg`; a.target = '_blank'; a.rel = 'noopener'; const im = document.createElement('img'); im.className = 'nimg'; im.loading = 'lazy'; im.alt = ''; im.src = a.href + '?m=' + Math.round(notesMtime); a.append(im); body.append(a); }
+      if (n.status === 'discarded') {      // why, and the way back: on every kind of card
+        const g = document.createElement('div'); g.className = 'gone';
+        const s = document.createElement('span'); s.textContent = [W.s_discarded, n.discarded?.why].filter(Boolean).join(' · ');
+        const k = document.createElement('button'); k.className = 'btn small ghost'; k.textContent = W.bringBack; k.onclick = (e) => { e.stopPropagation(); bringBack(video.id, n.nid ?? n.id); };
+        g.append(s, k); body.append(g);
+      }
       if (!o.plain) {
       const acts = document.createElement('div'); acts.className = 'acts';
       const mk = (label, fn, cls = 'btn small') => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = (e) => { e.stopPropagation(); fn(); }; acts.append(b); };
@@ -1435,7 +1523,7 @@
   showWho();
   $('h1').textContent = CFG.title;
   window.RT = { api, post: (path, body) => post(path, body), askName, author: () => author, browser: browserId, base: CFG.base,
-    noteCard, toast, ways, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
+    noteCard, toast, ways, discarder, notesOf: (id) => project.videos.find((x) => x.id === id)?.notes?.total || 0, rowOf: (id) => rowOf(id), loadList: () => loadInbox(), titleOf: (id) => rowOf(id)?.title || project.videos.find((x) => x.id === id)?.title || id, filter: () => filter, fold: () => fold(!document.body.classList.contains('folded')) };
   setInterval(() => { if (!document.hidden && video && !$('scriptView').hidden) window.SCRIPT.refresh().catch(() => {}); }, 4000);
   const start = () => loadProject().then(() => { seenApp(project); route(); loadQueue(); }).catch(() => { toast(W.loadFailed, { warn: true, ms: 6000 }); setTimeout(start, 5000); });
   start();

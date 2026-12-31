@@ -11,7 +11,7 @@ import os
 
 from . import store
 
-WRITES = ('note', 'reply', 'status', 'verdict', 'wording', 'answer', 'choose')
+WRITES = ('note', 'reply', 'status', 'verdict', 'wording', 'answer', 'choose', 'discard')
 
 
 def path(project: dict) -> str:
@@ -56,7 +56,7 @@ def _target(x: dict):
         return x['kind'], x['item']
     if x['kind'] == 'choose':
         return x['kind'], x['item'], b.get('note'), b.get('reply')
-    if x['kind'] == 'status':
+    if x['kind'] in ('status', 'discard'):
         return x['kind'], x['item'], b.get('note')
     return None
 
@@ -117,6 +117,11 @@ def notes(project: dict, vid: str, by: str, real: list, line_of) -> list:
                         'fixed_in': None, 'replies': [], 'image': None, 'mine': True, 'queued': True,
                         **({'line_id': b['line_id']} if b.get('line_id') is not None else {}),
                         **({'shot': b['shot']} if b.get('shot') is not None else {}), **({'line': words} if words else {})})
+            continue
+        if x['kind'] == 'discard':
+            for n in out:
+                if (n['id'] == b.get('note')) if b.get('note') is not None else n['status'] != 'approved':
+                    n.update(status='discarded', discarded={'why': b.get('why') or '', 'at': x['at'], 'by': by}, queued_status=True)
             continue
         n = next((n for n in out if n['id'] == b.get('note')), None)
         if not n:
@@ -180,16 +185,22 @@ def chosen(project: dict, by: str) -> set:
     return {(x['item'], x['body'].get('note'), x['body'].get('reply')) for x in mine(project, by) if x['kind'] == 'choose'}
 
 
+def discarded(project: dict, by: str) -> dict:
+    """Items whose discard is waiting."""
+    return {x['item']: {'why': x['body'].get('why') or '', 'at': x['at'], 'queued': True}
+            for x in mine(project, by) if x['kind'] == 'discard' and x['body'].get('note') is None}
+
+
 def summary(x: dict, title: str) -> dict:
     """One line of the list of what waits."""
     b, kind = x['body'], x['kind']
     where = f'shot {b["shot"]}' if b.get('shot') is not None else f'line {b.get("line_id") or b.get("line")}' if b.get('line_id') or b.get('line') else ''
     text = {'note': b.get('text'), 'reply': b.get('text'), 'status': b.get('status'), 'answer': b.get('choice'), 'choose': b.get('choice'),
             'verdict': {'good': 'good', 'old': 'keep the old'}.get(b.get('verdict'), 'no verdict'),
-            'wording': b.get('own') or b.get('say_as') or b.get('keep') or (f'pause {b["pause"]} s' if b.get('pause') not in (None, '') else 'as the script has it')}[kind]
+            'discard': b.get('why'), 'wording': b.get('own') or b.get('say_as') or b.get('keep') or (f'pause {b["pause"]} s' if b.get('pause') not in (None, '') else 'as the script has it')}[kind]
     return {'id': x['id'], 'kind': kind, 'item': x['item'], 'title': title, 'at': x['at'], 'where': where, 'text': str(text or ''),
             'note': b.get('note') if b.get('note') is not None else (-x['id'] if kind == 'note' else None),
-            'editable': kind in ('note', 'reply') or (kind == 'wording' and bool(b.get('own')))}
+            'editable': kind in ('note', 'reply', 'discard') or (kind == 'wording' and bool(b.get('own')))}
 
 
 # ---------------------------------------------------------------- sending: one time, one number
