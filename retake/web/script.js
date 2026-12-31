@@ -906,9 +906,9 @@
     try { b.scrollIntoView({ block: 'nearest' }); } catch {}
   }
   function toNote() {
-    const n = pendingNote != null && notes.find((n) => n.id === pendingNote), x = n && home(n);
+    const n = pendingNote != null && notes.find((n) => n.id === pendingNote || n.num === pendingNote), x = n && home(n);
     if (!x) return;
-    pendingNote = null; openLine(x, { scroll: true });
+    pendingNote = null; openLine(x, { scroll: true, note: n });
     if (!hereNote(n)) { carriedNotes = [n]; cards(); }
   }
   // one card per discussed line, made by the same code as a film's notes
@@ -2865,7 +2865,7 @@
     async note(n) {
       pendingNote = n;
       if (!data) return;
-      if (data.bilingual && !notes.some((m) => m.id === n)) {
+      if (data.bilingual && !notes.some((m) => m.id === n || m.num === n)) {
         const at = visit;
         const result = await server().api(notesUrl(data.translation ? 'eng' : 'vie', n)).catch(() => null);
         if (!result || visit !== at || pendingNote !== n) return;

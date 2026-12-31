@@ -719,38 +719,16 @@
     const askM = hash.match(/^#\/([a-z0-9-]+)\/ask\/?$/);
     const noteM = hash.match(/^#\/(scene-[a-z0-9-]+)\/note\/(-?\d+)/);
     if (!askM && !noteM) { closeThing(); return; }
-    const key = askM ? `ask:${askM[1]}` : `note:${noteM[1]}:${noteM[2]}`;
+    if (!askM) { closeThing(); thingKey = ''; return; }      // a scene note has its own page: it opens there, never in a window
+    const key = `ask:${askM[1]}`;
     if (thingKey === key && $('thing')) return;
     closeThing(); thingKey = key;
-    if (!askM) {
-      const sceneVid = noteM[1], nid = +noteM[2], l = lang === 'eng' ? 'en' : 'vi';
-      try {
-        const [nr, sr] = await Promise.all([
-          api(`/api/notes/${sceneVid}?script_lang=${l}`),
-          api(`/api/script/${sceneVid}/1${lang === 'eng' ? '?script_lang=en' : ''}`).catch(() => null),
-        ]);
-        if (location.hash !== hash || thingKey !== key) return;
-        const note = (nr.notes || []).find((n) => n.id === nid || n.num === nid);
-        if (!note) return;
-        const replies = note.replies || [], ri = replies.findLastIndex((r) => r.choices?.length), last = ri >= 0 ? replies[ri] : replies.at(-1);
-        const choices = (last?.choices || []).map((c) => ({ label: c, chosen: last.chosen === c, taken: note.taken_at && !last.chosen }));
-        const title = askTitle({ choices: last?.choices || [], question: note.text });
-        const text = note.text || '', extra = ri >= 0 && last?.text && last.text !== note.text ? last.text : '';
-        const media = noteMediaEls(note, sceneVid, sr?.script);
-        thingShell(key, title, text, media, choices, async (c) => {
-          await post(`/api/choose/${sceneVid}`, { note: note.id, reply: ri >= 0 ? ri : 0, choice: c, author });
-          toast(W.saved1); choiceState(key, c);
-          await loadInbox().catch(() => {}); listKey = ''; renderList();
-        }, extra);
-      } catch { if (thingKey === key) thingKey = ''; }
-      return;
-    }
     const id = askM[1];
     if (!inbox) await loadInbox().catch(() => null);
     if (location.hash !== hash || thingKey !== key) return;
     if (!inbox) { thingKey = ''; return; }
     const row = rowOf(id); if (!row) { thingKey = ''; return; }
-    if (row.kind !== 'sound' && versionOf(row.id)) { thingKey = ''; return; }      // it has its own page with the same buttons: no window on top
+    if (versionOf(row.id)) { thingKey = ''; return; }      // it has its own page with the same buttons: no window on top
     const host = (inbox.items || []).find((r) => (r.questions || []).some((q) => q.id === id));
     let media = itemCardMedia(row, host && !row.picture ? host : row);
     const fv = versionOf(row.id);

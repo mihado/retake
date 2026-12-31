@@ -502,7 +502,7 @@ def ask(project: dict, item: str, text: str, *, choices: str, shot: str = '', li
     if see:
         store.get_video(project, see, with_probe=False)
     n = store.add_note(project, item, text=text, author=author, version=data.get('version') or None, shot=data.get('shot'), line_id=data.get('line_id'),
-                       pic=data.get('pic'), of=data.get('of'))
+                       pic=data.get('pic'), of=data.get('of'), board_version=data.get('board_version'))
     with store.editing_notes(project, item, store.get_video(project, item, with_probe=False)) as notes_:
         store._find(notes_, n['id'])['kind'] = 'agent'
     return store.reply_note(project, item, n['id'], text='', author=author, choices=choices, attach=attach, see=see), item, page
@@ -684,10 +684,10 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
     n = dict(note, id=k * STEP + note['id'] if note['id'] >= 0 else -(k * STEP - note['id']), num=note['id'])
     lines = {str(x['id']): x for x in scene['doc']['lines']}
     board_now = int((scene['doc'].get('scene') or {}).get('board_version') or 1)
-    note_bv = int(note.get('board_version') or 1)
+    note_bv = int(note['board_version']) if note.get('board_version') is not None else None
     if k == 0:
         if n.get('shot') is not None:      # a note on a picture of a board that has no item of its own
-            if note_bv != board_now:
+            if note_bv is not None and note_bv != board_now:
                 return None
             board_, _, name = str(n['shot']).partition('~')
             target = next((v for (i, _, s), v in scene['where'].items() if i == board_ and s == name), None)
@@ -707,7 +707,7 @@ def place(project: dict, scene: dict, item: str, note: dict) -> dict | None:
         n['item'] = item
         return n
     board = next(b for b in scene['boards'] if b['item'] == item)
-    if (n.get('shot') is not None or n.get('pic')) and note_bv != board_now:
+    if (n.get('shot') is not None or n.get('pic')) and note_bv is not None and note_bv != board_now:
         return None
     latest = board['version']
     went = {}

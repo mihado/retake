@@ -1238,3 +1238,6 @@ header.top.scene-head #sceneMenuBtn { order: 6; }
 #scriptView.scene .bsline .chgdiff b { color: var(--muted); font-weight: 600; }
 #scriptView.scene .bsline .chgdiff .whyline { color: var(--muted); font-size: 12px; margin-top: 2px; }
 #scriptView.scene .bsline .bsdots { margin-left: auto; }
+
+/* an item's own question stands at the top of the right panel on its sound/script page, as on a picture page */
+.review.kind-script:not(:has(.scene)) .side #ask:not([hidden]) { display: block; }

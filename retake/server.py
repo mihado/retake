@@ -931,7 +931,7 @@ class Handler(BaseHTTPRequestHandler):
         if language not in ('vi', 'en'):
             return notes
         include = query.get('include_note', [''])[0]
-        return [n for n in notes if (n.get('lang') == 'eng') == (language == 'en') or str(n['id']) == include]
+        return [n for n in notes if (n.get('lang') == 'eng') == (language == 'en') or str(n['id']) == include or str(n.get('num')) == include]
 
     def send_queue(self, p, by, pick=None):
         def apply(x, n):
