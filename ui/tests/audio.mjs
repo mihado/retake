@@ -177,6 +177,20 @@ try {
       // compare the recorded page output with the voice files of the first two lines
       const f0 = await voiceFile(sc.scene, 'p2-002')
       const f1 = await voiceFile(sc.scene, 'p2-003')
+      // the files decoded by the same browser resampler (so overshoot of resampling is in the baseline too)
+      const fileDeltaResampled = await p.evaluate(async ({ token, headers: hd }) => {
+        const ctx = window.__tap.ctx
+        const deltaFor = async (line) => {
+          const r = await fetch(`/p/${token}/api/voice/scene-s2`, { method: 'POST', headers: { ...hd, 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 1, line, which: 'new', take: 0 }) })
+          const ab = await r.arrayBuffer()
+          const audio = await ctx.decodeAudioData(ab)
+          const d = audio.getChannelData(0)
+          let md = 0, prev = d[0] || 0
+          for (let i = 1; i < d.length; i++) { md = Math.max(md, Math.abs(d[i] - prev)); prev = d[i] }
+          return md
+        }
+        return Math.max(await deltaFor('p2-002'), await deltaFor('p2-003'))
+      }, { token: TOKEN, headers })
       const out = capturedAt
       let peak = 0, rms = 0, maxDelta = 0, maxAt = 0, prev = out[0] || 0, top = []
       for (let i = 1; i < out.length; i++) {
@@ -190,8 +204,9 @@ try {
       }
       rms = Math.sqrt(rms / Math.max(1, out.length))
       const fileDelta = Math.max(f0.maxDelta, f1.maxDelta)
-      r.recording = { sampleRate, samples: out.length, seconds: +(out.length / sampleRate).toFixed(2), peak: +peak.toFixed(3), rms: +rms.toFixed(4), maxDelta: +maxDelta.toFixed(4), maxAt, maxAtSec: +(maxAt / sampleRate).toFixed(2), bigJumps: top.length, firstBig: top.slice(0, 5).map((i) => ({ i, sec: +(i / sampleRate).toFixed(2) })), fileMaxDelta: +fileDelta.toFixed(4), files: [f0.duration, f1.duration].map((x) => +x.toFixed(2)) }
-      r.recording.noClick = out.length > sampleRate * 2 && peak > 0.02 && maxDelta <= fileDelta * 1.25 + 0.003
+      const fileDeltaSameRate = Math.max(fileDeltaResampled, 0.001)
+      r.recording = { sampleRate, samples: out.length, seconds: +(out.length / sampleRate).toFixed(2), peak: +peak.toFixed(3), rms: +rms.toFixed(4), maxDelta: +maxDelta.toFixed(4), maxAt, maxAtSec: +(maxAt / sampleRate).toFixed(2), bigJumps: top.length, firstBig: top.slice(0, 5).map((i) => ({ i, sec: +(i / sampleRate).toFixed(2) })), fileMaxDelta: +fileDelta.toFixed(4), fileDeltaAtPageRate: +fileDeltaSameRate.toFixed(4), files: [f0.duration, f1.duration].map((x) => +x.toFixed(2)) }
+      r.recording.noClick = out.length > sampleRate * 2 && peak > 0.02 && maxDelta <= fileDeltaSameRate * 1.15 + 0.003
     }
     results.push(r)
     console.log(JSON.stringify(r))
