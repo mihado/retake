@@ -13,6 +13,7 @@ __pycache__/
 # build output
 /build/
 /dist/
+/.deployed/
 *.egg-info/
 
 # Mac app build output

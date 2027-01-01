@@ -3,11 +3,9 @@
 Upstream: https://github.com/rafabittt/retake, MIT, by Rafael Bittencourt (LICENSE kept). We start from commit
 `502685f` (tag `upstream-502685f`) and keep our own copy; nothing is pushed.
 
-**Running:** on ollamaus, `~/Work/samu/_scratch/retake/` holds `app/` (this repo's retake/, tests/, bin/), `ours/`,
-`project/` (films and notes), `data/` (the link's secret), `proxy.py`, `run.sh`. Container `retake-trial`, port 8772.
+**Running:** develop in `~/Work/samu/retake`. The ignored `.deployed/` directory holds the exact app and proxy mounted by Docker. `ours/run.sh` starts the web server `retake-trial` on port 8772 and its Unix-socket voice relay `retake-voice`. Project data, review media and backups stay under `~/Work/samu/_scratch/`.
 
-**Update it:** copy to a new folder beside `app/`, then `docker stop retake-trial; mv app app-old; mv app-new app;
-docker start retake-trial`. Notes live in `project/review/`, not in `app/`.
+**Update it:** build and test in this checkout. Follow `_scratch/retake/DEPLOY-BACKUP.md` before updating `.deployed/`. For a UI-only update, deploy `ui/dist/`. If replacing a bind-mounted directory or changing a mount, recreate the affected container from `ours/run.sh`. Notes live in `project/review/`.
 
 **Notes:** `project/review/night1.json`, rewritten (new file renamed over it, so watch the modification time or the
 folder) on every add, change, take-back, reply, approval, "fixed" and "take". Taken-back notes: `project/review/_deleted/`.
