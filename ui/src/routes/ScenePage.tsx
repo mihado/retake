@@ -25,7 +25,8 @@ import { HelpDialog } from '../components/HelpDialog'
 import { NameDialog } from '../components/NameDialog'
 import { WayBack } from '../components/WayBack'
 
-type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null; shot?: string; t: number | null; line?: string }
+type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null; noteById: boolean; shot?: string; t: number | null; line?: string; editLine: boolean }
+type SceneAddress = Omit<Parsed, 'tail'> & { lang: 'vie' | 'eng' }
 
 function parseHash(): Parsed {
   const raw = (location.hash || '').replace(/^#/, '')
@@ -44,7 +45,9 @@ function parseHash(): Parsed {
   const tn = tv != null && tv !== '' && Number.isFinite(+tv) ? +tv : null
   const shot = qs.get('shot') || undefined
   const line = qs.get('line') || undefined
-  return { vid, tail, board, filmMode, noteId, shot, t: tn, line }
+  const note = qs.get('note')
+  const selectedNote = noteId ?? (note && /^-?\d+$/.test(note) ? +note : null)
+  return { vid, tail, board, filmMode, noteId: selectedNote, noteById: noteId == null, shot, t: tn, line, editLine: !!line && selectedNote == null && qs.get('panel') !== 'notes' }
 }
 
 function OfflineLine() {
@@ -66,7 +69,7 @@ export function OldRedirect() {
 export function SceneRoute() {
   const loc = useLocation()
   const parsed = useMemo(() => parseHash(), [loc.href, loc.pathname, loc.search])
-  const { vid, board, filmMode, noteId, shot, t, line } = parsed
+  const { vid, board, filmMode, noteId, noteById, shot, t, line, editLine } = parsed
   const [lang, setLang] = useState<'vie' | 'eng'>(() => storedScriptLang())
   const allowed = allowNew('scene')
   const isScene = vid.startsWith('scene-')
@@ -127,7 +130,7 @@ export function SceneRoute() {
   return (
     <SceneSession
       key={key}
-      meta={{ vid, lang, board, filmMode, noteId, shot, t, line }}
+      meta={{ vid, lang, board, filmMode, noteId, noteById, shot, t, line, editLine }}
       script={script}
       resp={res}
       merged={mergedNow}
@@ -147,7 +150,7 @@ export function SceneRoute() {
 }
 
 type SessionProps = {
-  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null; shot?: string; t: number | null; line?: string }
+  meta: SceneAddress
   script: SceneScript
   resp: ScriptResponse
   merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
@@ -170,7 +173,7 @@ function SceneSession(props: SessionProps) {
   const [engine, setEngine] = useState<SceneEngine | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [nameOpen, setNameOpen] = useState(false)
-  const [sideOpen, setSideOpen] = useState(() => !window.matchMedia('(max-width: 900px)').matches)
+  const [sideOpen, setSideOpen] = useState(() => !!meta.line || meta.noteId != null || !window.matchMedia('(max-width: 900px)').matches)
   const [selectedNote, setSelectedNote] = useState<number | null>(null)
   const openNoteRef = useRef<(n: Note) => void>(() => {})
   const merged = useMemo(() => mergeWords(resp, wordsRows), [resp, wordsRows])
@@ -287,7 +290,7 @@ function SceneSession(props: SessionProps) {
 
 type ViewProps = {
   engine: SceneEngine
-  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId?: number | null; shot?: string; t?: number | null; line?: string }
+  meta: SceneAddress
   script: SceneScript
   merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
   wordsRows: WordRow[]
@@ -323,6 +326,7 @@ function SceneView(p: ViewProps) {
   const [strokes, setStrokes] = useState<Shape[]>([])
   const loadedDraftKey = useRef<string>('')
   const [urlReady, setUrlReady] = useState(false)
+  const [editingLine, setEditingLine] = useState(!!meta.editLine)
 
   // on load, the address brings back the shot, the time and the open line
   useEffect(() => {
@@ -357,11 +361,12 @@ function SceneView(p: ViewProps) {
     if (snap.activeShot) q.set('shot', snap.activeShot); else q.delete('shot')
     if (Number.isFinite(time)) q.set('t', (Math.round(time * 100) / 100).toFixed(2))
     if (snap.openLineId) q.set('line', String(snap.openLineId)); else q.delete('line')
+    if (snap.openLineId && !editingLine) q.set('panel', 'notes'); else q.delete('panel')
     if (p.selectedNote != null) q.set('note', String(p.selectedNote)); else q.delete('note')
     const pathPart = (location.hash || '#/').replace(/^#/, '').split('?')[0] || '/'
     const next = `#${pathPart}${q.toString() ? `?${q}` : ''}`
     if (location.hash !== next) window.history.replaceState(null, '', `${location.pathname}${location.search}${next}`)
-  }, [urlReady, snap, engine, p.selectedNote])
+  }, [urlReady, snap, engine, p.selectedNote, editingLine])
 
   const draftKey = snap.openLineId ? `line:${snap.openLineId}` : `pic:${snap.activeShot || ''}`
 
@@ -382,6 +387,8 @@ function SceneView(p: ViewProps) {
   }, [draftText, strokes, draftKey, snap.filmMode, meta.vid, meta.lang])
 
   p.openNoteRef.current = (n: Note) => {
+    setEditingLine(false)
+    p.setSideOpen(true)
     p.setSelectedNote(n.id)
     if (engine.playing) engine.pause()
     if (engine.filmMode) {
@@ -407,20 +414,22 @@ function SceneView(p: ViewProps) {
       if (mark) engine.seek(mark.t)
       else if (n.t != null) engine.seek(+n.t)
     }
-    if (n.line_id != null) engine.openLine(String(n.line_id))
+    engine.openLine(n.line_id == null ? null : String(n.line_id))
   }
 
   // #/scene-s2/note/1: open the note and go to its time once notes arrive
   useEffect(() => {
     if (meta.noteId == null || !notes.length) return
-    const key = `${meta.vid}:${meta.noteId}`
+    const key = `${meta.vid}:${meta.noteById ? 'id' : 'num'}:${meta.noteId}`
     if (noteApplied.current === key) return
-    const n = notes.find((x) => (x.num ?? x.id) === meta.noteId || x.id === meta.noteId)
+    const n = meta.noteById
+      ? notes.find((x) => x.id === meta.noteId)
+      : notes.find((x) => x.num === meta.noteId) ?? notes.find((x) => x.id === meta.noteId)
     if (!n) return
     noteApplied.current = key
     p.openNoteRef.current(n)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meta.noteId, meta.vid, notes])
+  }, [meta.noteId, meta.noteById, meta.vid, notes])
 
   const sceneId = script.scene?.id || ''
   const lockRow = locks.find((l) => l.id === sceneId)
@@ -441,7 +450,7 @@ function SceneView(p: ViewProps) {
       if (t && t.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.defaultPrevented) return
       if (document.querySelector('[role="dialog"]')) return
-      const onControl = !!(t && t.closest('button, a, [role="menuitem"]'))
+      const onControl = !!(t && t.closest('button, a, summary, [role="menuitem"]'))
       const k = e.key
       if (k === ' ') {
         if (onControl) return
@@ -604,6 +613,12 @@ function SceneView(p: ViewProps) {
               verdicts={merged.verdicts}
               wording={merged.wording}
               agent={agent}
+              onSelectLine={(id) => {
+                p.setSelectedNote(null)
+                setEditingLine(true)
+                p.setSideOpen(true)
+                engine.openLine(id, true)
+              }}
               onOpenNote={(n) => p.openNoteRef.current(n)}
             />
           </main>
@@ -621,6 +636,8 @@ function SceneView(p: ViewProps) {
             titleOf={titleOf}
             onStatusDone={onStatusDone}
             selectedNote={p.selectedNote}
+            editingLine={editingLine}
+            setEditingLine={setEditingLine}
             setSelectedNote={p.setSelectedNote}
             verdicts={merged.verdicts}
             wording={merged.wording}

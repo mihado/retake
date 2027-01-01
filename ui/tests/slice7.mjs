@@ -330,6 +330,7 @@ try {
       const earlierWords = (scriptBefore.wording?.['p2-004']?.earlier || [])[0]
       assert.ok(earlierWords, 'fixture has an earlier wording on p2-004')
       await p.locator('.bsline[data-id="p2-004"]').click(); await sleep(450)
+      await p.locator('.le-history summary').click()
       await until(async () => (await p.locator('.lineedit .le-versions .le-ver').count()) > 0, 8000)
       const vers = await p.locator('.le-ver').evaluateAll((els) => els.map((e) => ({ key: e.dataset.version, text: e.innerText })))
       assert.ok(vers.some((v) => v.key === 'script'), 'wordings list shows the script wording')
@@ -343,8 +344,9 @@ try {
       let voicePosts = 0
       p.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/api/voice/scene-s2')) voicePosts++ })
       await p.route('**/api/voice/scene-s2', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no voice"}' }))
-      await p.locator('.lineedit .le-x').click().catch(() => {}); await p.keyboard.press('Escape'); await sleep(250)
+      await p.locator('.lineedit .le-back').click()
       await p.locator('.bsline[data-id="p2-041"]').click(); await sleep(400)
+      await p.locator('.le-history summary').click()
       const takeBefore = (await apiGet('api/script/scene-s2/1')).wording?.['p2-041']?.take ?? 0
       assert.ok((await p.locator('.le-take').innerText()).includes(`voice take ${takeBefore}`), 'current voice take is shown')
       await p.locator('.le-ver-hear').first().click(); await sleep(400)

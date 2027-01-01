@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+
+const { chromium } = await import(process.env.PLAYWRIGHT)
+const browser = await chromium.launch({ executablePath: process.env.CHROME })
+try {
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } })
+    await page.route('**/*', (route) => ['GET', 'HEAD'].includes(route.request().method()) ? route.continue() : route.abort())
+    await page.goto(process.env.RETAKE_BOARD_URL)
+    const line = page.locator('.bsline[data-id]').first()
+    const lineId = await line.getAttribute('data-id')
+    await line.click()
+    const editor = page.locator('.lineedit')
+    const notes = page.locator('.notes-head')
+    await editor.waitFor({ state: 'visible' })
+    assert.equal(await notes.isVisible(), false, 'editing has its own view')
+    const input = editor.locator('textarea')
+    const draft = `${await input.inputValue()} test draft`
+    await input.fill(draft)
+    const history = editor.locator('details')
+    assert.equal(await history.getAttribute('open'), null)
+    await history.locator('summary').press('Space')
+    await editor.locator('.le-ver').first().waitFor({ state: 'visible' })
+
+    await editor.getByRole('button', { name: /Back to notes/ }).click()
+    await notes.waitFor({ state: 'visible' })
+    assert.equal(await editor.isVisible(), false)
+    await notes.getByRole('button', { name: 'All', exact: true }).click()
+    const badges = page.locator('.nmeta .label')
+    await badges.first().waitFor({ state: 'visible' })
+    assert.ok(await badges.evaluateAll((els) => els.every((e) => getComputedStyle(e).position === 'static')))
+    await page.locator('.compose').getByRole('button', { name: 'Edit line' }).click()
+    assert.equal(await input.inputValue(), draft, 'switching views keeps the draft')
+    await input.press('Escape')
+    await notes.waitFor({ state: 'visible' })
+    await page.waitForFunction(() => /[?&]panel=notes/.test(location.hash))
+    await page.reload()
+    await notes.waitFor({ state: 'visible' })
+    assert.equal(await editor.isVisible(), false, 'reload keeps the notes view')
+    assert.equal(await page.evaluate(() => window.__rtEngine?.openLineId), lineId, 'reload keeps the line context')
+    await notes.getByRole('button', { name: 'All', exact: true }).click()
+    await page.evaluate(() => { const list = document.querySelectorAll('.notes-scroll .note'); list[list.length - 1]?.click() })
+    await page.waitForFunction(() => /[?&]note=/.test(location.hash))
+    const picked = page.locator('.note.picked')
+    await picked.waitFor({ state: 'visible' })
+    const inView = () => picked.evaluate((el) => {
+      const s = document.querySelector('.notes-scroll').getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      return r.top >= s.top - 1 && r.bottom <= s.bottom + 1
+    })
+    assert.ok(await inView(), 'chosen note scrolls into view')
+    await page.reload()
+    await picked.waitFor({ state: 'visible' })
+    assert.equal(await editor.isVisible(), false, 'reload keeps the notes view with a note')
+    assert.ok(await inView(), 'reloaded note scrolls back into view')
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

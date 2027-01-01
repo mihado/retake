@@ -28,6 +28,8 @@ type Props = {
   titleOf?: (id: string) => string
   onStatusDone?: (n: Note, status: string) => void
   selectedNote: number | null
+  editingLine: boolean
+  setEditingLine: (v: boolean) => void
   setSelectedNote: (v: number | null) => void
   verdicts: Record<string, Verdict>
   wording: Record<string, Wording>
@@ -97,6 +99,16 @@ export function NotesPanel(p: Props) {
     }
   }, [selectedNote, all, tab])
 
+  useEffect(() => {
+    if (p.editingLine || selectedNote == null) return
+    const scroll = sideRef.current?.querySelector<HTMLElement>('.notes-scroll')
+    const note = scroll?.querySelector<HTMLElement>('.note.picked')
+    if (!scroll || !note) return
+    const panel = scroll.getBoundingClientRect()
+    const card = note.getBoundingClientRect()
+    if (card.top < panel.top || card.top >= panel.bottom) scroll.scrollTop += card.top - panel.top
+  }, [selectedNote, tab, p.editingLine])
+
   const ctx = engine.ctx()
   const shots = T.shotsAt(ctx)
   const t = snap.filmMode ? engine.filmTime() : engine.time
@@ -107,7 +119,7 @@ export function NotesPanel(p: Props) {
   if (openLine && !snap.filmMode) {
     const r = engine.timed.find((x) => String(x.x.id) === String(openLine.id))
     const as = T.shotNow(shots, r?.start ?? 0)
-    moment = `${as ? W.shot(String(as.s.num ?? '')) + ' · ' : ''}${T.nowText(openLine, wording, verdicts, script.translation).slice(0, 34)}`
+    moment = `${as ? W.shot(String(as.s.num ?? '')) + ' · ' : ''}${T.nowText(openLine, wording, verdicts, script.translation)}`
   } else if (snap.filmMode) {
     const row = T.filmRowAt(engine.filmRows, t)
     const cell = row ? script.shots.find((sh) => String(sh.id) === String(row.cellId)) : null
@@ -138,7 +150,7 @@ export function NotesPanel(p: Props) {
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, maxH)}px`
     el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden'
-  }, [draftText])
+  }, [draftText, p.editingLine])
 
   const editedNote = editingId != null ? all.find((n) => n.id === editingId) || null : null
 
@@ -270,27 +282,35 @@ export function NotesPanel(p: Props) {
     await bringBackNote(store, n).catch(() => {})
   }
 
+  if (p.editingLine && openLine && !snap.filmMode && !READ_ONLY && !editedNote) {
+    return (
+      <aside className="side" aria-label={W.editLine} ref={sideRef}>
+        <div className="side-top editor-pane">
+          <LineEditor
+            key={openLine.id}
+            script={script} vid={vid} lang={lang} line={openLine} wording={wording} verdicts={verdicts}
+            wordRow={openWordRow} engine={engine} store={store} outbox={outbox}
+            onClose={() => p.setEditingLine(false)}
+          />
+        </div>
+      </aside>
+    )
+  }
+
   return (
     <aside className="side" aria-label={W.notes} ref={sideRef}>
       <div className="side-top">
-        {openLine && !READ_ONLY && !editedNote && (
-          <LineEditor
-            script={script} vid={vid} lang={lang} line={openLine} wording={wording} verdicts={verdicts}
-            wordRow={openWordRow} engine={engine} store={store} outbox={outbox}
-            onClose={() => { engine.openLine(null); setSelectedNote(null) }}
-          />
-        )}
         <div className="compose">
           <div className="when">
-            <span className="moment">{moment}</span>
+            <span className="moment" title={moment}>{moment}</span>
             {editedNote ? (
               <>
                 <span className="compose-on">{W.edit} #{editedNote.num ?? editedNote.id}</span>
                 <button className="btn small ghost" type="button" onClick={cancelEdit}>{W.close}</button>
               </>
-            ) : (
-              <span className="compose-on">{openLine && !snap.filmMode ? W.editLine : W.onPicture}</span>
-            )}
+            ) : openLine && !snap.filmMode && !READ_ONLY ? (
+              <button className="compose-on btn small ghost" type="button" onClick={() => p.setEditingLine(true)}>{W.editLine}</button>
+            ) : <span className="compose-on">{W.onPicture}</span>}
           </div>
           <div className="field">
             <textarea
@@ -488,7 +508,7 @@ export function NoteCard({ n, selected, vid, titleOf, editing, onClick, onChoose
     >
       <div className="nmeta">
         <span className="num" style={{ background: (NOTE_BADGE[n.status || ''] || { bg: 'var(--accent-badge)', fg: '#fff' }).bg, color: (NOTE_BADGE[n.status || ''] || { bg: '', fg: '#fff' }).fg }}>{n.num ?? (n.id > 0 ? n.id : '…')}</span>
-        {n.status && <span className={`label ${n.status}`}>{pending ? W.saving : statusLabel(n.status)}</span>}
+        {n.status && <span className={`label status-${n.status}`}>{pending ? W.saving : statusLabel(n.status)}</span>}
         {unread && <span className="label new-answer">{W.newAnswer}</span>}
         {n.author && <span>{n.author}</span>}
         {own && n.id > 0 && (

@@ -123,7 +123,7 @@ try {
   await newP.locator(`.bsline[data-id="${lineId}"]`).click(); await newP.waitForTimeout(200)
   await newP.locator('.lineedit button', { hasText: 'Undo' }).click()
   await until(async () => { const w = (await scriptOf('scene-s2', AN, BN)).wording?.[lineId]?.own || ''; return w === baselineOwn }, 12000)
-  await newP.locator('.lineedit .le-x').click(); await newP.waitForTimeout(150)
+  await newP.locator('.lineedit .le-back').click(); await newP.waitForTimeout(150)
   report.changed_line.undoWorks = true
 
   // ---------- lock new -> old, then old -> new

@@ -362,7 +362,7 @@ svg { display: block; }
 .side .note .nmeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .side .note .num { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 700 11px/1 var(--font); background: var(--accent-badge); color: #fff; flex: none; }
 .side .note .label { font: 600 11px/1 var(--font); padding: 2px 6px; border-radius: var(--r-s); background: var(--fill); color: var(--muted); }
-.side .note .label.open { color: var(--accent-ink); }
+.side .note .label.status-open { color: var(--accent-ink); }
 .side .note .ntext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .side .note .replies { display: flex; flex-direction: column; gap: 4px; padding-left: 8px; border-left: 2px solid var(--hairline); color: var(--text); }
 .side .note .replies .reply b { display: block; font-size: 11px; color: var(--muted); }
@@ -484,16 +484,15 @@ svg { display: block; }
 .side .compose-foot .chip button { color: var(--muted); font-size: 13px; line-height: 1; padding: 0 1px; }
 .side .compose-foot kbd { font: 10px/1 ui-monospace, Menlo, monospace; background: var(--fill); padding: 2px 4px; border-radius: 4px; margin-left: 2px; }
 .lineedit { border-color: color-mix(in srgb, var(--accent) 35%, var(--hairline)); }
-.le-head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
-.le-title { font: 700 12px/1.2 var(--font); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.le-head { display: flex; align-items: center; gap: 4px; margin: 4px 0 8px; }
+.le-title { margin: 0; font: 700 15px/1.2 var(--font); color: var(--text); }
 .le-head .btn.small { height: 24px; padding: 0 7px; font-size: 11px; }
-.le-x { width: 24px; height: 24px; border-radius: 50%; color: var(--muted); font-size: 16px; line-height: 1; flex: none; }
-.le-x:hover { background: var(--fill); color: var(--text); }
 .le-input {
   width: 100%; border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 8px;
   font: 15px/1.4 var(--font-serif); background: var(--surface); color: var(--text); resize: none; display: block;
 }
-.le-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.le-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.le-foot .btn { flex: none; }
 .le-hint { font: 500 11px/1.3 var(--font); color: var(--muted); }
 .outbox {
   background: color-mix(in srgb, #E08E00 12%, var(--surface));
@@ -566,10 +565,12 @@ svg { display: block; }
 .shell.no-side .side { display: none; }
 .side > * { flex: none; }
 .side-top { flex: none; padding: 12px 12px 0; display: flex; flex-direction: column; gap: 8px; }
-.side .lineedit, .side .card.lineedit { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0 0 8px; margin: 0; border-bottom: 1px solid var(--hairline); }
+.side > .editor-pane { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+.side .card.lineedit { border: 0; background: transparent; box-shadow: none; padding: 0; }
 .side .compose, .side .card.compose { padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .side .compose .when { display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin: 0 0 4px; padding: 0 2px; font: 600 12px/1.3 var(--font); color: var(--muted); }
-.side .compose .moment { font: inherit; color: var(--muted); }
+.side .compose .moment { font: inherit; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .compose .compose-on { flex: none; }
 .field { position: relative; border: 1px solid var(--field-line); border-radius: 12px; padding: 7px 38px 7px 9px; background: var(--surface); }
 .field.static { padding: 7px 9px; font-size: 13px; color: var(--muted); }
 .field textarea {
@@ -863,7 +864,9 @@ svg { display: block; }
 .discardedtitle { font-weight: 600; }
 .gonewhy { color: var(--muted); font-size: 12px; flex: 1; min-width: 80px; }
 .home-discarded h2 { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
-.le-versions { margin-top: 5px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--hairline); padding-top: 5px; max-height: 170px; overflow-y: auto; }
+.le-history { margin-top: 16px; border-top: 1px solid var(--hairline); }
+.le-history summary { padding: 10px 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+.le-versions { display: flex; flex-direction: column; gap: 4px; }
 .le-versions-head { display: flex; align-items: center; gap: 6px; }
 .le-versions-head b { font: 700 11px/1.2 var(--font); color: var(--muted); }
 .le-take { font: 500 10px/1.2 var(--font); color: var(--muted); margin-left: auto; }
@@ -889,7 +892,6 @@ svg { display: block; }
 .fix-group .bgbtn.wide { font-size: 12px; padding: 0 9px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
   .fix-group .bgbtn.wide { font-size: 11px; padding: 0 7px; }
-  .le-versions { max-height: 140px; }
   .item-gone-bar { padding: 4px 8px; }
 }
 .side .note .note-acts input.still-words { flex: 1 1 120px; min-width: 80px; height: 24px; border: 1px solid var(--field-line); border-radius: 7px; padding: 0 6px; font-size: 11px; background: var(--surface); color: var(--text); }

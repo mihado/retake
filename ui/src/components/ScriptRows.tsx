@@ -15,6 +15,7 @@ type Props = {
   verdicts: Record<string, Verdict>
   wording: Record<string, Wording>
   agent: string
+  onSelectLine: (id: string) => void
   onOpenNote: (n: Note) => void
 }
 
@@ -129,7 +130,7 @@ function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, 
   )
 }
 
-export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording, agent, onOpenNote }: Props) {
+export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording, agent, onSelectLine, onOpenNote }: Props) {
   const lineIndex = new Map(script.lines.map((x, i) => [String(x.id), i]))
   const lineStart = new Map<string, string>()
   for (const sh of script.shots) {
@@ -237,7 +238,7 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
                     wording={wording}
                     translation={script.translation}
                     scriptLang={script.lang === 'en' ? 'en' : 'vi'}
-                    onSelect={() => engine.openLine(x.id, true)}
+                    onSelect={() => onSelectLine(x.id)}
                     onOpenNote={onOpenNote}
                   />
                 )

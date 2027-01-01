@@ -255,8 +255,9 @@ export function LineEditor({ script, vid, lang, line, wording, verdicts, wordRow
 
   return (
     <div className="card lineedit" data-line={lineId}>
+      <button className="le-back btn small ghost" type="button" onClick={onClose}>← {W.backToNotes}</button>
       <div className="le-head">
-        <span className="le-title">{W.editLine}{shotOfLine ? ` · ${W.shot(String(shotOfLine.s.num ?? ''))}` : ''}</span>
+        <h2 className="le-title">{W.editLine}{shotOfLine ? ` · ${W.shot(String(shotOfLine.s.num ?? ''))}` : ''}</h2>
         <span style={{ flex: 1 }} />
         <button
           className="btn small" type="button" title={`${W.undoBtn} (⌘Z)`} aria-label={W.undoBtn}
@@ -266,7 +267,6 @@ export function LineEditor({ script, vid, lang, line, wording, verdicts, wordRow
           className="btn small" type="button" title={`${W.redoBtn} (⇧⌘Z)`} aria-label={W.redoBtn}
           disabled={!canRedo || busy} onClick={() => history(false)}
         >{W.redoBtn}</button>
-        <button className="le-x" type="button" aria-label={W.close} title={W.close} onClick={giveUp}>×</button>
       </div>
       {conflict && (
         <div className="le-conflict" role="alertdialog" aria-label={W.lineConflict}>
@@ -293,38 +293,40 @@ export function LineEditor({ script, vid, lang, line, wording, verdicts, wordRow
           else if (e.key === 'Escape') { e.preventDefault(); giveUp() }
         }}
       />
-      <div className="le-versions" aria-label={W.versionsOfLine}>
-        <div className="le-versions-head">
-          <b>{W.versionsOfLine}</b>
-          <span className="le-take">{W.voiceTake(currentTake)}</span>
-          <button className="btn small" type="button" disabled={busy} onClick={anotherTake}>{W.anotherTake}</button>
-        </div>
-        {versions.map((v, vi) => (
-          <div className={`le-ver${isChosen(v) ? ' on' : ''}`} key={`${v.key}:${vi}`} data-version={v.key}>
-            <button
-              className="le-ver-hear" type="button" title={`${W.listen} — ${v.name}`}
-              aria-label={`${W.listen}: ${v.name}`}
-              onClick={() => hear(v)}
-            >{playing === `${v.key}:${v.words}` ? '❚❚' : '▶'}</button>
-            <div className="le-ver-txt"><small>{v.name}</small><span>{v.words}</span></div>
-            <button
-              className={`btn small${isChosen(v) ? ' primary' : ''}`} type="button"
-              aria-pressed={isChosen(v)} aria-label={`${W.useVersion}: ${v.name}`} disabled={busy}
-              onClick={() => takeVersion(v)}
-            >{isChosen(v) ? `✓ ${W.useVersion}` : W.useVersion}</button>
-          </div>
-        ))}
-        {w.say_as && <div className="le-sayas"><span>{W.saidAs}: </span>{w.say_as}</div>}
-      </div>
       <div className="le-foot">
-        <span className="le-hint">
-          {pending.length ? (pending[0].error ? `${W.retrying}` : W.saving) : W.enterHint}
+        <span className="le-hint" role="status">
+          {pending.length ? (pending[0].error ? W.retrying : W.saving) : W.enterHint}
         </span>
-        <span style={{ flex: 1 }} />
         <button className="btn small primary" type="button" disabled={!text.trim() || busy} onClick={() => saveAndPlay()}>
           {W.savePlay}
         </button>
       </div>
+      <details className="le-history">
+        <summary>{W.lineHistory}</summary>
+        <div className="le-versions" aria-label={W.versionsOfLine}>
+          <div className="le-versions-head">
+            <b>{W.versionsOfLine}</b>
+            <span className="le-take">{W.voiceTake(currentTake)}</span>
+            <button className="btn small" type="button" disabled={busy} onClick={anotherTake}>{W.anotherTake}</button>
+          </div>
+          {versions.map((v, vi) => (
+            <div className={`le-ver${isChosen(v) ? ' on' : ''}`} key={`${v.key}:${vi}`} data-version={v.key}>
+              <button
+                className="le-ver-hear" type="button" title={`${W.listen} — ${v.name}`}
+                aria-label={`${W.listen}: ${v.name}`}
+                onClick={() => hear(v)}
+              >{playing === `${v.key}:${v.words}` ? '❚❚' : '▶'}</button>
+              <div className="le-ver-txt"><small>{v.name}</small><span>{v.words}</span></div>
+              <button
+                className={`btn small${isChosen(v) ? ' primary' : ''}`} type="button"
+                aria-pressed={isChosen(v)} aria-label={`${W.useVersion}: ${v.name}`} disabled={busy}
+                onClick={() => takeVersion(v)}
+              >{isChosen(v) ? `✓ ${W.useVersion}` : W.useVersion}</button>
+            </div>
+          ))}
+          {w.say_as && <div className="le-sayas"><span>{W.saidAs}: </span>{w.say_as}</div>}
+        </div>
+      </details>
     </div>
   )
 }

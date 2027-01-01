@@ -162,7 +162,7 @@ try {
       // a real Enter saves
       await p.locator('.lineedit textarea').press('Enter')
       await until(async () => (await scriptOf('scene-s2', `ChkThree${tag}`, `CheckBrowser${tag}1234567890`)).wording?.[line.id]?.own === typed, 10000)
-      await p.locator('.lineedit .le-x').click().catch(() => {})
+      await p.locator('.lineedit .le-back').click().catch(() => {})
       await p.keyboard.press('Escape')
       await sleep(200)
       const noteText = `ime note ${tag}`
@@ -253,7 +253,7 @@ try {
       assert.equal(await p.evaluate(() => window.__rtEngine.openLineId), line.id, 'selected line restored')
       assert.equal(await p.evaluate(() => window.__rtEngine.activeShot), shotBefore, 'shot restored')
       assert.ok(Math.abs((await p.evaluate(() => window.__rtEngine.time)) - tBefore) < 0.3, 'time restored')
-      await p.locator('.lineedit .le-x').click()
+      await p.locator('.lineedit .le-back').click()
       await p.keyboard.press('Escape')
       // a half-written note on a picture
       await p.locator('.bsrow[data-shot] .bspic').nth(2).click()
