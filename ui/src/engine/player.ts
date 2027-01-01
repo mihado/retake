@@ -1,4 +1,4 @@
-import { BASE, clipPreviewUrl, scriptPreviewUrl } from '../config'
+import { BASE, READ_ONLY, clipPreviewUrl, scriptPreviewUrl } from '../config'
 import { getFilm, getWave } from '../api'
 import { loadVoice, peekVoice, voiceCacheKey } from './voiceCache'
 import type { FilmData, Note, SceneScript, Verdict, WaveData, Wording } from '../types'
@@ -61,6 +61,7 @@ type VoiceMade = { url: string; dur: number; peaks: number[] }
 type BarMark = { x: number; y: number; n: Note; t: number }
 
 const COLORS = { open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }
+const WARM_DEBOUNCE = 180
 const NOTE_COLOUR = (n: Note) => (COLORS as Record<string, string>)[n.status || ''] || '#2F6BFF'
 const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag)
@@ -156,6 +157,9 @@ export class SceneEngine {
   abort = new AbortController()
   retryAt = 0
   destroyed = false
+  warmTimer: number | null = null
+  warmSeq = 0
+  warmBudget = 0
   resizeObs: ResizeObserver | null = null
   filmLoaded = false
   onFrame?: (ts: number) => void
@@ -187,6 +191,7 @@ export class SceneEngine {
     this.snapshotCache = this.snap
     this.recompute()
     if (this.filmMode) this.loadFilm()
+    else this.scheduleWarm()
   }
 
   // ------------------------------------------------------------ data
@@ -388,6 +393,7 @@ export class SceneEngine {
   destroy() {
     this.destroyed = true
     cancelAnimationFrame(this.raf)
+    this.cancelWarm()
     this.abort.abort()
     this.scrubHush()
     this.resizeObs?.disconnect()
@@ -405,7 +411,8 @@ export class SceneEngine {
     try {
       for (const a of this.audioEls) { a.dataset.fading = ''; a.pause(); a.removeAttribute('src') }
     } catch { /* ignore */ }
-    for (const v of this.shapes.values()) if (v.url) URL.revokeObjectURL(v.url)
+    // Voice URLs belong to the shared voice cache, not to one view: revoking them here
+    // would poison later openings (and prefetched scenes) with a dead blob URL.
   }
 
   get activeEl() { return this.audioEls[this.activeIdx] }
@@ -621,6 +628,7 @@ export class SceneEngine {
     if (this.playing) return
     if (this.total > 0 && this.time >= this.total - 0.02) this.time = 0
     this.playing = true
+    this.cancelWarm()
     this.lastNow = performance.now()
     this.voiceNotice = ''
     this.pumpVoices()
@@ -636,6 +644,7 @@ export class SceneEngine {
       this.stopSound(true)
     }
     this.notify()
+    if (!this.filmMode) this.scheduleWarm()
   }
 
   toggle() {
@@ -662,6 +671,7 @@ export class SceneEngine {
     this.updateActive(true)
     this.notify()
     this.draw()
+    this.scheduleWarm()
   }
 
   setWords(verdicts: Record<string, Verdict>, wording: Record<string, Wording>, agent?: string) {
@@ -671,6 +681,7 @@ export class SceneEngine {
     this.recompute(true)
     this.updateActive(true)
     this.draw()
+    this.scheduleWarm()
   }
 
   setRate(r: number) {
@@ -826,49 +837,101 @@ export class SceneEngine {
   }
 
   // ------------------------------------------------------------ voice
+  canWarm() {
+    return this.lang === 'eng' && !this.filmMode && !READ_ONLY && this.voiceAvailable && !this.destroyed
+  }
+
+  cancelWarm() {
+    if (this.warmTimer != null) { window.clearTimeout(this.warmTimer); this.warmTimer = null }
+    this.warmSeq++
+    this.warmBudget = 0
+  }
+
+  scheduleWarm() {
+    this.cancelWarm()
+    if (!this.canWarm() || this.playing) return
+    this.warmTimer = window.setTimeout(() => {
+      this.warmTimer = null
+      if (!this.canWarm() || this.playing || this.destroyed) return
+      this.warmBudget = 2
+      this.pumpVoices()
+    }, WARM_DEBOUNCE)
+  }
+
+  commitShape(key: string, made: VoiceMade) {
+    this.shapes.set(key, made)
+    this.voiceNotice = ''
+    const at = this.time
+    this.recompute(true)
+    if (!this.playing) {
+      // an answer arriving while stopped is not a transport action: keep the playhead exactly where it was
+      this.time = Math.max(0, Math.min(this.total || 0, at))
+      this.updateActive(true)
+    }
+    this.draw()
+  }
+
   async pumpVoices() {
     if (this.pumping || this.filmMode || !this.voiceAvailable || this.destroyed) return
-    if (!this.playing) return
-    if (performance.now() < this.retryAt) return
+    const warm = !this.playing
+    if (warm && (!this.canWarm() || this.warmBudget <= 0)) return
+    if (performance.now() < this.retryAt) {
+      if (warm) this.warmBudget = 0
+      return
+    }
+    const seq = this.warmSeq
     const at = this.time
     const say = this.timed.filter((r) => r.x.kind === 'say' && r.x.translation !== 'missing')
-    for (const r of say) {
+    const first = say.findIndex((r) => r.end > at)
+    const from = first < 0 ? (warm ? say.length : 0) : first
+    const upcoming = say.slice(from, from + 2)
+    for (const r of warm ? upcoming : say) {
       const req = T.nowSaid(r.x, this.wording, this.verdicts)
       const k = T.voiceKey(req)
       if (this.shapes.get(k)?.url) continue
       const got = peekVoice(voiceCacheKey(this.vid, this.version, this.lang, this.boardVersion, req))
-      if (got) this.shapes.set(k, got)
+      if (got) {
+        if (warm) this.commitShape(k, got)
+        else this.shapes.set(k, got)
+      }
     }
-    const idx = Math.max(0, say.findIndex((r) => r.end > at))
-    const upcoming = say.slice(idx, idx + 2)
-    const hasVoice = (r: T.TimedLine) => !!this.shapes.get(T.voiceKey(T.nowSaid(r.x, this.wording, this.verdicts)))?.url
-    const missing = upcoming.filter((r) => !hasVoice(r))
+    const ready = (r: T.TimedLine) => {
+      const made = this.shapes.get(T.voiceKey(T.nowSaid(r.x, this.wording, this.verdicts)))
+      return warm ? !!made : !!made?.url
+    }
+    const missing = upcoming.filter((r) => !ready(r))
     this.making = missing.length ? `Making the voice: ${upcoming.length - missing.length} of ${upcoming.length}` : ''
     this.notify()
     const row = missing[0]
-    if (!row) { this.making = ''; return }
-    this.pumping = true
+    if (!row) {
+      this.making = ''
+      if (warm) this.warmBudget = 0
+      return
+    }
     const req = T.nowSaid(row.x, this.wording, this.verdicts)
     const key = T.voiceKey(req)
+    if (warm) this.warmBudget--
+    this.pumping = true
     try {
       const made = await loadVoice(this.vid, this.version, this.lang, this.boardVersion, req, this.abort.signal)
-      if (this.destroyed) { URL.revokeObjectURL(made.url); return }
-      this.shapes.set(key, made)
-      this.voiceNotice = ''
-      this.recompute(true)
-      this.draw()
+      if (!this.destroyed && (!warm || (seq === this.warmSeq && !this.playing))) this.commitShape(key, made)
     } catch (e) {
-      if (this.destroyed) return
-      const err = e as Error
-      if (err.name === 'AbortError') return
-      this.voiceNotice = "The voice isn't answering. The text still works."
-      this.retryAt = performance.now() + 8000
+      if (!this.destroyed) {
+        const err = e as Error
+        if (err.name !== 'AbortError' && (!warm || seq === this.warmSeq)) {
+          this.voiceNotice = "The voice isn't answering. The text still works."
+          this.retryAt = performance.now() + 8000
+        }
+      }
     } finally {
       this.pumping = false
-      this.making = ''
-      this.notify()
+      if (!this.destroyed) {
+        this.making = ''
+        this.notify()
+      }
     }
-    if (this.playing && !this.destroyed) this.pumpVoices()
+    if (this.destroyed) return
+    if (this.playing || this.warmBudget > 0) this.pumpVoices()
   }
 
   scrubHush() {
