@@ -604,6 +604,7 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.isfile(os.path.join(UI_DIST, 'index.html')):
                 return self.not_found()
             cfg = {'base': f'/p/{token}', 'title': p['title'], 'owner': self.is_owner(), 'preview': True,
+                   'readOnly': bool(os.environ.get('RETAKE_NEW_READONLY')),
                    'pages': page_settings(), 'oldBase': f'/p/{token}', 'newBase': f'/p/{token}/new'}
             return self.new_page(cfg)
         if rest in ('/old', '/old/'):
