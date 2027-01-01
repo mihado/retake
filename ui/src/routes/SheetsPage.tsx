@@ -76,7 +76,7 @@ export function SheetsPage() {
                 const url = sheetUrl(s.name)
                 return (
                   <figure key={s.name} className="sheet-fig">
-                    <a href={url} target="_blank" rel="noopener" data-sheet={s.name}>
+                    <a href={url} target="_blank" rel="noopener" data-sheet={s.name} aria-label={s.name}>
                       <img src={url} alt={s.name} loading="lazy" decoding="async" />
                     </a>
                     <figcaption>{s.name}</figcaption>

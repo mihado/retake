@@ -156,6 +156,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
         <div
           ref={stageRef}
           className={`bstage${!snap.playing && !snap.filmMode ? ' paused' : ''}${snap.filmMode ? ' film' : ''}`}
+          aria-label={snap.filmMode ? W.reel : W.picture}
           style={{ ['--bar' as string]: barRatio, cursor: snap.playing || !canDraw ? 'pointer' : 'crosshair' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -194,7 +195,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
           {[0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}×</option>)}
         </select>
         <div className="bwavewrap">
-          <canvas ref={canvasRef} />
+          <canvas ref={canvasRef} role="img" aria-label={W.timeline} />
         </div>
         <div className="tc"><span ref={timeRef}>0:00 / 0:00</span></div>
       </div>

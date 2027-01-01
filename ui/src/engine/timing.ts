@@ -130,7 +130,8 @@ export function totalTime(ctx: TimingCtx, track = ''): number {
 }
 
 export function shotNow(shots: TimedShot[], time: number): TimedShot | undefined {
-  return shots.find((a) => time < a.end) || shots.at(-1)
+  // a time written in the address with two decimals can sit a floating-point hair before a shot boundary
+  return shots.find((a) => time < a.end - 1e-6) || shots.at(-1)
 }
 
 export function shotName(ctx: TimingCtx, ids: string[]): string {

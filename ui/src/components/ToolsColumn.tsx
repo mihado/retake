@@ -32,8 +32,8 @@ export function ToolsColumn({ pt, tool, color, onTool, onColor, onUndo, canUndo,
           className={`tcol-tb${tool === t.id ? ' on' : ''}`}
           type="button"
           disabled={disabled}
-          title={`${pt ? t.pt : t.en} (${t.key})`}
-          aria-label={`${pt ? t.pt : t.en} (${t.key})`}
+          title={pt ? t.pt : t.en}
+          aria-label={pt ? t.pt : t.en}
           aria-pressed={tool === t.id}
           onClick={() => onTool(t.id)}
         >

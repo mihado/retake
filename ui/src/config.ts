@@ -8,6 +8,7 @@ export type RetakeConfig = {
   readOnly?: boolean
   oldBase?: string
   newBase?: string
+  build?: string
 }
 
 declare global {

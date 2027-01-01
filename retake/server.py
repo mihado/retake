@@ -487,6 +487,11 @@ class Handler(BaseHTTPRequestHandler):
         index = os.path.join(UI_DIST, 'index.html')
         if not os.path.isfile(index):
             return self.not_found()
+        try:
+            with open(index, 'rb') as fh:
+                cfg = cfg | {'build': hashlib.sha1(fh.read()).hexdigest()[:12]}
+        except OSError:
+            pass
         return self.page('index.html', cfg, path=index)
 
     def ui_asset(self, rest: str):
@@ -603,6 +608,13 @@ class Handler(BaseHTTPRequestHandler):
             got = self.ui_asset(rest)
             if got is not None:
                 return got
+        if rest == '/new/build.json':
+            try:
+                with open(os.path.join(UI_DIST, 'index.html'), 'rb') as fh:
+                    build = hashlib.sha1(fh.read()).hexdigest()[:12]
+            except OSError:
+                build = ''
+            return self.send_json({'build': build})
         if rest in ('/new', '/new/'):
             if not self.path.split('?')[0].endswith('/'):
                 return self.redirect(f'/p/{token}/new/')

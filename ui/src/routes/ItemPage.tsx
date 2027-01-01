@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
 import { ReactCompareSlider } from 'react-compare-slider'
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, PanelRight } from 'lucide-react'
-import { apiGet, getFilm, getProject, getWave } from '../api'
+import { apiGet, getFilm, getListData, getProject, getWave } from '../api'
 import {
   addNote, chooseReply, deleteNote, promptName, replyNote, sceneStore, setAnswer, subscribeNamePrompt,
   useLiveNotes, useLiveAnswers, useOutbox, type AnswerRow, type SceneStore,
@@ -68,6 +68,14 @@ export function ItemRoute() {
 function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; version: number | null; noteId: number | null } }) {
   const vid = parsed.vid
   const kind = video.kind === 'picture' ? 'picture' : 'clip'
+  const listQ = useQuery({ queryKey: ['list'], queryFn: getListData, staleTime: 5000 })
+  const listRow = useMemo(() => {
+    const d = listQ.data
+    if (!d) return undefined
+    const rows = [...(d.items || []), ...(d.older || []), ...(d.replaced || []), ...(d.discarded || []), ...(d.main ? [d.main] : [])]
+    return rows.find((r) => r.id === vid)
+  }, [listQ.data, vid])
+  const title = listRow?.title || video.title || vid
   const versions = useMemo(() => [...(video.versions || [])].sort((a, b) => a.v - b.v), [video.versions])
   const latest = video.latest || versions.at(-1)?.v || 1
   const curV = versions.find((x) => x.v === parsed.version) || versions.find((x) => x.v === latest) || versions[0]
@@ -130,7 +138,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   const marksRef = useRef<{ x: number; y: number; n: Note }[]>([])
 
   useEffect(() => subscribeNamePrompt(() => setNameOpen(true)), [])
-  useEffect(() => { document.title = `${video.title || vid} · Retake` }, [video.title, vid])
+  useEffect(() => { document.title = `${title} · Retake` }, [title])
   useEffect(() => { document.documentElement.lang = UI_LANG === 'pt' ? 'pt-BR' : 'en' }, [])
 
   // queries: wave and film map for clips
@@ -150,6 +158,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     return langCode === 'eng' ? (f.en || f.vi) : (f.vi || f.en)
   }, [filmQ.data, langCode])
 
+  const hasSound = !!(waveQ.data?.peaks && waveQ.data.peaks.length > 0)
   const otherV = versions.find((x) => x.v === compareVer && x.v !== v)?.v ?? versions.find((x) => x.v !== v)?.v ?? v
   const otherUrl = `${BASE}/media/${vid}/${otherV}${kind === 'clip' && trackIdx ? `?a=${trackIdx}` : ''}`
   const canCompare = versions.length > 1 && compareMode !== 'off'
@@ -169,12 +178,12 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   }, [draftText, strokes, draftKey, vid, lang])
 
   const moment = () => {
-    if (kind === 'picture') return `${video.title || vid} · v${v}`
+    if (kind === 'picture') return `${title} · v${v}`
     const r = rangeA != null ? rangeA : timeRef.current
     return `${fmtT(r)}${rangeB != null ? ` → ${fmtT(rangeB)}` : ''} · v${v}`
   }
   const [momentText, setMomentText] = useState('')
-  useEffect(() => { setMomentText(kind === 'picture' ? `${video.title || vid} · v${v}` : `${fmtT(rangeA ?? timeRef.current)}${rangeB != null ? ` → ${fmtT(rangeB)}` : ''} · v${v}`) }, [rangeA, rangeB, v, kind, video.title, vid, playing])
+  useEffect(() => { setMomentText(kind === 'picture' ? `${title} · v${v}` : `${fmtT(rangeA ?? timeRef.current)}${rangeB != null ? ` → ${fmtT(rangeB)}` : ''} · v${v}`) }, [rangeA, rangeB, v, kind, title, playing])
 
   // zoom/pan for pictures
   const fitScale = () => {
@@ -381,11 +390,11 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
         })
       }
     }
-    const markY = RULE + BAND + 8
+    const pk = waveQ.data?.peaks || []
+    const markY = tall || pk.length ? RULE + BAND + 8 : Math.round(h / 2)
     const top = markY + 6
     const mid = top + (h - top) / 2
     const amp = Math.max(6, (h - top) / 2 - 3)
-    const pk = waveQ.data?.peaks || []
     if (pk.length) {
       let mx = 100
       const pr = waveQ.data?.rate || 20
@@ -440,7 +449,10 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       timeRef.current = t
       if (timeNowRef.current) {
         const txt = `${clock(t)} / ${clock(durationRef.current || el.duration || 0)}`
-        if (timeNowRef.current.textContent !== txt) timeNowRef.current.textContent = txt
+        if (timeNowRef.current.textContent !== txt) {
+          timeNowRef.current.textContent = txt
+          tlRef.current?.setAttribute('aria-valuetext', txt)
+        }
       }
       const o = otherVideoRef.current
       if (o && !el.paused && playingRef.current) {
@@ -574,7 +586,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       }
       if (kind === 'clip' && (k === 'i' || k === 'I')) { e.preventDefault(); setRangeA(Math.round(timeRef.current * 1000) / 1000); setRangeB(null); return }
       if (kind === 'clip' && (k === 'o' || k === 'O')) { e.preventDefault(); if (rangeA != null && timeRef.current > rangeA) setRangeB(Math.round(timeRef.current * 1000) / 1000); return }
-      if (k === 'Escape') { setRangeA(null); setRangeB(null); setSelectedNote(null); return }
+      if (k === 'Escape') { if (sideOpen && window.matchMedia('(max-width: 900px)').matches) { setSideOpen(false); return } setRangeA(null); setRangeB(null); setSelectedNote(null); return }
       if (k === '?') { e.preventDefault(); setHelpOpen(true); return }
       if (!READ_ONLY && k.length === 1 && k !== ' ' && !playingRef.current) {
         e.preventDefault()
@@ -583,7 +595,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [kind, rangeA, rangeB])
+  }, [kind, rangeA, rangeB, sideOpen])
 
   // field height: grows downwards up to 40 % of the card
   useEffect(() => {
@@ -691,7 +703,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       <img
         ref={imgRef}
         className="item-img"
-        alt=""
+        alt={title}
         draggable={false}
         src={mediaUrl}
         style={{
@@ -713,6 +725,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       preload="auto"
       muted={!primary}
       controls={false}
+      aria-label={title}
       onClick={() => { if (primary && kind === 'clip') togglePlay() }}
     />
   )
@@ -796,19 +809,19 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
           <button className="iconbtn" title={W.back} aria-label={W.back} onClick={() => { cancelPlayAll(); if (allowNew('front')) location.hash = '#/'; else location.href = ROOT_HREF }}><ChevronLeft size={18} strokeWidth={2} /></button>
           <ButtonGroup
             className="scene-group"
-            options={[{ key: 'title', wide: true, text: `${video.title || vid}${video.title && video.title !== vid ? ` · ${vid}` : ''}`, title: video.title || vid }]}
+            options={[{ key: 'title', wide: true, text: title, title }]}
           />
           <ButtonGroup
             className="ver-group"
-            ariaLabel="Versions"
+            ariaLabel={W.versions}
             options={shownVers.map((x) => ({ key: `v${x.v}`, text: `v${x.v}`, active: x.v === v, title: `v${x.v}`, onClick: () => goVer(x.v) }))}
           />
           {hiddenVers.length > 0 && (
             <DropdownMenu>
-              <DropdownMenuTrigger className="iconbtn" title="More versions" aria-label="More versions"><ChevronDown size={16} strokeWidth={2} /></DropdownMenuTrigger>
+              <DropdownMenuTrigger className="iconbtn" title={W.moreVersions} aria-label={W.moreVersions}><ChevronDown size={16} strokeWidth={2} /></DropdownMenuTrigger>
               <DropdownMenuContent align="start" sideOffset={6} className="menu-content">
                 {versions.map((x) => (
-                  <DropdownMenuItem key={x.v} onClick={() => goVer(x.v)}>v{x.v}{x.v === latest ? ' · latest' : ''}{x.v === v ? ' ✓' : ''}</DropdownMenuItem>
+                  <DropdownMenuItem key={x.v} onClick={() => goVer(x.v)}>v{x.v}{x.v === latest ? ` · ${W.latest}` : ''}{x.v === v ? ' ✓' : ''}</DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -817,20 +830,20 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
             <div className="compare-group">
               <ButtonGroup
                 className="cmp-group"
-                ariaLabel="Compare"
+                ariaLabel={W.compare}
                 options={[
-                  { key: 'wipe', text: 'Wipe', active: compareMode === 'wipe', title: 'Compare with a slider', onClick: () => setCompareMode((m) => (m === 'wipe' ? 'off' : 'wipe')) },
-                  { key: 'side', text: 'Side by side', active: compareMode === 'side', title: 'Compare side by side, in sync', onClick: () => setCompareMode((m) => (m === 'side' ? 'off' : 'side')) },
+                  { key: 'wipe', text: W.wipe, active: compareMode === 'wipe', title: W.compareSlider, onClick: () => setCompareMode((m) => (m === 'wipe' ? 'off' : 'wipe')) },
+                  { key: 'side', text: W.sideBySide, active: compareMode === 'side', title: W.compareSide, onClick: () => setCompareMode((m) => (m === 'side' ? 'off' : 'side')) },
                 ]}
               />
               {compareMode !== 'off' && (
-                <select className="hdr-select" aria-label="Compare with version" value={otherV} onChange={(e) => setCompareVer(+e.target.value)}>
+                <select className="hdr-select" aria-label={W.compareWith} value={otherV} onChange={(e) => setCompareVer(+e.target.value)}>
                   {versions.filter((x) => x.v !== v).map((x) => <option key={x.v} value={x.v}>v{x.v}</option>)}
                 </select>
               )}
             </div>
           )}
-          <button className="iconbtn" title={W.notesPanel} aria-label={W.notesPanel} aria-pressed={sideOpen} onClick={() => setSideOpen((s) => !s)}><PanelRight size={18} strokeWidth={2} /></button>
+          <button className="iconbtn" title={W.notesPanel} aria-label={W.notesPanel} aria-pressed={sideOpen} aria-expanded={sideOpen} onClick={() => setSideOpen((s) => !s)}><PanelRight size={18} strokeWidth={2} /></button>
           <DropdownMenu>
             <DropdownMenuTrigger className="iconbtn" title={W.menu} aria-label={W.menu}><MoreHorizontal size={18} strokeWidth={2} /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={6} className="menu-content">
@@ -856,6 +869,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
               <div className="item-stage-wrap" style={{ ['--ratio' as string]: kind === 'picture' ? String((picSize.w || curV?.width || 16) / (picSize.h || curV?.height || 9)) : String((curV?.width || 1280) / (curV?.height || 720)) }}>
                 <div
                   ref={stageRef}
+                  aria-label={title}
                   className={`item-stage ${kind}${kind === 'picture' && zoom > 1.001 ? ' zoomed' : ''}`}
                   onPointerDown={onStagePointerDown}
                   onPointerMove={onStagePointerMove}
@@ -866,9 +880,9 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                   <canvas ref={drawRef} className="item-draw" aria-hidden="true" />
                   {kind === 'picture' && !READ_ONLY && (
                     <div className="zoombar">
-                      <button className="btn small" type="button" onClick={() => zoomAt(stageSize.w / 2, stageSize.h / 2, 1 / 1.5)}>−</button>
-                      <button className="btn small" type="button" onClick={resetView}>Fit</button>
-                      <button className="btn small" type="button" onClick={() => zoomAt(stageSize.w / 2, stageSize.h / 2, 1.5)}>+</button>
+                      <button className="btn small" type="button" title={W.zoomOut} aria-label={W.zoomOut} onClick={() => zoomAt(stageSize.w / 2, stageSize.h / 2, 1 / 1.5)}>−</button>
+                      <button className="btn small" type="button" title={W.zoomFit} aria-label={W.zoomFit} onClick={resetView}>{W.zoomFit}</button>
+                      <button className="btn small" type="button" title={W.zoomIn} aria-label={W.zoomIn} onClick={() => zoomAt(stageSize.w / 2, stageSize.h / 2, 1.5)}>+</button>
                       <span>{Math.round(zoom * 100)}%</span>
                     </div>
                   )}
@@ -883,10 +897,10 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                     </button>
                     <ButtonGroup
                       options={[
-                        { key: 'b1s', text: '−1s', title: 'Back 1 second', onClick: () => seekTo(timeRef.current - 1, true) },
-                        { key: 'bf', text: '−1f', title: 'Back 1 frame', onClick: () => stepFrame(-1) },
-                        { key: 'ff', text: '+1f', title: 'Forward 1 frame', onClick: () => stepFrame(1) },
-                        { key: 'f1s', text: '+1s', title: 'Forward 1 second', onClick: () => seekTo(timeRef.current + 1, true) },
+                        { key: 'b1s', text: '−1s', title: W.back1s, onClick: () => seekTo(timeRef.current - 1, true) },
+                        { key: 'bf', text: '−1f', title: W.back1f, onClick: () => stepFrame(-1) },
+                        { key: 'ff', text: '+1f', title: W.fwd1f, onClick: () => stepFrame(1) },
+                        { key: 'f1s', text: '+1s', title: W.fwd1s, onClick: () => seekTo(timeRef.current + 1, true) },
                       ]}
                     />
                     <select className="speed" title={W.speed} aria-label={W.speed} value={String(rate)} onChange={(e) => {
@@ -901,27 +915,28 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                     </select>
                     <span className="tc"><span ref={timeNowRef}>0:00 / {clock(curV?.duration || 0)}</span></span>
                   </div>
-                  <div className="item-tl"><canvas ref={tlRef} /></div>
+                  <div className={`item-tl${hasSound ? '' : ' nosound'}`}><canvas ref={tlRef} role="slider" tabIndex={0} aria-label={W.timeline} aria-valuemin={0} aria-valuemax={Math.round(curV?.duration || 0)} /></div>
                   {slot && <div className="bunder">{slot}</div>}
                 </div>
               )}
             </div>
           </main>
+          {sideOpen && <button className="side-backdrop" type="button" aria-label={W.closeNotes} onClick={() => setSideOpen(false)} />}
           <aside className="side" aria-label={W.notes} ref={sideRef}>
             <div className="side-top">
               <div className="compose">
                 <div className="when">
                   <span className="moment">{momentText || moment()}</span>
-                  <span className="compose-on">{kind === 'picture' ? W.onPicture : (rangeA != null ? 'range' : 'time')}</span>
+                  <span className="compose-on">{kind === 'picture' ? W.onPicture : (rangeA != null ? W.rangeWord : W.timeWord)}</span>
                 </div>
                 {kind === 'clip' && !READ_ONLY && (
                   <div className="range-row">
                     <ButtonGroup
                       attached
                       options={[
-                        { key: 'a', text: rangeA != null ? `start ${fmtT(rangeA)}` : 'start (I)', onClick: () => { setRangeA(Math.round(timeRef.current * 1000) / 1000); setRangeB(null) } },
-                        { key: 'b', text: rangeB != null ? `end ${fmtT(rangeB)}` : 'end (O)', onClick: () => { if (rangeA != null && timeRef.current > rangeA) setRangeB(Math.round(timeRef.current * 1000) / 1000) } },
-                        ...(rangeA != null ? [{ key: 'x', text: '×', title: 'Clear range', onClick: () => { setRangeA(null); setRangeB(null) } }] : []),
+                        { key: 'a', text: rangeA != null ? `${W.startWord} ${fmtT(rangeA)}` : `${W.startWord} (I)`, onClick: () => { setRangeA(Math.round(timeRef.current * 1000) / 1000); setRangeB(null) } },
+                        { key: 'b', text: rangeB != null ? `${W.endWord} ${fmtT(rangeB)}` : `${W.endWord} (O)`, onClick: () => { if (rangeA != null && timeRef.current > rangeA) setRangeB(Math.round(timeRef.current * 1000) / 1000) } },
+                        ...(rangeA != null ? [{ key: 'x', text: '×', title: W.clearRange, onClick: () => { setRangeA(null); setRangeB(null) } }] : []),
                       ]}
                     />
                   </div>
@@ -932,7 +947,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                     rows={1}
                     value={READ_ONLY ? '' : draftText}
                     readOnly={READ_ONLY}
-                    placeholder={W.askBox(video.title ? 'Anya' : 'Anya')}
+                    placeholder={W.askBox('Anya')}
                     aria-label={W.askBox('Anya')}
                     onFocus={() => { if (kind === 'clip') { const el = videoRef.current; if (el && !el.paused) { el.pause(); setPlayingBoth(false) } } }}
                     onChange={(e) => { if (!READ_ONLY) setDraftText(e.target.value) }}
@@ -947,7 +962,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                       {strokes.map((s, i) => (
                         <span className="drawthumb" key={i}>
                           <StrokeThumb shape={s} />
-                          <button type="button" aria-label="×" title="×" onClick={() => setStrokes(strokes.filter((_, j) => j !== i))}>×</button>
+                          <button type="button" aria-label={W.removeDrawing} title={W.removeDrawing} onClick={() => setStrokes(strokes.filter((_, j) => j !== i))}>×</button>
                         </span>
                       ))}
                     </div>
@@ -961,6 +976,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
               <div className="notes-head">
                 <h2>{W.notes}</h2>
                 <span style={{ flex: 1 }} />
+                <button className="side-x iconbtn" type="button" title={W.closeNotes} aria-label={W.closeNotes} onClick={() => setSideOpen(false)}>×</button>
                 <ButtonGroup
                   attached
                   ariaLabel={W.notes}
@@ -976,7 +992,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
               <div className="notes">
                 {answerRow && answerRow.choices.length > 0 && (
                   <div className="note question">
-                    <div className="nmeta"><span className="num" style={{ background: 'var(--accent)' }}>?</span><span>{answerRow.title}</span></div>
+                    <div className="nmeta"><span className="num" style={{ background: 'var(--accent-badge)' }}>?</span><span>{answerRow.title}</span></div>
                     {answerRow.text && <div className="ntext">{answerRow.text}</div>}
                     {answerRow.choice ? (
                       <div className="choices"><span className="choice chosen">✓ {answerRow.choice}</span></div>
@@ -1010,7 +1026,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
           </aside>
         </div>
       </div>
-      <HelpDialog open={helpOpen} onOpen={setHelpOpen} />
+      <HelpDialog open={helpOpen} onOpen={setHelpOpen} keys={W.itemHelpKeys} steps={W.itemSteps} />
       <NameDialog open={nameOpen} onOpen={setNameOpen} />
     </>
   )

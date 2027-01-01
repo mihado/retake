@@ -456,6 +456,11 @@ function SceneView(p: ViewProps) {
         }
         return
       }
+      if (k === 'Escape' && p.sideOpen && window.matchMedia('(max-width: 900px)').matches) {
+        e.preventDefault()
+        p.setSideOpen(false)
+        return
+      }
       // any letter (and ?) while stopped starts a note on this picture; signs, changes and help are in the menu
       if (!READ_ONLY && k.length === 1 && !snap.playing && snap.openLineId == null) {
         e.preventDefault()
@@ -572,6 +577,7 @@ function SceneView(p: ViewProps) {
               onOpenNote={(n) => p.openNoteRef.current(n)}
             />
           </main>
+          {p.sideOpen && <button className="side-backdrop" type="button" aria-label={W.closeNotes} onClick={() => p.setSideOpen(false)} />}
           <NotesPanel
             store={store}
             script={script}
@@ -595,6 +601,7 @@ function SceneView(p: ViewProps) {
             draftKey={draftKey}
             noteAPI={noteAPI}
             onSelectNote={(n) => p.openNoteRef.current(n)}
+            onCloseSide={() => p.setSideOpen(false)}
           />
         </div>
       </div>

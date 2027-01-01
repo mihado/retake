@@ -37,12 +37,14 @@ type Props = {
   draftKey: string
   noteAPI: React.MutableRefObject<{ focus: () => void; typeChar: (c: string) => void }>
   onSelectNote: (n: Note) => void
+  onCloseSide?: () => void
 }
 
 const NOTE_COL: Record<string, string> = { open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }
+const NOTE_BADGE: Record<string, { bg: string; fg: string }> = { open: { bg: '#1F56E0', fg: '#fff' }, still_there: { bg: '#B42318', fg: '#fff' }, fixed: { bg: '#FFB020', fg: '#1D1D1F' }, approved: { bg: '#34C759', fg: '#1D1D1F' } }
 
 export function NotesPanel(p: Props) {
-  const { store, script, agent, vid, lang, board, engine, snap, links, selectedNote, setSelectedNote, verdicts, wording, wordsRows, notes, draftText, setDraftText, strokes, setStrokes, draftKey, noteAPI, onSelectNote } = p
+  const { store, script, agent, vid, lang, board, engine, snap, links, selectedNote, setSelectedNote, verdicts, wording, wordsRows, notes, draftText, setDraftText, strokes, setStrokes, draftKey, noteAPI, onSelectNote, onCloseSide } = p
   const [tab, setTab] = useState<'todo' | 'fixed' | 'all'>('todo')
   const col = store.notes
   const outbox = useOutbox(store)
@@ -246,7 +248,7 @@ export function NotesPanel(p: Props) {
                 {strokes.map((s, i) => (
                   <span className="drawthumb" key={i}>
                     <StrokeThumb shape={s} />
-                    <button type="button" aria-label="×" title="×" onClick={() => { if (!READ_ONLY) setStrokes(strokes.filter((_, j) => j !== i)) }}>×</button>
+                    <button type="button" aria-label={W.removeDrawing} title={W.removeDrawing} onClick={() => { if (!READ_ONLY) setStrokes(strokes.filter((_, j) => j !== i)) }}>×</button>
                   </span>
                 ))}
               </div>
@@ -265,6 +267,7 @@ export function NotesPanel(p: Props) {
         <div className="notes-head">
           <h2>{W.notes}</h2>
           <span style={{ flex: 1 }} />
+          {onCloseSide && <button className="side-x iconbtn" type="button" title={W.closeNotes} aria-label={W.closeNotes} onClick={onCloseSide}>×</button>}
           <ButtonGroup
             attached
             ariaLabel={W.notes}
@@ -352,7 +355,7 @@ export function NoteCard({ n, selected, vid, onClick, onChoose, onReply, onDelet
       onClick={onClick}
     >
       <div className="nmeta">
-        <span className="num" style={{ background: NOTE_COL[n.status || ''] || 'var(--accent)' }}>{n.num ?? (n.id > 0 ? n.id : '…')}</span>
+        <span className="num" style={{ background: (NOTE_BADGE[n.status || ''] || { bg: 'var(--accent-badge)', fg: '#fff' }).bg, color: (NOTE_BADGE[n.status || ''] || { bg: '', fg: '#fff' }).fg }}>{n.num ?? (n.id > 0 ? n.id : '…')}</span>
         {n.status && <span className={`label ${n.status}`}>{pending ? W.saving : statusLabel(n.status)}</span>}
         {n.author && <span>{n.author}</span>}
         {n.mine && n.id > 0 && !READ_ONLY && (
@@ -362,13 +365,14 @@ export function NoteCard({ n, selected, vid, onClick, onChoose, onReply, onDelet
           >×</button>
         )}
       </div>
-      {n.text && <div className="ntext">{n.text}</div>}
+      {n.text && <div className="ntext" lang={n.lang === 'eng' ? 'en' : n.lang === 'vie' ? 'vi' : undefined}>{n.text}</div>}
       {!!n.image && (
         <a
           className="nimg-link"
           href={`${BASE}/img/${vid}/${n.id}.jpg`}
           target="_blank"
           rel="noopener"
+          aria-label={W.notePicture(n.num ?? n.id)}
           onClick={(e) => e.stopPropagation()}
         >
           <img

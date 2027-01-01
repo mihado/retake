@@ -207,8 +207,18 @@ export class SceneEngine {
       if (r) {
         const nr = this.timed.find((x) => x.x === r.x)
         if (nr) {
-          const frac = Math.max(0, oldTime - r.start)
-          this.time = nr.start + Math.min(frac, nr.dur)
+          const oldIdx = oldTimed.indexOf(r)
+          const newIdx = this.timed.indexOf(nr)
+          if (oldTime < r.end - 1e-4) {
+            // inside the line itself: keep the position in the line, clamped to its new length
+            const frac = Math.max(0, oldTime - r.start)
+            this.time = nr.start + Math.min(frac, nr.dur)
+          } else {
+            // in the silence after the line (a shot without words may live here): keep the distance before the next line
+            const oldNext = oldTimed[oldIdx + 1]?.start ?? this.total
+            const newNext = this.timed[newIdx + 1]?.start ?? this.total
+            this.time = Math.max(nr.end, Math.min(newNext, oldTime + (newNext - oldNext)))
+          }
         }
       }
     }

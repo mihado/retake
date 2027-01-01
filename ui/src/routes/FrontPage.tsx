@@ -213,7 +213,7 @@ function FrontView({ data, scenes, map }: { data: ListData; scenes: SceneInfo[];
                   tabIndex={0}
                   data-id={c.id || ''}
                   onClick={() => go(c.href)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(c.href) }}
+                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); go(c.href) } }}
                 >
                   <MediaBox m={c.media} />
                   <div className="b">
@@ -242,7 +242,7 @@ function FrontView({ data, scenes, map }: { data: ListData; scenes: SceneInfo[];
                     tabIndex={0}
                     data-id={r.id}
                     onClick={() => go(`#/${r.id}`)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(`#/${r.id}`) }}
+                    onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); go(`#/${r.id}`) } }}
                   >
                     <span className="lookth">{src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span className="ph">{sceneLabelFor(r)}</span>}</span>
                     <span className="lookbody">

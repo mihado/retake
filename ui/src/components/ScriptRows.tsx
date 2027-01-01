@@ -31,13 +31,13 @@ function languageMark(x: Line, translation?: string) {
   return null
 }
 
-function LineWords({ x, verdicts, wording, translation }: { x: Line; verdicts: Record<string, Verdict>; wording: Record<string, Wording>; translation?: string }) {
+function LineWords({ x, verdicts, wording, translation, scriptLang }: { x: Line; verdicts: Record<string, Verdict>; wording: Record<string, Wording>; translation?: string; scriptLang: string }) {
   const v = verdicts[x.id]?.verdict
   const mine = T.mineNow(x, wording)
-  if (mine) return <p className="words">{mine}{languageMark(x, translation)}</p>
+  if (mine) return <p className="words" lang={scriptLang}>{mine}{languageMark(x, translation)}</p>
   if (!x.parts?.length || v) {
     return (
-      <p className="words" lang={x.translation === 'missing' ? 'vi' : undefined}>
+      <p className="words" lang={x.translation === 'missing' ? 'vi' : scriptLang}>
         {v === 'old' ? T.oldWords(x) : x.text || ''}
         {languageMark(x, translation)}
       </p>
@@ -46,7 +46,7 @@ function LineWords({ x, verdicts, wording, translation }: { x: Line; verdicts: R
   // words before and now come from jsdiff (PARTS.md)
   const diff = diffWords(T.oldWords(x), x.text || '')
   return (
-    <p className="words">
+    <p className="words" lang={scriptLang}>
       {diff.map((part, i) => {
         if (part.added) return <ins key={i}>{part.value}</ins>
         if (part.removed) return <del key={i}>{part.value}</del>
@@ -57,7 +57,7 @@ function LineWords({ x, verdicts, wording, translation }: { x: Line; verdicts: R
   )
 }
 
-function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, translation, onSelect, onOpenNote }: {
+function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, translation, scriptLang, onSelect, onOpenNote }: {
   x: Line
   idx: number
   isChanged: boolean
@@ -67,6 +67,7 @@ function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, 
   verdicts: Record<string, Verdict>
   wording: Record<string, Wording>
   translation?: string
+  scriptLang: string
   onSelect: () => void
   onOpenNote: (n: Note) => void
 }) {
@@ -91,9 +92,9 @@ function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, 
       ) : x.kind === 'cut' ? (
         <del className="gone">{T.oldWords(x)}</del>
       ) : isChanged ? (
-        <p className="words">{now}{languageMark(x, translation)}</p>
+        <p className="words" lang={scriptLang}>{now}{languageMark(x, translation)}</p>
       ) : (
-        <LineWords x={x} verdicts={verdicts} wording={wording} translation={translation} />
+        <LineWords x={x} verdicts={verdicts} wording={wording} translation={translation} scriptLang={scriptLang} />
       )}
       {isChanged && (
         <button
@@ -235,6 +236,7 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
                     verdicts={verdicts}
                     wording={wording}
                     translation={script.translation}
+                    scriptLang={script.lang === 'en' ? 'en' : 'vi'}
                     onSelect={() => engine.openLine(x.id, true)}
                     onOpenNote={onOpenNote}
                   />

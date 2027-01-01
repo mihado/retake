@@ -322,11 +322,11 @@ function wordsFromScript(r: ScriptResponse): WordRow[] {
   })
 }
 
-function makeLocksCollection(store: SceneStore, vid: string) {
+function makeLocksCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng' = 'vie', board?: string) {
   return createCollection(
     queryCollectionOptions<LockRow, (ctx: { signal: AbortSignal }) => Promise<LockRow[]>>({
-      id: `locks:${vid}`,
-      queryKey: ['locks', vid] as const,
+      id: `locks:${vid}:${lang}:${board || ''}`,
+      queryKey: ['locks', vid, lang, board || ''] as const,
       queryClient,
       queryFn: async () => {
         const map = await getMap()
@@ -357,11 +357,11 @@ async function sendLock(store: SceneStore, vid: string, row: LockRow) {
   void vid
 }
 
-function makeAnswersCollection(store: SceneStore, vid: string) {
+function makeAnswersCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng' = 'vie', board?: string) {
   return createCollection(
     queryCollectionOptions<AnswerRow, (ctx: { signal: AbortSignal }) => Promise<AnswerRow[]>>({
-      id: `answers:${vid}`,
-      queryKey: ['answers', vid] as const,
+      id: `answers:${vid}:${lang}:${board || ''}`,
+      queryKey: ['answers', vid, lang, board || ''] as const,
       queryClient,
       queryFn: async () => {
         const list = await queryClient.fetchQuery({ queryKey: ['list'], queryFn: getList, staleTime: 5000 })
@@ -423,8 +423,8 @@ export function sceneStore(vid: string, lang: 'vie' | 'eng', board?: string): Sc
   store.board = board
   store.notes = makeNotesCollection(store, vid, lang, board)
   store.words = makeWordsCollection(store, vid, lang, board)
-  store.locks = makeLocksCollection(store, vid)
-  store.answers = makeAnswersCollection(store, vid)
+  store.locks = makeLocksCollection(store, vid, lang, board)
+  store.answers = makeAnswersCollection(store, vid, lang, board)
   store.refetchAll = async () => {
     await queryClient.invalidateQueries({ queryKey: scriptQueryKey(vid, lang, board) })
     await queryClient.invalidateQueries({ queryKey: peaksQueryKey(vid, lang, board) })

@@ -21,7 +21,7 @@ export function NameDialog({ open, onOpen, onDone }: { open: boolean; onOpen: (v
   }
   return (
     <Dialog open={open} onOpenChange={onOpen}>
-      <DialogContent className="max-w-[360px] p-0" showCloseButton>
+      <DialogContent className="max-w-[360px] p-0" showCloseButton closeLabel={W.close}>
         <form className="help-body" onSubmit={submit}>
           <DialogTitle style={{ fontWeight: 700, fontSize: 15 }}>{W.who}</DialogTitle>
           <DialogDescription className="sr-only">{W.who}</DialogDescription>

@@ -155,6 +155,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
           title={W.notesPanel}
           aria-label={W.notesPanel}
           aria-pressed={sideOpen}
+          aria-expanded={sideOpen}
           onClick={onToggleSide}
         >
           <PanelRight size={18} strokeWidth={2} />
