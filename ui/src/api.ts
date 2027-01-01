@@ -95,11 +95,29 @@ export function peaksPath(vid: string, lang: 'vie' | 'eng', board?: string) {
 export const getPeaks = (vid: string, lang: 'vie' | 'eng', board?: string) =>
   apiGet<PeaksResponse>(peaksPath(vid, lang, board))
 
-export const getFilm = (id: string, v: number) =>
-  apiGet<FilmResponse>(`/api/film/${id}/${v}`)
+const filmCache = new Map<string, Promise<FilmResponse>>()
+const waveCache = new Map<string, Promise<WaveData>>()
+export const getFilm = (id: string, v: number) => {
+  const key = `${id}/${v}`
+  let p = filmCache.get(key)
+  if (!p) {
+    if (filmCache.size > 80) filmCache.clear()
+    p = apiGet<FilmResponse>(`/api/film/${id}/${v}`).catch((e) => { filmCache.delete(key); throw e })
+    filmCache.set(key, p)
+  }
+  return p
+}
 
-export const getWave = (id: string, v: number) =>
-  apiGet<WaveData>(`/api/wave/${id}/${v}`)
+export const getWave = (id: string, v: number) => {
+  const key = `${id}/${v}`
+  let p = waveCache.get(key)
+  if (!p) {
+    if (waveCache.size > 80) waveCache.clear()
+    p = apiGet<WaveData>(`/api/wave/${id}/${v}`).catch((e) => { waveCache.delete(key); throw e })
+    waveCache.set(key, p)
+  }
+  return p
+}
 
 export type VoiceReq = { line: string; how?: string; which: string; text?: string; take?: number }
 

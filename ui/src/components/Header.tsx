@@ -25,9 +25,10 @@ type Props = {
   lockValue: string
   onLock: (choice: string) => void
   onWho: () => void
+  fixes?: { total: number; index: number; onPrev: () => void; onNext: () => void; onShow: () => void }
 }
 
-export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen, onToggleSide, onHelp, lockValue, onLock, onWho }: Props) {
+export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen, onToggleSide, onHelp, lockValue, onLock, onWho, fixes }: Props) {
   const [mapOpen, setMapOpen] = useState(false)
   const mapRef = useRef<HTMLDivElement | null>(null)
   const snowRef = useRef<HTMLButtonElement | null>(null)
@@ -131,6 +132,21 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
                 key: 'next', round: true, title: W.nextChange, ariaLabel: W.nextChange,
                 label: <ChevronRight size={16} strokeWidth={2} />, onClick: () => engine.jumpChanged(1),
               },
+            ]}
+          />
+        )}
+        {fixes && fixes.total > 0 && (
+          <ButtonGroup
+            className="fix-group"
+            ariaLabel={W.fixes}
+            options={[
+              { key: 'prev', round: true, title: W.prevFix, ariaLabel: W.prevFix, label: <ChevronLeft size={16} strokeWidth={2} />, onClick: fixes.onPrev },
+              {
+                key: 'now', wide: true, title: W.fixes,
+                text: fixes.index >= 0 ? W.fixN(fixes.index + 1, fixes.total) : `${W.fixes} ${fixes.total}`,
+                onClick: fixes.onShow,
+              },
+              { key: 'next', round: true, title: W.nextFix, ariaLabel: W.nextFix, label: <ChevronRight size={16} strokeWidth={2} />, onClick: fixes.onNext },
             ]}
           />
         )}

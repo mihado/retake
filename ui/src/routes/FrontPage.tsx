@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getListData, getMap } from '../api'
+import { bringBackItem } from '../data'
 import { allowNew, attachUrl, BASE, cfg, oldPageHref, smallUrl, thumbUrl, reviewUrl } from '../config'
 import { W, UI_LANG } from '../i18n'
 import { clock } from '../engine/timing'
@@ -88,7 +89,32 @@ type NeedCard = {
   media: Media | null
 }
 
-function FrontView({ data, scenes, map }: { data: ListData; scenes: SceneInfo[]; map: { title: string; parts: { id: string; title: string; scenes: SceneInfo[] }[] } | null }) {
+function DiscardedSection({ rows, onDone }: { rows: ListItem[]; onDone: () => void }) {
+  const [busy, setBusy] = useState('')
+  if (!rows.length) return null
+  return (
+    <section className="home-discarded" aria-label={W.discardedN(rows.length)}>
+      <div className="secthead"><h2 className="quiet-head">{W.discardedN(rows.length)}</h2></div>
+      <div className="discardedlist">
+        {rows.map((r) => (
+          <div className="discardedrow" key={r.id} data-id={r.id}>
+            <span className="discardedtitle">{r.title}</span>
+            {r.discarded?.why ? <span className="gonewhy">{r.discarded.why}</span> : null}
+            <button
+              className="btn small" type="button" aria-label={`${W.bringBack} ${r.title}`} disabled={busy === r.id}
+              onClick={async () => {
+                setBusy(r.id)
+                try { await bringBackItem('front', r.id); await onDone() } finally { setBusy('') }
+              }}
+            >{W.bringBack}</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function FrontView({ data, scenes, map, onChanged }: { data: ListData; scenes: SceneInfo[]; map: { title: string; parts: { id: string; title: string; scenes: SceneInfo[] }[] } | null; onChanged: () => void }) {
   const rowsById = useMemo(() => {
     const m = new Map<string, ListItem>()
     for (const r of [...data.items, ...data.older, ...data.replaced, ...(data.discarded || []), ...(data.main ? [data.main] : [])]) m.set(r.id, r)
@@ -135,6 +161,7 @@ function FrontView({ data, scenes, map }: { data: ListData; scenes: SceneInfo[];
   const doneIds = new Set(done.map((r) => r.id))
   const rest = items.filter((r) => r.kind !== 'question' && !isToLook(r) && !needIds.has(r.id) && !doneIds.has(r.id))
   const main = data.main || null
+  const discarded = (data.discarded || []).filter((r) => !/^sheet-/i.test(r.id))
   const olderCount = rest.length + done.length + older.length + (main ? 1 : 0)
 
   const go = (href: string) => { cancelPlayAll(); location.hash = href }
@@ -267,6 +294,8 @@ function FrontView({ data, scenes, map }: { data: ListData; scenes: SceneInfo[];
           </section>
         )}
 
+        <DiscardedSection rows={discarded} onDone={onChanged} />
+
         <details className="home-older">
           <summary>{W.olderN(olderCount)}</summary>
           <div className="olderbody">
@@ -320,5 +349,5 @@ export function FrontPage() {
   if (!listQ.data) return <div className="loading">{W.loading}<OfflineLine /></div>
   const data = listQ.data
   const scenes = (data.film?.parts || []).flatMap((p) => p.scenes || [])
-  return <FrontView data={data} scenes={scenes} map={mapQ.data || null} />
+  return <FrontView data={data} scenes={scenes} map={mapQ.data || null} onChanged={() => { listQ.refetch().catch(() => {}) }} />
 }

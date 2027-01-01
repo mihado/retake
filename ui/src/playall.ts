@@ -45,6 +45,17 @@ export function playAllTake(sceneId: string): boolean {
   emit()
   return true
 }
+export function playAllNext(sceneId: string): PlayScene | null {
+  if (!active) return null
+  const cur = norm(sceneId || current)
+  const i = order.findIndex((s) => norm(s.id) === cur)
+  if (i >= 0 && i + 1 < order.length) return order[i + 1]
+  if (pending && pending !== cur) {
+    const p = order.find((s) => norm(s.id) === pending)
+    if (p) return p
+  }
+  return null
+}
 export function playAllEnded(sceneId: string) {
   if (!active || pending) return
   const cur = norm(sceneId || current)

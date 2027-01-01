@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
-import { ReactCompareSlider } from 'react-compare-slider'
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, PanelRight } from 'lucide-react'
 import { apiGet, getFilm, getListData, getProject, getWave } from '../api'
 import {
-  addNote, chooseReply, deleteNote, promptName, replyNote, sceneStore, setAnswer, subscribeNamePrompt,
+  addNote, bringBackItem, bringBackNote, chooseReply, deleteNote, discardItem, discardNote, editNote, promptName, replyNote,
+  sceneStore, setAnswer, setNoteStatus, subscribeNamePrompt,
   useLiveNotes, useLiveAnswers, useOutbox, type AnswerRow, type SceneStore,
 } from '../data'
 import { W, LANGS, UI_LANG } from '../i18n'
@@ -20,6 +20,7 @@ import { ToolsColumn } from '../components/ToolsColumn'
 import { NoteCard } from '../components/NotesPanel'
 import { HelpDialog } from '../components/HelpDialog'
 import { NameDialog } from '../components/NameDialog'
+import { WayBack } from '../components/WayBack'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 
 type Ver = { v: number; fps?: number; width?: number; height?: number; duration?: number; langs?: string[]; audio?: boolean; ready?: boolean; poster?: number; film?: boolean; script?: boolean }
@@ -32,6 +33,8 @@ const NOTE_COL: Record<string, string> = { open: '#2F6BFF', still_there: '#FF3B3
 
 function parseHash() {
   const raw = (location.hash || '').replace(/^#/, '')
+  const qi = raw.indexOf('?')
+  const qs = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '')
   const segs = raw.split('?')[0].split('/').filter(Boolean)
   const vid = segs[0] || ''
   let version: number | null = null
@@ -40,7 +43,9 @@ function parseHash() {
     if (/^v\d+$/.test(segs[i])) version = +segs[i].slice(1)
     if (segs[i] === 'note' && segs[i + 1] != null && /^-?\d+$/.test(segs[i + 1])) noteId = +segs[i + 1]
   }
-  return { vid, version, noteId, isScene: vid.startsWith('scene-') }
+  const tv = qs.get('t')
+  const t = tv != null && tv !== '' && Number.isFinite(+tv) ? +tv : null
+  return { vid, version, noteId, t, isScene: vid.startsWith('scene-') }
 }
 
 export function OldRedirect() {
@@ -65,10 +70,11 @@ export function ItemRoute() {
   return <ItemPage key={key} video={video} parsed={parsed} />
 }
 
-function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; version: number | null; noteId: number | null } }) {
+function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; version: number | null; noteId: number | null; t?: number | null } }) {
   const vid = parsed.vid
   const kind = video.kind === 'picture' ? 'picture' : 'clip'
   const listQ = useQuery({ queryKey: ['list'], queryFn: getListData, staleTime: 5000 })
+  const projectQ = useQuery({ queryKey: ['project'], queryFn: getProject, staleTime: 20_000 })
   const listRow = useMemo(() => {
     const d = listQ.data
     if (!d) return undefined
@@ -106,6 +112,12 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   const [rangeB, setRangeB] = useState<number | null>(null)
   const [compareMode, setCompareMode] = useState<'off' | 'wipe' | 'side'>('off')
   const [compareVer, setCompareVer] = useState<number>(() => (versions.find((x) => x.v === latest - 1)?.v ?? versions.find((x) => x.v !== v)?.v ?? v))
+  const [soloBefore, setSoloBefore] = useState(false)
+  const [cmpX, setCmpX] = useState(0.5)
+  const [loopOn, setLoopOn] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [discardingItem, setDiscardingItem] = useState(false)
+  const [itemWhy, setItemWhy] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
   const [nameOpen, setNameOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(() => !window.matchMedia('(max-width: 900px)').matches)
@@ -136,6 +148,25 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   const noteAPI = useRef<{ focus: () => void; typeChar: (c: string) => void }>({ focus: () => {}, typeChar: () => {} })
   const noteApplied = useRef<string | null>(null)
   const marksRef = useRef<{ x: number; y: number; n: Note }[]>([])
+  const initialT = useRef<number | null>(parsed.t ?? null)
+  const appliedInitial = useRef(false)
+  const pendingCompareSeek = useRef<number | null>(null)
+  const loopRef = useRef(false); loopRef.current = loopOn
+  const rangeARef = useRef<number | null>(null); rangeARef.current = rangeA
+  const rangeBRef = useRef<number | null>(null); rangeBRef.current = rangeB
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const pinchRef = useRef<{ dist: number; mid: { x: number; y: number }; zoom: number; pan: { x: number; y: number } } | null>(null)
+  const wasPinchRef = useRef(false)
+  const editingRef = useRef<number | null>(null); editingRef.current = editingId
+  const titleOf = (id: string) => {
+    const d = listQ.data
+    if (d) {
+      const rows = [...(d.items || []), ...(d.older || []), ...(d.replaced || []), ...(d.discarded || []), ...(d.main ? [d.main] : [])]
+      const r = rows.find((x) => x.id === id)
+      if (r?.title) return r.title
+    }
+    return (projectQ.data?.videos || []).find((x) => x.id === id)?.title || id
+  }
 
   useEffect(() => subscribeNamePrompt(() => setNameOpen(true)), [])
   useEffect(() => { document.title = `${title} · Retake` }, [title])
@@ -165,17 +196,17 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
 
   // draft restore/save per item/version
   useEffect(() => {
-    if (READ_ONLY) return
+    if (READ_ONLY || editingId != null) return
     if (loadedDraft.current === draftKey) return
     const d = loadNoteDraft(vid, lang, draftKey)
     loadedDraft.current = draftKey
     setDraftText(d?.text || '')
     setStrokes(d?.strokes || [])
-  }, [draftKey, vid, lang])
+  }, [draftKey, vid, lang, editingId])
   useEffect(() => {
-    if (READ_ONLY || loadedDraft.current !== draftKey) return
+    if (READ_ONLY || editingId != null || loadedDraft.current !== draftKey) return
     saveNoteDraft(vid, lang, draftKey, { text: draftText, strokes })
-  }, [draftText, strokes, draftKey, vid, lang])
+  }, [draftText, strokes, draftKey, vid, lang, editingId])
 
   const moment = () => {
     if (kind === 'picture') return `${title} · v${v}`
@@ -238,6 +269,9 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     return [+Math.max(0, Math.min(1, x)).toFixed(4), +Math.max(0, Math.min(1, y)).toFixed(4)] as [number, number]
   }
 
+  const selNote = selectedNote != null ? notes.find((n) => n.id === selectedNote) : null
+  const savedStrokes = selNote && editingId !== selNote.id && (selNote.version == null || selNote.version === v) ? (selNote.drawing || []) : []
+
   // paint the drawing layer
   const paintDraw = useCallback(() => {
     const c = drawRef.current
@@ -252,12 +286,13 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, bw, bh)
-    if (!strokes.length) return
+    const all = [...savedStrokes, ...strokes]
+    if (!all.length) return
     const r = contentRect()
     g.save(); g.translate(r.x, r.y)
-    paintStrokesLocal(g, strokes, r.w, r.h, Math.max(2.2, r.w / 380))
+    paintStrokesLocal(g, all, r.w, r.h, Math.max(2.2, r.w / 380))
     g.restore()
-  }, [strokes, zoom, pan, picSize, stageSize, kind])
+  }, [strokes, savedStrokes, zoom, pan, picSize, stageSize, kind])
   useEffect(() => { paintDraw() }, [paintDraw])
 
   // clip playing state sync
@@ -317,6 +352,15 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       const o = otherVideoRef.current
       if (o) { o.currentTime = el.currentTime || 0; o.playbackRate = rateRef.current }
       if (timeNowRef.current) timeNowRef.current.textContent = `${clock(el.currentTime)} / ${clock(durationRef.current)}`
+      if (pendingCompareSeek.current != null) {
+        const pt = pendingCompareSeek.current
+        pendingCompareSeek.current = null
+        appliedInitial.current = true
+        seekTo(pt, true)
+      } else if (!appliedInitial.current && initialT.current != null) {
+        appliedInitial.current = true
+        seekTo(initialT.current, true)
+      } else if (!appliedInitial.current) appliedInitial.current = true
     }
     const onPlay = () => setPlayingBoth(true)
     const onPause = () => { if (!el.ended) setPlayingBoth(false) }
@@ -454,10 +498,15 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
           tlRef.current?.setAttribute('aria-valuetext', txt)
         }
       }
+      if (loopRef.current && rangeARef.current != null && rangeBRef.current != null && !el.paused && t >= rangeBRef.current - 0.01) {
+        seekTo(rangeARef.current)
+      }
       const o = otherVideoRef.current
       if (o && !el.paused && playingRef.current) {
         if (o.paused) { o.play().catch(() => {}) }
         if (Math.abs((o.currentTime || 0) - t) > 0.12) { try { o.currentTime = t } catch { /* ignore */ } }
+      } else if (o && el.paused && Math.abs((o.currentTime || 0) - t) > 0.02) {
+        try { o.currentTime = t } catch { /* ignore */ }
       }
       if (marksRef.current.some((m) => Math.abs((m.n.t ?? 0) - t) < 0.04) || film) {
         let txt = ''
@@ -523,12 +572,39 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   }, [kind, curV])
 
   // notes actions (same outbox collection as scenes)
+  const editedNote = editingId != null ? notes.find((n) => n.id === editingId) || null : null
+  const startEdit = (n: Note) => {
+    if (READ_ONLY || !n.mine) return
+    if (n.status !== 'open' && n.status !== 'still_there') return
+    openNote(n)
+    setEditingId(n.id)
+    setSelectedNote(n.id)
+    setDraftText(n.text || '')
+    setStrokes(n.drawing || [])
+    requestAnimationFrame(() => taRef.current?.focus())
+  }
+  const cancelEdit = () => {
+    setEditingId(null)
+    const d = loadNoteDraft(vid, lang, draftKey)
+    setDraftText(d?.text || '')
+    setStrokes(d?.strokes || [])
+  }
   const sendNote = async () => {
     if (READ_ONLY) return
     const text = draftText.trim()
     if (!text) { taRef.current?.focus(); return }
     const aName = await promptName()
     if (!aName) return
+    if (editingId != null) {
+      const n = notes.find((x) => x.id === editingId)
+      if (!n || n.id < 0) return
+      const image = kind === 'picture' ? snapshotPicture(imgRef.current, strokes) ?? undefined : snapshotVideo(videoRef.current, strokes) ?? undefined
+      await editNote(store, n, text, strokes, image).catch(() => {})
+      setEditingId(null)
+      clearNoteDraft(vid, lang, draftKey)
+      setDraftText(''); setStrokes([])
+      return
+    }
     const common = { text, author: aName, browser: browserId(), version: v }
     let body: Record<string, unknown>
     if (kind === 'picture') {
@@ -544,7 +620,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     }
     addNote(store, body as never)
     clearNoteDraft(vid, lang, draftKey)
-    setDraftText(''); setStrokes([]); setRangeA(null); setRangeB(null); setSelectedNote(null)
+    setDraftText(''); setStrokes([]); setRangeA(null); setRangeB(null); setLoopOn(false); setSelectedNote(null)
   }
   const openNote = useCallback((n: Note) => {
     setSelectedNote(n.id)
@@ -577,6 +653,8 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       const onControl = !!(t && t.closest('button, a, [role="menuitem"]'))
       const k = e.key
       if (k === ' ' || k === 'k' || k === 'K') { if (onControl || kind !== 'clip') return; e.preventDefault(); togglePlay(); return }
+      if ((k === 'b' || k === 'B') && compareMode !== 'off') { e.preventDefault(); setSoloBefore(true); return }
+      if (kind === 'clip' && k === '\\') { e.preventDefault(); setLoopOn((v) => !v); return }
       if (kind === 'clip' && (k === 'ArrowLeft' || k === 'ArrowRight')) {
         e.preventDefault()
         const dir = k === 'ArrowRight' ? 1 : -1
@@ -586,7 +664,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       }
       if (kind === 'clip' && (k === 'i' || k === 'I')) { e.preventDefault(); setRangeA(Math.round(timeRef.current * 1000) / 1000); setRangeB(null); return }
       if (kind === 'clip' && (k === 'o' || k === 'O')) { e.preventDefault(); if (rangeA != null && timeRef.current > rangeA) setRangeB(Math.round(timeRef.current * 1000) / 1000); return }
-      if (k === 'Escape') { if (sideOpen && window.matchMedia('(max-width: 900px)').matches) { setSideOpen(false); return } setRangeA(null); setRangeB(null); setSelectedNote(null); return }
+      if (k === 'Escape') { if (sideOpen && window.matchMedia('(max-width: 900px)').matches) { setSideOpen(false); return } setRangeA(null); setRangeB(null); setLoopOn(false); setSelectedNote(null); return }
       if (k === '?') { e.preventDefault(); setHelpOpen(true); return }
       if (!READ_ONLY && k.length === 1 && k !== ' ' && !playingRef.current) {
         e.preventDefault()
@@ -595,7 +673,17 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [kind, rangeA, rangeB, sideOpen])
+  }, [kind, rangeA, rangeB, sideOpen, compareMode])
+
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && t.closest('input, textarea, select, [contenteditable="true"]')) return
+      if ((e.key === 'b' || e.key === 'B') && compareMode !== 'off') setSoloBefore(false)
+    }
+    window.addEventListener('keyup', up)
+    return () => window.removeEventListener('keyup', up)
+  }, [compareMode])
 
   // field height: grows downwards up to 40 % of the card
   useEffect(() => {
@@ -620,11 +708,31 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   const choose = async (n: Note, ri: number, choice: string) => { if (READ_ONLY) return; const a = await promptName(); if (a) chooseReply(store, n, ri, choice).catch(() => {}) }
   const reply = (n: Note, text: string) => { if (!READ_ONLY) replyNote(store, n, text).catch(() => {}) }
   const del = async (n: Note) => { if (READ_ONLY) return; const a = await promptName(); if (a) deleteNote(store, n).catch(() => {}) }
+  const statusNote = async (n: Note, st: string, comment = '') => {
+    if (READ_ONLY) return
+    await setNoteStatus(store, n, st, comment).catch(() => {})
+    if (st === 'still_there' || st === 'open') setTab('todo')
+  }
+  const discardNoteNow = async (n: Note, why = '') => { if (!READ_ONLY) await discardNote(store, n, why).catch(() => {}) }
+  const bringBackNoteNow = async (n: Note) => { if (!READ_ONLY) await bringBackNote(store, n).catch(() => {}) }
+  const doDiscardItem = async () => {
+    if (READ_ONLY || !vid) return
+    await discardItem(vid, vid, itemWhy.trim()).catch(() => {})
+    setDiscardingItem(false); setItemWhy('')
+    await listQ.refetch().catch(() => {})
+    await store.notes.utils.refetch().catch(() => {})
+  }
+  const doBringBackItem = async () => {
+    if (READ_ONLY) return
+    await bringBackItem(vid, vid).catch(() => {})
+    await listQ.refetch().catch(() => {})
+    await store.notes.utils.refetch().catch(() => {})
+  }
   const answer = async (choice: string) => { if (READ_ONLY || !answerRow) return; const a = await promptName(); if (a) setAnswer(store, answerRow, choice).catch(() => {}) }
 
-  // stage pointer: picture zoom/pan/draw; clip click play / drag draw
+  // stage pointer: picture zoom/pan/draw and two-finger pinch; clip click play / drag draw
   const onStagePointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button, select, input')) return
+    if ((e.target as HTMLElement).closest('button, select, input, .zoombar')) return
     const st = stageRef.current
     if (!st) return
     if (kind === 'clip') {
@@ -639,6 +747,22 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       downRef.current = { x: e.clientX, y: e.clientY, moved: false, stroke, mode: 'click' }
       return
     }
+    // picture: keep track of touches for a two-finger pinch or pan
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointersRef.current.size >= 2) {
+      const pts = [...pointersRef.current.values()]
+      const a = pts[0], b = pts[1]
+      const r = st.getBoundingClientRect()
+      const dist = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+      const mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }
+      pinchRef.current = { dist, mid, zoom, pan: { ...pan } }
+      wasPinchRef.current = true
+      downRef.current = null
+      panRef.current = null
+      for (const id of pointersRef.current.keys()) { try { st.setPointerCapture(id) } catch { /* ignore */ } }
+      return
+    }
+    if (wasPinchRef.current) return
     // picture: pan with space or middle button, otherwise draw (stopped always)
     if (e.button === 0 && !panRef.current) {
       if (e.shiftKey && e.altKey) { panRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; try { st.setPointerCapture(e.pointerId) } catch { /* ignore */ } return }
@@ -650,6 +774,23 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     }
   }
   const onStagePointerMove = (e: React.PointerEvent) => {
+    if (kind === 'picture' && pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pinchRef.current && pointersRef.current.size >= 2) {
+        const st = stageRef.current
+        const pts = [...pointersRef.current.values()]
+        const a = pts[0], b = pts[1]
+        const r = st!.getBoundingClientRect()
+        const dist = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+        const mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }
+        const pr = pinchRef.current
+        const nz = Math.max(1, Math.min(8, pr.zoom * (dist / pr.dist)))
+        const ratio = nz / pr.zoom
+        setZoom(nz)
+        setPan({ x: mid.x - (pr.mid.x - pr.pan.x) * ratio + (pr.mid.x - pr.mid.x), y: mid.y - (pr.mid.y - pr.pan.y) * ratio })
+        return
+      }
+    }
     if (panRef.current) {
       const pr = panRef.current
       const dx = e.clientX - pr.x, dy = e.clientY - pr.y
@@ -669,6 +810,16 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   }
   const onStagePointerUp = (e: React.PointerEvent) => {
     const st = stageRef.current
+    if (kind === 'picture') {
+      pointersRef.current.delete(e.pointerId)
+      try { st?.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
+      if (pointersRef.current.size < 2) pinchRef.current = null
+      if (wasPinchRef.current) {
+        if (pointersRef.current.size === 0) wasPinchRef.current = false
+        downRef.current = null
+        return
+      }
+    }
     try { st?.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
     if (panRef.current) { panRef.current = null; return }
     const d = downRef.current
@@ -730,50 +881,72 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     />
   )
 
+  const onCmpDown = (e: React.PointerEvent) => {
+    if (!canCompare) return
+    if ((e.target as HTMLElement).closest('button')) return
+    e.stopPropagation()
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const set = (x: number) => setCmpX(Math.max(0, Math.min(1, (x - r.left) / Math.max(1, r.width))))
+    set(e.clientX)
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* ignore */ }
+  }
+  const onCmpMove = (e: React.PointerEvent) => {
+    if (!canCompare || !(e.currentTarget as HTMLElement).hasPointerCapture?.(e.pointerId)) return
+    e.stopPropagation()
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    setCmpX(Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))))
+  }
+  const cmpLabels = () => {
+    const newer = v > otherV
+    return { cur: `${newer ? W.now : W.before} · v${v}`, oth: `${newer ? W.before : W.now} · v${otherV}` }
+  }
+  const cmpOther = () => kind === 'picture'
+    ? <img className="cmp-img" src={otherUrl} alt="" draggable={false} />
+    : videoNode(otherVideoRef, otherUrl, false)
+  const cmpMain = () => kind === 'picture'
+    ? <img className="cmp-img" src={mediaUrl} alt={title} draggable={false} />
+    : videoNode(videoRef, mediaUrl, true)
   const mainStage = () => {
-    if (kind === 'picture') {
-      if (compareMode === 'wipe') {
-        return (
-          <div className="cmp-wrap">
-            <ReactCompareSlider
-              className="cmp-slider"
-              itemOne={<img className="cmp-img" src={otherUrl} alt="" draggable={false} />}
-              itemTwo={<img className="cmp-img" src={mediaUrl} alt="" draggable={false} />}
-            />
-            <span className="cmp-tag l">v{otherV}</span><span className="cmp-tag r">v{v}</span>
-          </div>
-        )
-      }
-      if (compareMode === 'side') {
-        return (
-          <div className="side-by-side">
-            <div className="cmp-pane"><img className="cmp-img" src={otherUrl} alt="" draggable={false} /><span className="cmp-tag l">v{otherV}</span></div>
-            <div className="cmp-pane"><img className="cmp-img" src={mediaUrl} alt="" draggable={false} /><span className="cmp-tag r">v{v}</span></div>
-          </div>
-        )
-      }
-      return renderPicture()
-    }
-    if (compareMode === 'wipe') {
+    const labels = cmpLabels()
+    if (compareMode === 'wipe' && canCompare) {
       return (
-        <div className="cmp-wrap">
-          <ReactCompareSlider
-            className="cmp-slider"
-            itemOne={videoNode(otherVideoRef, otherUrl, false)}
-            itemTwo={videoNode(videoRef, mediaUrl, true)}
-          />
-          <span className="cmp-tag l">v{otherV}</span><span className="cmp-tag r">v{v}</span>
+        <div
+          className={`cmp-wrap cmp-slider${soloBefore ? ' solo' : ''}`}
+          role="slider"
+          tabIndex={0}
+          aria-label={W.compareSlider}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(cmpX * 100)}
+          aria-valuetext={`${Math.round(cmpX * 100)}%`}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault(); e.stopPropagation()
+              setCmpX((x) => Math.max(0, Math.min(1, x + (e.key === 'ArrowRight' ? 0.05 : -0.05))))
+            }
+          }}
+          onPointerDown={onCmpDown}
+          onPointerMove={onCmpMove}
+          onPointerUp={(e) => { e.stopPropagation(); try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId) } catch { /* ignore */ } }}
+          onPointerCancel={(e) => { e.stopPropagation() }}
+        >
+          <div className="cmp-layer other">{cmpOther()}</div>
+          <div className="cmp-layer main" style={{ clipPath: soloBefore ? 'none' : `inset(0 0 0 ${cmpX * 100}%)`, visibility: soloBefore ? 'hidden' : 'visible' }}>{cmpMain()}</div>
+          {!soloBefore && <span className="cmp-wipe-line" style={{ left: `${cmpX * 100}%` }} aria-hidden="true" />}
+          <span className="cmp-tag l">{soloBefore ? labels.oth : labels.cur}</span>
+          {!soloBefore && <span className="cmp-tag r">{labels.oth}</span>}
         </div>
       )
     }
-    if (compareMode === 'side') {
+    if (compareMode === 'side' && canCompare) {
       return (
-        <div className="side-by-side">
-          <div className="cmp-pane">{videoNode(otherVideoRef, otherUrl, false)}<span className="cmp-tag l">v{otherV}</span></div>
-          <div className="cmp-pane">{videoNode(videoRef, mediaUrl, true)}<span className="cmp-tag r">v{v}</span></div>
+        <div className={`side-by-side${soloBefore ? ' solo' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+          <div className="cmp-pane other">{cmpOther()}<span className="cmp-tag l">{labels.oth}</span></div>
+          <div className="cmp-pane now" style={{ visibility: soloBefore ? 'hidden' : 'visible' }}>{cmpMain()}<span className="cmp-tag r">{labels.cur}</span></div>
         </div>
       )
     }
+    if (kind === 'picture') return renderPicture()
     return videoNode(videoRef, mediaUrl, true)
   }
 
@@ -781,7 +954,11 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
   const newest4 = [...versions].sort((a, b) => b.v - a.v).slice(0, 4)
   const shownVers = versions.filter((x) => newest4.some((n) => n.v === x.v) || x.v === v)
   const hiddenVers = versions.filter((x) => !shownVers.some((s) => s.v === x.v))
-  const goVer = (nv: number) => { location.hash = `#/${vid}/v${nv}` }
+  const goVer = (nv: number) => {
+    const cur = kind === 'clip' ? (timeRef.current || videoRef.current?.currentTime || 0) : 0
+    const q = kind === 'clip' && cur > 0.03 ? `?t=${cur.toFixed(3)}` : ''
+    location.hash = `#/${vid}/v${nv}${q}`
+  }
   const noteTime = (n: Note) => {
     const parts: string[] = []
     if (kind === 'clip' && n.t != null) parts.push(`${fmtT(n.t)}${n.t2 != null ? ` → ${fmtT(n.t2)}` : ''}`)
@@ -832,10 +1009,19 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                 className="cmp-group"
                 ariaLabel={W.compare}
                 options={[
-                  { key: 'wipe', text: W.wipe, active: compareMode === 'wipe', title: W.compareSlider, onClick: () => setCompareMode((m) => (m === 'wipe' ? 'off' : 'wipe')) },
-                  { key: 'side', text: W.sideBySide, active: compareMode === 'side', title: W.compareSide, onClick: () => setCompareMode((m) => (m === 'side' ? 'off' : 'side')) },
+                  { key: 'wipe', text: W.wipe, active: compareMode === 'wipe', title: W.compareSlider, onClick: () => { pendingCompareSeek.current = kind === 'clip' ? (timeRef.current || videoRef.current?.currentTime || 0) : null; setCompareMode((m) => (m === 'wipe' ? 'off' : 'wipe')); setSoloBefore(false) } },
+                  { key: 'side', text: W.sideBySide, active: compareMode === 'side', title: W.compareSide, onClick: () => { pendingCompareSeek.current = kind === 'clip' ? (timeRef.current || videoRef.current?.currentTime || 0) : null; setCompareMode((m) => (m === 'side' ? 'off' : 'side')); setSoloBefore(false) } },
                 ]}
               />
+              {compareMode !== 'off' && (
+                <button
+                  className={`btn small cmp-ab${soloBefore ? ' on' : ''}`}
+                  type="button"
+                  aria-pressed={soloBefore}
+                  title={W.compareAB}
+                  onClick={() => setSoloBefore((v) => !v)}
+                >{W.compareAB}</button>
+              )}
               {compareMode !== 'off' && (
                 <select className="hdr-select" aria-label={W.compareWith} value={otherV} onChange={(e) => setCompareVer(+e.target.value)}>
                   {versions.filter((x) => x.v !== v).map((x) => <option key={x.v} value={x.v}>v{x.v}</option>)}
@@ -862,6 +1048,34 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
             </DropdownMenuContent>
           </DropdownMenu>
         </header>
+        {listRow && (
+          <div className={`item-gone-bar${listRow.discarded ? ' discarded' : ''}`}>
+            {listRow.discarded ? (
+              <>
+                <span>{W.discarded}{listRow.discarded.why ? ` · ${listRow.discarded.why}` : ''}</span>
+                <button className="btn small" type="button" disabled={READ_ONLY} onClick={doBringBackItem}>{W.bringBack}</button>
+              </>
+            ) : discardingItem ? (
+              <>
+                <input
+                  value={itemWhy}
+                  maxLength={600}
+                  placeholder={W.why}
+                  aria-label={W.why}
+                  onChange={(e) => setItemWhy(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') { e.preventDefault(); setDiscardingItem(false) }
+                    if (e.key === 'Enter') { e.preventDefault(); doDiscardItem() }
+                  }}
+                />
+                <button className="btn small primary" type="button" disabled={READ_ONLY} onClick={doDiscardItem}>{W.discard}</button>
+                <button className="btn small" type="button" onClick={() => setDiscardingItem(false)}>{W.close}</button>
+              </>
+            ) : (
+              <button className="btn small ghost" type="button" disabled={READ_ONLY} onClick={() => setDiscardingItem(true)}>{W.discard}</button>
+            )}
+          </div>
+        )}
         <div className="shell-grid">
           <ToolsColumn pt={UI_LANG === 'pt'} tool={tool} color={color} onTool={setTool} onColor={setColor} onUndo={() => setStrokes((s) => s.slice(0, -1))} canUndo={strokes.length > 0} disabled={READ_ONLY} />
           <main className="main-col item-main">
@@ -914,6 +1128,13 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                       {[0.25, 0.5, 1, 1.5, 2].map((r) => <option key={r} value={r}>{r}×</option>)}
                     </select>
                     <span className="tc"><span ref={timeNowRef}>0:00 / {clock(curV?.duration || 0)}</span></span>
+                    <button
+                      className="fullscreen-btn"
+                      type="button"
+                      title={W.fullScreen}
+                      aria-label={W.fullScreen}
+                      onClick={() => { (stageRef.current?.parentElement || stageRef.current)?.requestFullscreen?.() }}
+                    >⛶</button>
                   </div>
                   <div className={`item-tl${hasSound ? '' : ' nosound'}`}><canvas ref={tlRef} role="slider" tabIndex={0} aria-label={W.timeline} aria-valuemin={0} aria-valuemax={Math.round(curV?.duration || 0)} /></div>
                   {slot && <div className="bunder">{slot}</div>}
@@ -927,7 +1148,14 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
               <div className="compose">
                 <div className="when">
                   <span className="moment">{momentText || moment()}</span>
-                  <span className="compose-on">{kind === 'picture' ? W.onPicture : (rangeA != null ? W.rangeWord : W.timeWord)}</span>
+                  {editedNote ? (
+                    <>
+                      <span className="compose-on">{W.edit} #{editedNote.num ?? editedNote.id}</span>
+                      <button className="btn small ghost" type="button" onClick={cancelEdit}>{W.close}</button>
+                    </>
+                  ) : (
+                    <span className="compose-on">{kind === 'picture' ? W.onPicture : (rangeA != null ? W.rangeWord : W.timeWord)}</span>
+                  )}
                 </div>
                 {kind === 'clip' && !READ_ONLY && (
                   <div className="range-row">
@@ -936,7 +1164,8 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                       options={[
                         { key: 'a', text: rangeA != null ? `${W.startWord} ${fmtT(rangeA)}` : `${W.startWord} (I)`, onClick: () => { setRangeA(Math.round(timeRef.current * 1000) / 1000); setRangeB(null) } },
                         { key: 'b', text: rangeB != null ? `${W.endWord} ${fmtT(rangeB)}` : `${W.endWord} (O)`, onClick: () => { if (rangeA != null && timeRef.current > rangeA) setRangeB(Math.round(timeRef.current * 1000) / 1000) } },
-                        ...(rangeA != null ? [{ key: 'x', text: '×', title: W.clearRange, onClick: () => { setRangeA(null); setRangeB(null) } }] : []),
+                        { key: 'loop', text: W.loop, active: loopOn, title: W.loop, onClick: () => setLoopOn((v) => !v) },
+                        ...(rangeA != null ? [{ key: 'x', text: '×', title: W.clearRange, onClick: () => { setRangeA(null); setRangeB(null); setLoopOn(false) } }] : []),
                       ]}
                     />
                   </div>
@@ -967,7 +1196,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                       ))}
                     </div>
                   )}
-                  <button className="sendbtn" type="button" title={W.send} aria-label={W.send} disabled={READ_ONLY || !draftText.trim()} onClick={sendNote}><ArrowUp size={15} strokeWidth={2.2} /></button>
+                  <button className="sendbtn" type="button" title={editedNote ? W.saveChange : W.send} aria-label={editedNote ? W.saveChange : W.send} disabled={READ_ONLY || !draftText.trim()} onClick={sendNote}><ArrowUp size={15} strokeWidth={2.2} /></button>
                 </div>
               </div>
               {outbox.length > 0 && (
@@ -1013,11 +1242,17 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                     <NoteCard
                       n={n}
                       vid={vid}
+                      titleOf={titleOf}
+                      editing={editingId === n.id}
                       selected={selectedNote === n.id}
                       onClick={() => openNote(n)}
                       onChoose={(note, ri, choice) => choose(note, ri, choice)}
                       onReply={reply}
                       onDelete={del}
+                      onEdit={startEdit}
+                      onStatus={statusNote}
+                      onDiscard={discardNoteNow}
+                      onBringBack={bringBackNoteNow}
                     />
                   </div>
                 ))}
@@ -1028,6 +1263,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
       </div>
       <HelpDialog open={helpOpen} onOpen={setHelpOpen} keys={W.itemHelpKeys} steps={W.itemSteps} />
       <NameDialog open={nameOpen} onOpen={setNameOpen} />
+      <WayBack />
     </>
   )
 }

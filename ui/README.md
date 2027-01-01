@@ -88,3 +88,16 @@ With any kind `new`, the old page served at `/p/<token>/` gets one small injecte
 - Reload at 39.16 (S2 quiet silence): `keepLine` keeps position in the silence after a line, and `shotNow` has a floating-point boundary guard, so the quiet shot and its draft stay.
 - `ui/tests/slice5.mjs` on the copy: 1948 findings, quiet reload draft, new-version line/draft kept, phone touch, PT/Vietnamese/English, keys/help/dialogs, labels + contrast both colour schemes. `slice4.mjs`/`checker.mjs` still pass.
 - Comparison list: `_scratch/retake/OLD-NEW.md` (every old-page feature as **there**, **in ⋯**, or **left out, because**).
+
+## Slice 7: the fix loop, own notes, discard, replies, wordings, clips, play all, pinch
+
+- Own notes: `Edit` brings the words and drawing back into the note box; Save change sends the old page's `action: edit` (new words, drawing, frame snapshot; server keeps history). Own note × deletes it. Works on scene and item pages.
+- Fixes: fixed notes have `good` (approved) and `still there` (optional words -> reply, status still_there, back in To do); `new answer` is a quiet badge until opened; the scene header has a fixes `‹ n/m ›` control like changed lines; approving advances to the next fix.
+- Discard: item Discard with optional why on clip/picture pages, Discarded section with Bring back on the front page, note Discard with why and Bring back on cards; uses the old page's `/api/discard` state.
+- Replies: render everything — picture thumbnails, small muted clips, sound play buttons, `→ item` links with `‹ back to the line` way back, choices, `said as`, and folding of earlier replies (`N earlier` / `fewer`) with the latest offer kept visible; attachments open in a lightbox (Escape closes).
+- Earlier wordings: `LineEditor` lists script/old/earlier script/own-earlier/own wordings; each can be heard (`/api/voice`) and taken back (`use`); `another take` keeps the next voice take and hears it; saved through the old wording API (`own`, `earlier`, `take`).
+- Clips: switching version keeps the moment via `?t=`; compare Wipe/side by side labels before/now, `Before ⇄ now` button toggles solo and holding `B` shows the other version while held; Repeat range button and `\` repeat the marked range.
+- Play all: prefetches the next scene's script, notes, peaks, first pictures and first two voices near the end of the current scene; the next scene starts without a loading gap.
+- Phone: two-finger pinch zooms a picture around the fingers and two fingers pan; one finger still draws.
+- Film/clip full screen button added.
+- `ui/tests/slice7.mjs` on the copy covers all of the above; `slice4.mjs`, `slice5.mjs` and `checker.mjs` (10/10) still pass. `_scratch/retake/OLD-NEW.md` updated so left-out entries are only settled choices or old-page-later items.

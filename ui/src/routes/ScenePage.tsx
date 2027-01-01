@@ -16,12 +16,14 @@ import type { DrawTool, Shape } from '../drawing'
 import { clearNoteDraft, loadNoteDraft, saveNoteDraft } from '../drafts'
 import { Header } from '../components/Header'
 import { playAllEnded, playAllTake, subscribePlayAll } from '../playall'
+import { prefetchNextScene } from '../prefetch'
 import { ToolsColumn } from '../components/ToolsColumn'
 import { StageArea } from '../components/StageArea'
 import { ScriptRows } from '../components/ScriptRows'
 import { NotesPanel } from '../components/NotesPanel'
 import { HelpDialog } from '../components/HelpDialog'
 import { NameDialog } from '../components/NameDialog'
+import { WayBack } from '../components/WayBack'
 
 type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null; shot?: string; t: number | null; line?: string }
 
@@ -200,6 +202,7 @@ function SceneSession(props: SessionProps) {
       voiceAvailable: props.voiceAvailable,
       onNoteClick: (n) => openNoteRef.current(n),
       onEnded: () => playAllEnded(vid),
+      onPrefetchNext: () => prefetchNextScene(vid, lang),
     })
     ;(window as unknown as { __rtEngine?: SceneEngine }).__rtEngine = e
     setEngine(e)
@@ -265,6 +268,7 @@ function SceneSession(props: SessionProps) {
         locks={locks}
         map={props.map}
         links={links}
+        titleOf={(id) => props.projectVideos.find((v) => v.id === id)?.title || id}
         agent={agent}
         onLang={props.onLang}
         helpOpen={helpOpen}
@@ -292,6 +296,7 @@ type ViewProps = {
   locks: LockRow[]
   map: SceneMap | null
   links: { id: string; title: string; notes: number }[]
+  titleOf: (id: string) => string
   agent: string
   onLang: (l: 'vie' | 'eng') => void
   helpOpen: boolean
@@ -305,7 +310,7 @@ type ViewProps = {
 }
 
 function SceneView(p: ViewProps) {
-  const { engine, meta, script, merged, wordsRows, store, notes, locks, map, links, agent, onLang } = p
+  const { engine, meta, script, merged, wordsRows, store, notes, locks, map, links, titleOf, agent, onLang } = p
   const snap: EngineSnap = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
   const mainRef = useRef<HTMLDivElement | null>(null)
   const followPausedUntil = useRef(0)
@@ -521,6 +526,30 @@ function SceneView(p: ViewProps) {
     }
   }
 
+  const fixedNotes = notes.filter((n) => n.status === 'fixed').sort((a, b) => a.id - b.id)
+  const curFixIdx = p.selectedNote != null ? fixedNotes.findIndex((n) => n.id === p.selectedNote) : -1
+  const stepFix = (dir: number) => {
+    if (!fixedNotes.length) return
+    let i = curFixIdx
+    if (i < 0) i = dir < 0 ? fixedNotes.length - 1 : 0
+    else i = Math.max(0, Math.min(fixedNotes.length - 1, i + dir))
+    p.openNoteRef.current(fixedNotes[i])
+  }
+  const fixes = fixedNotes.length ? {
+    total: fixedNotes.length,
+    index: curFixIdx,
+    onPrev: () => stepFix(-1),
+    onNext: () => stepFix(1),
+    onShow: () => stepFix(0),
+  } : undefined
+  const onStatusDone = (n: Note, status: string) => {
+    if (status !== 'approved') return
+    const remaining = fixedNotes.filter((x) => x.id !== n.id)
+    if (!remaining.length) return
+    const next = fixedNotes.slice(curFixIdx + 1).find((x) => x.id !== n.id) || remaining[0]
+    p.openNoteRef.current(next)
+  }
+
   return (
     <>
       <div className={`shell${p.sideOpen ? ' side-open' : ' no-side'}`}>
@@ -538,6 +567,7 @@ function SceneView(p: ViewProps) {
           lockValue={lockValue}
           onLock={onLock}
           onWho={p.onWho}
+          fixes={fixes}
         />
         <OfflineLine />
         <div className="shell-grid">
@@ -588,6 +618,8 @@ function SceneView(p: ViewProps) {
             engine={engine}
             snap={snap}
             links={links}
+            titleOf={titleOf}
+            onStatusDone={onStatusDone}
             selectedNote={p.selectedNote}
             setSelectedNote={p.setSelectedNote}
             verdicts={merged.verdicts}
@@ -606,6 +638,7 @@ function SceneView(p: ViewProps) {
         </div>
       </div>
       <HelpDialog open={p.helpOpen} onOpen={p.setHelpOpen} />
+      <WayBack />
     </>
   )
 }

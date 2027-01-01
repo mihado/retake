@@ -1,5 +1,6 @@
 import { BASE, clipPreviewUrl, scriptPreviewUrl } from '../config'
-import { fetchVoice, getFilm, getWave } from '../api'
+import { getFilm, getWave } from '../api'
+import { loadVoice, peekVoice, voiceCacheKey } from './voiceCache'
 import type { FilmData, Note, SceneScript, Verdict, WaveData, Wording } from '../types'
 import * as T from './timing'
 import { applyCameraOn, drawDirOn } from './picture'
@@ -53,6 +54,7 @@ export type EngineOpts = {
   onNoteClick?: (n: Note) => void
   onHelp?: () => void
   onEnded?: () => void
+  onPrefetchNext?: () => void
 }
 
 type VoiceMade = { url: string; dur: number; peaks: number[] }
@@ -150,6 +152,7 @@ export class SceneEngine {
   dirHelpOpen = false
 
   pumping = false
+  prefetchFired = false
   abort = new AbortController()
   retryAt = 0
   destroyed = false
@@ -528,7 +531,12 @@ export class SceneEngine {
     const row = this.timed.find((r) => t >= r.start - 1e-4 && t < r.end)
     const say = !!(row && row.x.kind === 'say' && row.x.translation !== 'missing')
     const key = row && say ? T.voiceKey(T.nowSaid(row.x, this.wording, this.verdicts)) : ''
-    const made = key ? this.shapes.get(key) : null
+    let made = key ? this.shapes.get(key) : null
+    if (key && !made?.url) {
+      const req = T.nowSaid(row!.x, this.wording, this.verdicts)
+      const got = peekVoice(voiceCacheKey(this.vid, this.version, this.lang, this.boardVersion, req))
+      if (got) { this.shapes.set(key, got); made = got }
+    }
     const url = made?.url || ''
     if (row && say) {
       if (!url) {
@@ -826,6 +834,13 @@ export class SceneEngine {
     if (performance.now() < this.retryAt) return
     const at = this.time
     const say = this.timed.filter((r) => r.x.kind === 'say' && r.x.translation !== 'missing')
+    for (const r of say) {
+      const req = T.nowSaid(r.x, this.wording, this.verdicts)
+      const k = T.voiceKey(req)
+      if (this.shapes.get(k)?.url) continue
+      const got = peekVoice(voiceCacheKey(this.vid, this.version, this.lang, this.boardVersion, req))
+      if (got) this.shapes.set(k, got)
+    }
     const idx = Math.max(0, say.findIndex((r) => r.end > at))
     const upcoming = say.slice(idx, idx + 2)
     const hasVoice = (r: T.TimedLine) => !!this.shapes.get(T.voiceKey(T.nowSaid(r.x, this.wording, this.verdicts)))?.url
@@ -838,7 +853,7 @@ export class SceneEngine {
     const req = T.nowSaid(row.x, this.wording, this.verdicts)
     const key = T.voiceKey(req)
     try {
-      const made = await fetchVoice(this.vid, this.version, this.lang, this.boardVersion, req, this.abort.signal)
+      const made = await loadVoice(this.vid, this.version, this.lang, this.boardVersion, req, this.abort.signal)
       if (this.destroyed) { URL.revokeObjectURL(made.url); return }
       this.shapes.set(key, made)
       this.voiceNotice = ''
@@ -992,6 +1007,7 @@ export class SceneEngine {
       this.draw()
       this.notify()
       this.onFrame?.(ts)
+      this.maybePrefetchNext(t, this.filmDur || this.total)
       return
     }
     if (this.playing) {
@@ -1004,6 +1020,16 @@ export class SceneEngine {
     this.draw()
     this.notify()
     this.onFrame?.(ts)
+    if (this.playing) this.maybePrefetchNext(t, this.total)
+  }
+
+  maybePrefetchNext(t: number, dur: number) {
+    if (this.prefetchFired || !this.opts.onPrefetchNext || !dur) return
+    const left = dur - t
+    if (left >= 0 && left < Math.min(30, Math.max(8, dur * 0.3))) {
+      this.prefetchFired = true
+      try { this.opts.onPrefetchNext() } catch { /* ignore */ }
+    }
   }
 
   updateTimeLabel(t: number) {

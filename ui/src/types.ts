@@ -147,6 +147,7 @@ export type Note = {
   lang?: string
   home?: string
   drawing?: import('./drawing').Shape[]
+  discarded?: { why?: string; at?: string; by?: string; was?: string; item?: boolean; queued?: boolean }
   [key: string]: unknown
 }
 

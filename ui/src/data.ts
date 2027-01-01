@@ -158,11 +158,15 @@ export type WordRow = {
   id: string
   own: string
   verdict: string
+  take: number
   sig: string
   vsig: string
   undo: boolean
   redo: boolean
-  __op?: { type: 'word'; step: string; line: string; own: string; base?: string } | { type: 'verdict'; step: string; line: string; verdict: string }
+  __op?:
+    | { type: 'word'; step: string; line: string; own: string; base?: string }
+    | { type: 'verdict'; step: string; line: string; verdict: string | null }
+    | { type: 'take'; step: string; line: string; take: number }
 }
 export type LockRow = {
   id: string
@@ -221,8 +225,12 @@ function makeNotesCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng'
             label = `answer: ${op.choice}`
           } else if (op.type === 'status') {
             path = `/api/notes/${vid}/${orig.id}`
-            body = { action: 'status', status: op.status, author: author() }
+            body = { action: 'status', status: op.status, author: author(), ...(op.comment ? { comment: op.comment } : {}) }
             label = `note ${orig.id}: ${op.status}`
+          } else if (op.type === 'edit') {
+            path = `/api/notes/${vid}/${orig.id}`
+            body = { action: 'edit', text: op.text, drawing: op.drawing || [], author: author(), browser: browserId(), ...(op.image ? { image: op.image } : {}) }
+            label = `edit note ${orig.id}: ${op.text.slice(0, 24)}`
           }
           const uid = `note-op:${op.type}:${orig.id}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`
           enqueue({ uid, scope: store.vid, path, body, label })
@@ -247,7 +255,8 @@ function makeNotesCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng'
 type NoteOp =
   | { type: 'reply'; text: string }
   | { type: 'choose'; noteId: number; reply: number; choice: string }
-  | { type: 'status'; status: string }
+  | { type: 'status'; status: string; comment?: string }
+  | { type: 'edit'; text: string; drawing?: Shape[]; image?: string | null }
 
 function noteBodyFromRecord(n: Note): Record<string, unknown> {
   return {
@@ -288,10 +297,15 @@ function makeWordsCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng'
               uid, scope: store.vid, path: `/api/wording/${vid}`, label: `line: ${op.own.slice(0, 28)}`,
               body: { version: 1, line: op.line, author: author(), own: op.own, sig: orig.sig, step: op.step, ...(op.base != null ? { base: op.base } : {}), ...(script_lang ? { script_lang } : {}) },
             })
-          } else {
+          } else if (op.type === 'verdict') {
             enqueue({
-              uid, scope: store.vid, path: `/api/verdict/${vid}`, label: `line answer: ${op.verdict}`,
+              uid, scope: store.vid, path: `/api/verdict/${vid}`, label: `line answer: ${op.verdict ?? 'clear'}`,
               body: { version: 1, line: op.line, author: author(), verdict: op.verdict, sig: orig.vsig || orig.sig, step: op.step, ...(script_lang ? { script_lang } : {}) },
+            })
+          } else if (op.type === 'take') {
+            enqueue({
+              uid, scope: store.vid, path: `/api/wording/${vid}`, label: `line take: ${op.take}`,
+              body: { version: 1, line: op.line, author: author(), take: op.take, sig: orig.sig, step: op.step, ...(script_lang ? { script_lang } : {}) },
             })
           }
           const res = await sendEntry(uid) as ScriptResponse | undefined
@@ -314,6 +328,7 @@ function wordsFromScript(r: ScriptResponse): WordRow[] {
       id,
       own: r.wording?.[id]?.own || '',
       verdict: r.verdicts?.[id]?.verdict || '',
+      take: r.wording?.[id]?.take ?? (Number(l.take) || 0),
       sig: r.sigs?.[id] || '',
       vsig: r.verdict_sigs?.[id] || r.sigs?.[id] || '',
       undo: !!h?.undo,
@@ -483,7 +498,7 @@ export function mergeWords(res: ScriptResponse, rows: WordRow[]) {
   const verdicts: ScriptResponse['verdicts'] = { ...(res.verdicts || {}) }
   const hist: Record<string, { undo?: boolean; redo?: boolean }> = { ...((res.history || {}) as Record<string, { undo?: boolean; redo?: boolean }>) }
   for (const r of rows) {
-    wording[r.id] = { ...(wording[r.id] || {}), own: r.own, take: wording[r.id]?.take ?? 0 }
+    wording[r.id] = { ...(wording[r.id] || {}), own: r.own, take: r.take ?? wording[r.id]?.take ?? 0 }
     if (r.verdict) verdicts[r.id] = { ...(verdicts[r.id] || {}), verdict: r.verdict }
     else if (verdicts[r.id]?.verdict) { const v = { ...(verdicts[r.id] || {}) }; delete v.verdict; verdicts[r.id] = v }
     hist[r.id] = { undo: r.undo, redo: r.redo }
@@ -561,6 +576,70 @@ export async function deleteNote(store: SceneStore, note: Note): Promise<void> {
   await tx.when('settled').catch(() => {})
 }
 
+export async function editNote(store: SceneStore, note: Note, text: string, drawing: Shape[], image?: string | null): Promise<void> {
+  const a = await promptName()
+  if (!a || note.id < 0) return
+  const tx = store.notes.update(`${note.id}`, (draft) => {
+    const d = draft as Note & { __op?: NoteOp }
+    d.text = text
+    d.drawing = drawing
+    if (image) d.image = image
+    d.__op = { type: 'edit', text, drawing, image: image || null }
+  })
+  await tx.when('settled').catch(() => {})
+}
+
+export async function setNoteStatus(store: SceneStore, note: Note, status: string, comment = ''): Promise<void> {
+  const a = await promptName()
+  if (!a || note.id < 0) return
+  const tx = store.notes.update(`${note.id}`, (draft) => {
+    const d = draft as Note & { __op?: NoteOp }
+    d.status = status
+    d.__op = { type: 'status', status, ...(comment.trim() ? { comment: comment.trim() } : {}) }
+  })
+  await tx.when('settled').catch(() => {})
+}
+
+export async function discardNote(store: SceneStore, note: Note, why = ''): Promise<void> {
+  const a = await promptName()
+  if (!a || note.id < 0) return
+  const uid = `discard-note:${store.vid}:${note.id}:${Date.now()}`
+  enqueue({ uid, scope: store.vid, path: `/api/discard/${store.vid}`, body: { note: note.id, why, author: a }, label: `discard note ${note.id}` })
+  await sendEntry(uid)
+  await queryClient.invalidateQueries({ queryKey: ['notes', store.vid, store.lang, store.board || ''] })
+  await store.notes.utils.refetch()
+  queryClient.invalidateQueries({ queryKey: ['list'] })
+}
+
+export async function bringBackNote(store: SceneStore, note: Note): Promise<void> {
+  const a = await promptName()
+  if (!a || note.id < 0) return
+  const uid = `undiscard-note:${store.vid}:${note.id}:${Date.now()}`
+  enqueue({ uid, scope: store.vid, path: `/api/discard/${store.vid}`, body: { note: note.id, undo: true, author: a }, label: `bring back note ${note.id}` })
+  await sendEntry(uid)
+  await queryClient.invalidateQueries({ queryKey: ['notes', store.vid, store.lang, store.board || ''] })
+  await store.notes.utils.refetch()
+  queryClient.invalidateQueries({ queryKey: ['list'] })
+}
+
+export async function discardItem(scope: string, itemId: string, why = ''): Promise<void> {
+  const a = await promptName()
+  if (!a) return
+  const uid = `discard-item:${itemId}:${Date.now()}`
+  enqueue({ uid, scope, path: `/api/discard/${itemId}`, body: { why, author: a }, label: `discard ${itemId}` })
+  await sendEntry(uid)
+  queryClient.invalidateQueries({ queryKey: ['list'] })
+}
+
+export async function bringBackItem(scope: string, itemId: string): Promise<void> {
+  const a = await promptName()
+  if (!a) return
+  const uid = `undiscard-item:${itemId}:${Date.now()}`
+  enqueue({ uid, scope, path: `/api/discard/${itemId}`, body: { undo: true, author: a }, label: `bring back ${itemId}` })
+  await sendEntry(uid)
+  queryClient.invalidateQueries({ queryKey: ['list'] })
+}
+
 export async function chooseReply(store: SceneStore, note: Note, replyIndex: number, choice: string): Promise<void> {
   const a = await promptName()
   if (!a) return
@@ -587,16 +666,29 @@ export async function saveWords(store: SceneStore, row: WordRow, own: string, li
   return tx
 }
 
-export async function saveVerdict(store: SceneStore, row: WordRow, verdict: string): Promise<unknown> {
+export async function saveVerdict(store: SceneStore, row: WordRow, verdict: string | null): Promise<unknown> {
   const a = await promptName()
   if (!a) throw new Error('Missing author name.')
   const step = newStep()
   const tx = store.words.update(row.id, (draft) => {
     const d = draft as WordRow & { __op?: WordRow['__op'] }
-    d.verdict = verdict
+    d.verdict = verdict || ''
     d.__op = { type: 'verdict', step, line: row.id, verdict }
   })
+  await tx.when('settled').catch(() => {})
   return tx
+}
+
+export async function saveTakeNo(store: SceneStore, row: WordRow, take: number): Promise<void> {
+  const a = await promptName()
+  if (!a) throw new Error('Missing author name.')
+  const step = newStep()
+  const tx = store.words.update(row.id, (draft) => {
+    const d = draft as WordRow & { __op?: WordRow['__op'] }
+    d.take = take
+    d.__op = { type: 'take', step, line: row.id, take }
+  })
+  await tx.when('settled').catch(() => {})
 }
 
 export async function undoRedo(store: SceneStore, row: WordRow, back: boolean): Promise<void> {

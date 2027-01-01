@@ -198,6 +198,15 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
           <canvas ref={canvasRef} role="img" aria-label={W.timeline} />
         </div>
         <div className="tc"><span ref={timeRef}>0:00 / 0:00</span></div>
+        {snap.filmMode && (
+          <button
+            className="fullscreen-btn"
+            type="button"
+            title={W.fullScreen}
+            aria-label={W.fullScreen}
+            onClick={(e) => { e.stopPropagation(); (stageRef.current?.parentElement || stageRef.current)?.requestFullscreen?.() }}
+          >⛶</button>
+        )}
       </div>
       {showQuiet && shot && (
         <>
