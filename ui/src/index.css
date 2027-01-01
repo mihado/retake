@@ -540,7 +540,7 @@ svg { display: block; }
 .bgbtn.on { background: var(--ink); color: var(--ink-text); border-color: transparent; }
 .bgbtn.on:hover:not(:disabled) { background: var(--ink); color: var(--ink-text); opacity: .92; }
 .bgbtn:disabled { cursor: default; opacity: .5; }
-.scene-group { flex: 0 1 auto; min-width: 0; margin-right: auto; }
+.scene-group { flex: 0 1 auto; min-width: 0; margin-right: 0; }
 .scene-group .bgbtn.wide { max-width: min(42vw, 420px); min-width: 0; flex: 0 1 auto; font-weight: 650; font-size: 14px; padding: 0 10px 0 12px; gap: 4px; }
 .scene-group .bgbtn.wide .bgt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding: 6px 0; margin: -6px 0; }
 .chg-group .bgbtn.wide { font-size: 12px; padding: 0 9px; font-variant-numeric: tabular-nums; gap: 2px; }
@@ -548,7 +548,14 @@ svg { display: block; }
 .lock-group .bgbtn { font-size: 12px; padding: 0 9px; font-weight: 600; }
 .lock-group .bgbtn.on { background: var(--ink); color: var(--ink-text); }
 .lock-group .bgbtn:disabled { opacity: 1; cursor: default; }
+.view-group { flex: none; }
+.btngroup.attached.view-group .bgbtn { height: 26px; padding: 0 9px; font: 600 12px/1 var(--font); color: var(--muted); gap: 4px; }
+.btngroup.attached.view-group .bgbtn.on { background: var(--ink); color: var(--ink-text); }
+.lang-select { flex: none; max-width: 150px; cursor: pointer; }
+.hdr-playall { margin-left: auto; margin-right: 0; gap: 5px; }
+.hdr-playall svg { width: 16px; height: 16px; }
 @media (max-width: 1500px) { .scene-group .bgbtn.wide { max-width: min(34vw, 300px); } }
+@media (max-width: 1250px) { .hdr-playall { width: 32px; padding: 0; } .hdr-playall .hdr-playall-label { display: none; } }
 
 /* ---------- the sidebar: ONE white card, field on top, Notes header stays, list scrolls ---------- */
 @media (min-width: 901px) {
@@ -610,11 +617,15 @@ svg { display: block; }
 
 @media (max-width: 900px) {
   .top { gap: 6px; padding: 6px 8px; row-gap: 6px; height: auto; min-height: 48px; flex-wrap: wrap; }
-  .scene-group { margin-right: auto; }
+  .scene-group { margin-right: 0; }
   .scene-group .bgbtn.wide { max-width: 46vw; font-size: 13px; padding: 0 8px 0 10px; }
   .bgbtn { height: 32px; }
   .bgbtn.round { width: 32px; min-width: 32px; }
   .chg-group .bgbtn.wide, .lock-group .bgbtn { font-size: 11px; padding: 0 7px; }
+  .btngroup.attached.view-group .bgbtn { height: 26px; padding: 0 7px; font-size: 11px; }
+  .lang-select { height: 28px; font-size: 11px; max-width: 122px; }
+  .hdr-playall { width: 32px; padding: 0; }
+  .hdr-playall .hdr-playall-label { display: none; }
   .side {
     display: none; position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: 100%; height: 82dvh; max-height: 88dvh;
     margin: 0; padding: 0; border: 1px solid var(--hairline); border-bottom: 0; border-radius: 16px 16px 0 0;

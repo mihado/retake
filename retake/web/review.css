@@ -1268,3 +1268,47 @@ header.top.scene-head #sceneMenuBtn { order: 6; }
 .btn.way-now, .side .compose .foot .btn.way-now, #sBox .foot .btn.way-now { width: 32px; min-width: 32px; padding: 0; justify-content: center; font-size: 16px; line-height: 1; }
 .way-queue kbd, .way-now kbd { display: none; }
 @media (max-width: 900px) { .btn.way-now, .side .compose .foot .btn.way-now, #sBox .foot .btn.way-now { width: 44px; min-width: 44px; } }
+
+/* ---------- scene header controls moved out of the overflow menu ---------- */
+header.top.scene-head #vers { display: none !important; }
+header.top.scene-head .sview { order: 3; margin-right: 0; display: inline-flex; align-items: center; padding: 2px; gap: 2px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); flex: none; }
+header.top.scene-head .sview button { min-height: 26px; padding: 0 9px; border-radius: 999px; font: 600 12px/1 var(--font); color: var(--muted); white-space: nowrap; }
+header.top.scene-head .sview button.on { background: var(--ink); color: var(--ink-text); }
+header.top.scene-head .sview button:hover:not(.on) { background: var(--fill); color: var(--text); }
+header.top.scene-head .slangwrap { order: 4; flex: none; display: flex; align-items: center; min-width: 0; }
+header.top.scene-head .slang { height: 32px; max-width: 146px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); font: 600 12px/1 var(--font); color: var(--text); cursor: pointer; }
+header.top.scene-head .splayall { order: 5; margin-left: auto; margin-right: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 11px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); font: 600 13px/1 var(--font); color: var(--text); white-space: nowrap; flex: none; }
+header.top.scene-head .splayall:hover { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
+header.top.scene-head .splayall svg { width: 16px; height: 16px; flex: none; }
+header.top.scene-head #sceneNav { margin-right: 0; }
+header.top.scene-head .chg-nav { order: 6; margin-left: 0; }
+header.top.scene-head .slock { order: 7; margin-left: 0; }
+header.top.scene-head #foldBtn { order: 8; }
+header.top.scene-head #sceneMenuBtn { order: 9; }
+@media (max-width: 1280px) {
+  header.top.scene-head .splayall { width: 32px; padding: 0; }
+  header.top.scene-head .splayall .palbl { display: none; }
+  header.top.scene-head #sceneNav .snow { max-width: min(22vw, 220px); }
+}
+@media (max-width: 900px) {
+  body.reviewing header.top.scene-head { height: auto; min-height: 48px; flex-wrap: wrap; align-items: center; padding: 4px 8px; gap: 4px 6px; row-gap: 4px; }
+  header.top.scene-head #back { order: 1; width: 28px; height: 28px; }
+  header.top.scene-head #sceneNav { order: 2; display: flex; flex: 1 1 0; min-width: 0; height: 30px; padding: 0; border: 0; border-radius: 0; background: transparent; gap: 0; }
+  header.top.scene-head #sceneNav .sstep { display: none; }
+  header.top.scene-head #sceneNav .snow { display: block; width: 100%; max-width: none; min-width: 0; height: 30px; min-height: 30px; padding: 0 6px; font: 700 14px/1.2 var(--font); text-align: left; }
+  header.top.scene-head #sceneMenuBtn { order: 3; width: 32px; height: 30px; }
+  header.top.scene-head .sview { order: 4; height: 30px; padding: 2px; }
+  header.top.scene-head .sview button { min-height: 24px; padding: 0 7px; font-size: 11px; }
+  header.top.scene-head .slangwrap { order: 5; }
+  header.top.scene-head .slang { height: 30px; max-width: 122px; padding: 0 7px; font-size: 11px; }
+  header.top.scene-head .splayall { order: 6; margin-right: 0; width: 32px; min-height: 30px; padding: 0; }
+  header.top.scene-head .splayall .palbl { display: none; }
+}
+@media (max-width: 700px) {
+  body.reviewing header.top.scene-head { padding: 4px 6px; gap: 4px; }
+  header.top.scene-head #sceneNav { flex: 1 1 calc(100% - 84px); height: 30px; padding: 0; border: 0; background: transparent; }
+  header.top.scene-head #sceneNav .snow { height: 30px; min-height: 30px; width: 100%; padding: 0 4px; font-size: 13px; }
+  header.top.scene-head .slock,
+  header.top.scene-head #foldBtn,
+  header.top.scene-head .chg-nav { display: none !important; }
+}

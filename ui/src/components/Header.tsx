@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal, ListVideo } from 'lucide-react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneMap, SceneScript } from '../types'
 import { W, LANGS } from '../i18n'
@@ -114,6 +114,46 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
             },
           ]}
         />
+        {(scene?.films?.length || scene?.film) && (
+          <ButtonGroup
+            className="view-group"
+            attached
+            ariaLabel={`${W.board} / ${W.reel}`}
+            options={[
+              {
+                key: 'board', text: W.board, active: !snap.filmMode, title: W.board,
+                onClick: () => { if (!snap.filmMode) return; location.hash = `#/${vid}` },
+              },
+              {
+                key: 'film', text: W.reel, active: snap.filmMode, title: W.reel,
+                onClick: () => { if (snap.filmMode) return; location.hash = `#/${vid}/film` },
+              },
+            ]}
+          />
+        )}
+        {script.bilingual && (
+          <select
+            className="hdr-select lang-select"
+            aria-label={W.language}
+            title={W.language}
+            value={lang}
+            onChange={(e) => { const l = e.target.value as 'vie' | 'eng'; if (l !== lang) onLang(l) }}
+          >
+            {Object.entries(LANGS).map(([code, label]) => (
+              <option key={code} value={code}>{label}</option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          className="bgbtn hdr-playall"
+          title={W.playAllTitle}
+          aria-label={W.playAll}
+          onClick={startAll}
+        >
+          <ListVideo size={16} strokeWidth={2} />
+          <span className="bgt hdr-playall-label">{W.playAll}</span>
+        </button>
         {chgN > 0 && (
           <ButtonGroup
             className="chg-group"
@@ -179,55 +219,26 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
         <DropdownMenu>
           <DropdownMenuTrigger className="iconbtn" title={W.menu} aria-label={W.menu}><MoreHorizontal size={18} strokeWidth={2} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6} className="menu-content">
-            <DropdownMenuItem
-              title={W.playAllTitle}
-              onClick={startAll}
-            >▶ {W.playAll}</DropdownMenuItem>
-            {(scene?.films?.length || scene?.film) && (
-              <div className="menu-row tabs" role="group">
-                <button
-                  className={!snap.filmMode ? 'on' : ''}
-                  aria-pressed={!snap.filmMode}
-                  onClick={() => { if (location.hash !== `#/${vid}`) location.hash = `#/${vid}` }}
-                >{W.board}</button>
-                <button
-                  className={snap.filmMode ? 'on' : ''}
-                  aria-pressed={snap.filmMode}
-                  onClick={() => { if (location.hash !== `#/${vid}/film`) location.hash = `#/${vid}/film` }}
-                >▶ {W.reel}</button>
-              </div>
-            )}
             {boardVersions.length > 1 && (
-              <div className="menu-row" role="group">
-                <span>{W.version}</span>
-                {boardVersions.map((v, i) => (
-                  <span key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    {i > 0 && <span style={{ opacity: .5 }}>|</span>}
-                    <button
-                      className={v === hereBoard ? 'on' : ''}
-                      aria-pressed={v === hereBoard}
-                      onClick={() => {
-                        location.hash = `#/${vid}${v === scene?.board_version ? '' : `?board=${v}`}`
-                      }}
-                    >{v}</button>
-                  </span>
-                ))}
-              </div>
+              <>
+                <div className="menu-row" role="group">
+                  <span>{W.version}</span>
+                  {boardVersions.map((v, i) => (
+                    <span key={v} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {i > 0 && <span style={{ opacity: .5 }}>|</span>}
+                      <button
+                        className={v === hereBoard ? 'on' : ''}
+                        aria-pressed={v === hereBoard}
+                        onClick={() => {
+                          location.hash = `#/${vid}${v === scene?.board_version ? '' : `?board=${v}`}`
+                        }}
+                      >{v}</button>
+                    </span>
+                  ))}
+                </div>
+                <DropdownMenuSeparator />
+              </>
             )}
-            {script.bilingual && (
-              <div className="menu-row" role="group" aria-label={W.language}>
-                <span>{W.language}</span>
-                {(['vie', 'eng'] as const).map((l) => (
-                  <button
-                    key={l}
-                    className={lang === l ? 'on' : ''}
-                    aria-pressed={lang === l}
-                    onClick={() => { if (lang !== l) onLang(l) }}
-                  >{LANGS[l]}</button>
-                ))}
-              </div>
-            )}
-            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onWho}>
               {W.who}{author() ? `: ${author()}` : ''}
             </DropdownMenuItem>

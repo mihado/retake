@@ -4,11 +4,13 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão', menu: 'Mais', notesPanel: 'Notas', who: 'Quem sou eu', notesPicture: 'Notas na imagem', help: 'Ajuda', filmOverview: 'O filme' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version', menu: 'More', notesPanel: 'Notes', who: 'Who I am', notesPicture: 'Notes on the picture', help: 'Help', filmOverview: 'Film overview' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão', menu: 'Mais', notesPanel: 'Notas', who: 'Quem sou eu', notesPicture: 'Notas na imagem', help: 'Ajuda', filmOverview: 'O filme', language: 'Idioma' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version', menu: 'More', notesPanel: 'Notes', who: 'Who I am', notesPicture: 'Notes on the picture', help: 'Help', filmOverview: 'Film overview', language: 'Language' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
+  const PLAYALL_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H3"/><path d="M10 12H3"/><path d="M10 19H3"/><path d="M15 12.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997a1 1 0 0 1-1.517-.86z"/></svg>';
+  let langObserver = null;
 
   // ---------------------------------------------------------------- the map, in the header of every page
   const flat = () => (map?.parts || []).flatMap((p) => p.scenes);
@@ -27,11 +29,53 @@
   function viewSwitch(s) {
     const hereFilm = /\/film\b/.test(location.hash || '');
     const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash) || (s.films.length > 0 && hereFilm);
-    box.setAttribute('role', 'group');
-    for (const [on, label, to] of [[!film, s.shots ? W.board : W.wordsOnly, 'board'], [film, `▶ ${W.reel}`, 'film']]) {
-      const k = el('button', on ? 'on' : '', label); k.setAttribute('aria-pressed', on); k.onclick = () => { if (!on) location.hash = `#/${vid(s)}/${to}`; }; box.append(k);
+    box.id = 'sceneView'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${s.shots ? W.board : W.wordsOnly} / ${W.reel}`);
+    for (const [on, label, to] of [[!film, s.shots ? W.board : W.wordsOnly, 'board'], [film, W.reel, 'film']]) {
+      const k = el('button', on ? 'on' : '', label); k.type = 'button'; k.setAttribute('aria-pressed', on); k.onclick = () => { if (!on) location.hash = `#/${vid(s)}/${to}`; }; box.append(k);
     }
     return box;
+  }
+  function renderLang() {
+    const host = $('sceneLang'); if (!host) return;
+    const vers = $('vers');
+    const buttons = vers && !vers.hidden ? [...vers.querySelectorAll('.languages button')] : [];
+    if (!buttons.length) { host.hidden = true; host.replaceChildren(); return; }
+    host.hidden = false;
+    const labels = buttons.map((b) => b.textContent || '');
+    const active = Math.max(0, buttons.findIndex((b) => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true'));
+    let sel = host.querySelector('select');
+    const hadFocus = !!sel && document.activeElement === sel;
+    if (!sel || sel.dataset.opts !== JSON.stringify(labels)) {
+      sel = el('select', 'slang');
+      sel.setAttribute('aria-label', W.language); sel.title = W.language;
+      labels.forEach((label, i) => { const o = el('option', null, label); o.value = String(i); sel.append(o); });
+      sel.dataset.opts = JSON.stringify(labels);
+      sel.onchange = () => {
+        const bs = [...($('vers')?.querySelectorAll('.languages button') || [])];
+        const b = bs[+sel.value];
+        if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+      };
+      host.replaceChildren(sel);
+      if (hadFocus) sel.focus({ preventScroll: true });
+    }
+    if (sel.value !== String(active)) sel.value = String(active);
+  }
+  function observeLang() {
+    const vers = $('vers');
+    if (!vers || langObserver) return;
+    langObserver = new MutationObserver(renderLang);
+    langObserver.observe(vers, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'aria-pressed'] });
+  }
+  function playAllButton() {
+    let b = $('scenePlayAll');
+    if (!b) {
+      b = el('button', 'splayall'); b.id = 'scenePlayAll'; b.type = 'button';
+      b.innerHTML = `${PLAYALL_SVG}<span class="palbl"></span>`;
+      b.onclick = (e) => { e.stopPropagation(); const cur = sceneOf(); if (cur) window.RT?.playAllFrom?.(cur.id); };
+    }
+    const label = b.querySelector('.palbl'); if (label) label.textContent = W.playAll;
+    b.title = W.playAllTitle; b.setAttribute('aria-label', W.playAll);
+    return b;
   }
   function ensureMenu() {
     let m = $('sceneMenu');
@@ -62,6 +106,7 @@
     const W_ = window.RT?.words?.() || {};
     const vers = $('vers');
     if (!map?.parts) {
+      ['sceneView', 'sceneLang', 'scenePlayAll'].forEach((id) => $(id)?.remove());
       box?.remove(); $('sceneMenuBtn')?.remove(); menu.hidden = true; top?.classList.remove('scene-head');
       if (vers && menu.contains(vers)) { const who = $('whoBtn'); if (who) who.parentElement.insertBefore(vers, who); }
       return;
@@ -76,7 +121,7 @@
       top?.append(box);
     }
     // scene header only keeps: back, scene picker with ‹ ›, space, lock switch, notes panel, menu
-    box.querySelectorAll('.splayall, .sbvers, .slock, .sview').forEach((n) => n.remove());
+    box.querySelectorAll('.sbvers, .slock, .sview, .splayall').forEach((n) => n.remove());
     const now = box.querySelector('.snow');
     now.replaceChildren(s ? s.id : W.film, el('span', 'long', s ? ` · ${s.title}` : ''));
     now.title = W.map; now.setAttribute('aria-label', `${W.map}: ${now.textContent}`);
@@ -96,18 +141,22 @@
     }
     mb.hidden = !s; mb.setAttribute('aria-expanded', false);
     if (!s) {
+      ['sceneView', 'sceneLang', 'scenePlayAll'].forEach((id) => $(id)?.remove());
       menu.hidden = true;
       if (vers && menu.contains(vers)) { const who = $('whoBtn'); if (who) who.parentElement.insertBefore(vers, who); else top?.append(vers); }
       return;
     }
+    $('sceneView')?.remove();
+    let langHost = $('sceneLang'), pa = $('scenePlayAll');
+    if (!langHost) { langHost = el('div', 'slangwrap'); langHost.id = 'sceneLang'; langHost.hidden = true; top?.append(langHost); }
+    if (!pa) { pa = playAllButton(); top?.append(pa); }
+    if (s.films?.length && mb.parentElement) mb.parentElement.insertBefore(viewSwitch(s), mb);
+    if (mb.parentElement) mb.parentElement.insertBefore(langHost, mb);
+    if (mb.parentElement) mb.parentElement.insertBefore(pa, mb);
+    observeLang(); renderLang();
     // rebuild the menu
-    if (vers) vers.remove();
     menu.replaceChildren();
     const item = (label, fn, cls = '') => { const b = el('button', `smenuitem${cls ? ' ' + cls : ''}`, label); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.onclick = (e) => { e.stopPropagation(); menu.hidden = true; const bx = $('sceneMenuBtn'); bx?.setAttribute('aria-expanded', false); fn(); }; return b; };
-    const all = item(`▶ ${W.playAll}`, () => window.RT?.playAllFrom?.(s.id), 'splayall');
-    all.title = W.playAllTitle;
-    menu.append(all);
-    if (s.films?.length) { const vw = viewSwitch(s); vw.classList.add('menuview'); menu.append(vw); }
     if ((s.board_versions || []).length > 1) {
       const here = +((location.hash.match(/[?&]board=(\d+)/) || [])[1] || s.board_version || s.board_versions.at(-1));
       const row = el('div', 'sbvers menuroW'); row.append(el('span', null, W.version));
@@ -118,12 +167,6 @@
         row.append(k);
       });
       menu.append(row);
-    }
-    if (vers) {
-      const slot = el('div', 'menulang'); slot.append(el('span', 'menulabel', document.documentElement.lang.startsWith('pt') ? 'Idioma' : 'Language'));
-      vers.hidden = false; slot.append(vers); menu.append(slot);
-    } else {
-      menu.append(item(document.documentElement.lang.startsWith('pt') ? 'English' : 'Tiếng Việt', () => window.RT?.languageTabs));
     }
     const wb = $('whoBtn');
     menu.append(item(`${W.who}${wb?.textContent ? `: ${wb.textContent}` : ''}`, () => $('whoBtn')?.click()));
