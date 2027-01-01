@@ -162,7 +162,7 @@ export type WordRow = {
   vsig: string
   undo: boolean
   redo: boolean
-  __op?: { type: 'word'; step: string; line: string; own: string } | { type: 'verdict'; step: string; line: string; verdict: string }
+  __op?: { type: 'word'; step: string; line: string; own: string; base?: string } | { type: 'verdict'; step: string; line: string; verdict: string }
 }
 export type LockRow = {
   id: string
@@ -286,7 +286,7 @@ function makeWordsCollection(store: SceneStore, vid: string, lang: 'vie' | 'eng'
           if (op.type === 'word') {
             enqueue({
               uid, scope: store.vid, path: `/api/wording/${vid}`, label: `line: ${op.own.slice(0, 28)}`,
-              body: { version: 1, line: op.line, author: author(), own: op.own, sig: orig.sig, step: op.step, ...(script_lang ? { script_lang } : {}) },
+              body: { version: 1, line: op.line, author: author(), own: op.own, sig: orig.sig, step: op.step, ...(op.base != null ? { base: op.base } : {}), ...(script_lang ? { script_lang } : {}) },
             })
           } else {
             enqueue({
@@ -574,7 +574,7 @@ export async function chooseReply(store: SceneStore, note: Note, replyIndex: num
   await tx.when('settled').catch(() => {})
 }
 
-export async function saveWords(store: SceneStore, row: WordRow, own: string, lineText: string): Promise<unknown> {
+export async function saveWords(store: SceneStore, row: WordRow, own: string, lineText: string, base?: string): Promise<unknown> {
   const a = await promptName()
   if (!a) throw new Error('Missing author name.')
   const step = newStep()
@@ -582,7 +582,7 @@ export async function saveWords(store: SceneStore, row: WordRow, own: string, li
   const tx = store.words.update(row.id, (draft) => {
     const d = draft as WordRow & { __op?: WordRow['__op'] }
     d.own = normalized
-    d.__op = { type: 'word', step, line: row.id, own: normalized }
+    d.__op = { type: 'word', step, line: row.id, own: normalized, ...(base != null ? { base } : {}) }
   })
   return tx
 }

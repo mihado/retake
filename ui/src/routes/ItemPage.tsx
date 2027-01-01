@@ -990,6 +990,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
                     {noteTime(n) && <div className="note-when">{noteTime(n)}</div>}
                     <NoteCard
                       n={n}
+                      vid={vid}
                       selected={selectedNote === n.id}
                       onClick={() => openNote(n)}
                       onChoose={(note, ri, choice) => choose(note, ri, choice)}

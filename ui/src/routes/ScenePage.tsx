@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
 import { allowNew, oldPageHref, rememberScriptLang, scriptLang as storedScriptLang, READ_ONLY } from '../config'
-import { decodePeaks, getMap, getPeaks, getProject, getScript } from '../api'
+import { decodePeaks, getMap, getPeaks, getProject, getScript, isOffline, subscribeConnection } from '../api'
 import {
   mergeWords, sceneStore, scriptQueryKey, peaksQueryKey, mapQueryKey, setLock, subscribeNamePrompt,
   useLiveNotes, useLiveWords, useLiveLocks,
@@ -22,21 +22,32 @@ import { NotesPanel } from '../components/NotesPanel'
 import { HelpDialog } from '../components/HelpDialog'
 import { NameDialog } from '../components/NameDialog'
 
-type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null }
+type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null; shot?: string; t: number | null; line?: string }
 
 function parseHash(): Parsed {
   const raw = (location.hash || '').replace(/^#/, '')
   const qi = raw.indexOf('?')
   const pathPart = qi >= 0 ? raw.slice(0, qi) : raw
   const query = qi >= 0 ? raw.slice(qi + 1) : ''
+  const qs = new URLSearchParams(query)
   const segs = pathPart.split('/').filter(Boolean)
   const vid = segs[0] || ''
   const tail = segs.slice(1)
-  const b = new URLSearchParams(query).get('board') || ''
+  const b = qs.get('board') || ''
   const board = /^\d+$/.test(b) ? b : undefined
   const filmMode = tail[0] === 'film'
   const noteId = tail[0] === 'note' && tail[1] != null && /^-?\d+$/.test(tail[1]) ? +tail[1] : null
-  return { vid, tail, board, filmMode, noteId }
+  const tv = qs.get('t')
+  const tn = tv != null && tv !== '' && Number.isFinite(+tv) ? +tv : null
+  const shot = qs.get('shot') || undefined
+  const line = qs.get('line') || undefined
+  return { vid, tail, board, filmMode, noteId, shot, t: tn, line }
+}
+
+function OfflineLine() {
+  const off = useSyncExternalStore(subscribeConnection, isOffline, isOffline)
+  if (!off) return null
+  return <div className="offline-line" role="status">{W.notConnected}</div>
 }
 
 export function OldRedirect() {
@@ -49,7 +60,7 @@ export function OldRedirect() {
 export function SceneRoute() {
   const loc = useLocation()
   const parsed = useMemo(() => parseHash(), [loc.href, loc.pathname, loc.search])
-  const { vid, board, filmMode, noteId } = parsed
+  const { vid, board, filmMode, noteId, shot, t, line } = parsed
   const [lang, setLang] = useState<'vie' | 'eng'>(() => storedScriptLang())
   const allowed = allowNew('scene')
   const isScene = vid.startsWith('scene-')
@@ -89,10 +100,8 @@ export function SceneRoute() {
 
   if (!isScene) return <OldRedirect />
   if (!allowed) return <div className="loading">{W.loading}</div>
-  if (scriptQ.isLoading || peaksQ.isLoading) return <div className="loading">{W.loading}</div>
-  if (scriptQ.error || !scriptQ.data || !store) {
-    return <div className="loading">{String((scriptQ.error as Error)?.message || 'Could not load this scene.')}</div>
-  }
+  if (scriptQ.isLoading || peaksQ.isLoading) return <div className="loading">{W.loading}<OfflineLine /></div>
+  if (!scriptQ.data || !store) return <div className="loading">{W.loading}<OfflineLine /></div>
 
   const res = scriptQ.data
   const script = res.script
@@ -112,7 +121,7 @@ export function SceneRoute() {
   return (
     <SceneSession
       key={key}
-      meta={{ vid, lang, board, filmMode, noteId }}
+      meta={{ vid, lang, board, filmMode, noteId, shot, t, line }}
       script={script}
       resp={res}
       merged={mergedNow}
@@ -132,7 +141,7 @@ export function SceneRoute() {
 }
 
 type SessionProps = {
-  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null }
+  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null; shot?: string; t: number | null; line?: string }
   script: SceneScript
   resp: ScriptResponse
   merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
@@ -164,6 +173,12 @@ function SceneSession(props: SessionProps) {
   const agent = resp.agent || ''
 
   useEffect(() => subscribeNamePrompt(() => setNameOpen(true)), [])
+
+  useEffect(() => {
+    const onOnline = () => { store.refetchAll().catch(() => {}) }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [store])
 
   useEffect(() => {
     const e = new SceneEngine({
@@ -263,7 +278,7 @@ function SceneSession(props: SessionProps) {
 
 type ViewProps = {
   engine: SceneEngine
-  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null }
+  meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId?: number | null; shot?: string; t?: number | null; line?: string }
   script: SceneScript
   merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
   wordsRows: WordRow[]
@@ -297,6 +312,30 @@ function SceneView(p: ViewProps) {
   const [draftText, setDraftText] = useState('')
   const [strokes, setStrokes] = useState<Shape[]>([])
   const loadedDraftKey = useRef<string>('')
+  const [urlReady, setUrlReady] = useState(false)
+
+  // on load, the address brings back the shot, the time and the open line
+  useEffect(() => {
+    if (meta.t != null && Number.isFinite(meta.t)) engine.seek(meta.t)
+    else if (meta.shot) engine.selectShot(meta.shot)
+    if (meta.line) engine.openLine(meta.line, false)
+    setUrlReady(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine])
+
+  // while stopped, the address keeps the scene, shot/time, selected line and note
+  useEffect(() => {
+    if (!urlReady || snap.playing) return
+    const time = snap.filmMode ? (engine.dom?.film?.currentTime ?? engine.time) : engine.time
+    const q = new URLSearchParams((location.hash.split('?')[1] || ''))
+    if (snap.activeShot) q.set('shot', snap.activeShot); else q.delete('shot')
+    if (Number.isFinite(time)) q.set('t', (Math.round(time * 100) / 100).toFixed(2))
+    if (snap.openLineId) q.set('line', String(snap.openLineId)); else q.delete('line')
+    if (p.selectedNote != null) q.set('note', String(p.selectedNote)); else q.delete('note')
+    const pathPart = (location.hash || '#/').replace(/^#/, '').split('?')[0] || '/'
+    const next = `#${pathPart}${q.toString() ? `?${q}` : ''}`
+    if (location.hash !== next) window.history.replaceState(null, '', `${location.pathname}${location.search}${next}`)
+  }, [urlReady, snap, engine, p.selectedNote])
 
   const draftKey = snap.openLineId ? `line:${snap.openLineId}` : `pic:${snap.activeShot || ''}`
 
@@ -319,8 +358,29 @@ function SceneView(p: ViewProps) {
   p.openNoteRef.current = (n: Note) => {
     p.setSelectedNote(n.id)
     if (engine.playing) engine.pause()
-    const mark = T.noteMarks(engine.ctx(), [n])[0]
-    if (mark) engine.seek(mark.t)
+    if (engine.filmMode) {
+      if (n.pic && String(n.pic).startsWith('film:')) {
+        if (n.t != null) engine.seek(+n.t)
+      } else {
+        const mark = T.noteMarks(engine.ctx(), [n])[0]
+        if (mark) {
+          const rows = engine.shots
+          const a = rows.find((r) => mark.t >= r.t - 0.01 && mark.t < r.end + 0.01) || rows.at(-1)
+          const fr = a ? engine.filmRows.find((r) => r.cellId === String(a.s.id)) : null
+          if (fr && a) {
+            const frac = Math.max(0, Math.min(1, (mark.t - a.t) / Math.max(0.01, a.end - a.t)))
+            engine.seek(fr.start + frac * (fr.end - fr.start))
+          }
+        }
+      }
+    } else if (n.pic) {
+      const spot = T.noteSpot(engine.ctx(), n)
+      if (spot && spot.t != null) engine.seek(spot.t)
+    } else {
+      const mark = T.noteMarks(engine.ctx(), [n])[0]
+      if (mark) engine.seek(mark.t)
+      else if (n.t != null) engine.seek(+n.t)
+    }
     if (n.line_id != null) engine.openLine(String(n.line_id))
   }
 
@@ -357,7 +417,7 @@ function SceneView(p: ViewProps) {
       if (document.querySelector('[role="dialog"]')) return
       const onControl = !!(t && t.closest('button, a, [role="menuitem"]'))
       const k = e.key
-      if (k === ' ' || k === 'k' || k === 'K') {
+      if (k === ' ') {
         if (onControl) return
         e.preventDefault()
         engine.toggle()
@@ -375,10 +435,8 @@ function SceneView(p: ViewProps) {
         }
         return
       }
-      if (k === 'p' || k === 'P') { e.preventDefault(); engine.jumpChanged(-1); return }
-      if (k === 'n' || k === 'N') { e.preventDefault(); engine.toggleDir(); return }
-      if (k === '?') { e.preventDefault(); p.setHelpOpen(true); return }
-      if (!READ_ONLY && k.length === 1 && k !== ' ' && !snap.filmMode && !snap.playing && snap.openLineId == null) {
+      // any letter (and ?) while stopped starts a note on this picture; signs, changes and help are in the menu
+      if (!READ_ONLY && k.length === 1 && !snap.playing && snap.openLineId == null) {
         e.preventDefault()
         noteAPI.current.typeChar(k)
       }
@@ -416,6 +474,27 @@ function SceneView(p: ViewProps) {
     else if (rr.bottom > bottom) box.scrollBy({ top: rr.bottom - bottom, behavior: 'smooth' })
   }, [snap.activeShot, snap.playing])
 
+  // a selected note's saved drawing is shown on the picture it belongs to (board or film)
+  let savedStrokes: Shape[] = []
+  const selNote = p.selectedNote != null ? notes.find((n) => n.id === p.selectedNote) : null
+  if (selNote?.drawing?.length) {
+    if (snap.filmMode) {
+      const fid = script.scene?.film?.id || ''
+      if (String(selNote.pic || '').startsWith('film:')) {
+        if (String(selNote.pic) === `film:${fid}`) savedStrokes = selNote.drawing
+      } else if (String(selNote.shot ?? '') === snap.activeShot) savedStrokes = selNote.drawing
+    } else if (selNote.pic) {
+      const a = T.shotNow(engine.shots, engine.time)
+      if (a) {
+        const spot = T.noteSpot(engine.ctx(), selNote)
+        const k = Math.max(0, T.pictureIndex(a, engine.time))
+        if (spot && spot.cell && String(spot.cell.id) === String(a.s.id) && spot.k === k) savedStrokes = selNote.drawing
+      }
+    } else if (selNote.line_id == null || String(selNote.line_id) === String(snap.openLineId ?? '')) {
+      savedStrokes = selNote.drawing
+    }
+  }
+
   return (
     <>
       <div className={`shell${p.sideOpen ? ' side-open' : ' no-side'}`}>
@@ -434,6 +513,7 @@ function SceneView(p: ViewProps) {
           onLock={onLock}
           onWho={p.onWho}
         />
+        <OfflineLine />
         <div className="shell-grid">
           <ToolsColumn
             pt={UI_LANG === 'pt'}
@@ -454,6 +534,7 @@ function SceneView(p: ViewProps) {
               tool={tool}
               color={color}
               strokes={strokes}
+              savedStrokes={savedStrokes}
               onStrokes={setStrokes}
               onStartDrawing={() => { engine.openLine(null); p.setSelectedNote(null) }}
               canDraw={!READ_ONLY}
@@ -492,6 +573,7 @@ function SceneView(p: ViewProps) {
             setStrokes={setStrokes}
             draftKey={draftKey}
             noteAPI={noteAPI}
+            onSelectNote={(n) => p.openNoteRef.current(n)}
           />
         </div>
       </div>

@@ -215,7 +215,13 @@ export function filmRowAt(rows: FilmRow[], t: number): FilmRow | null {
 
 export type NoteMark = { t: number; n: Note; gone: boolean }
 
-const fileOf = (image?: string) => String(image || '').split('~').pop() || ''
+export const fileOf = (image?: string) => String(image || '').split('~').pop() || ''
+
+/** the raw picture file a note is written on (what the old page stores in note.pic) */
+export function pictureFile(a: TimedShot, k: number): string {
+  const files = a.s.images || []
+  return fileOf(files[k] || '')
+}
 
 export function noteSpot(ctx: TimingCtx, n: Note): { cell: Shot | null; k: number; t: number | null; old?: boolean; gone: boolean } | null {
   const cells = ctx.data.shots.filter((s) => !s.gap && (s.images || []).length)

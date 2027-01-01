@@ -37,11 +37,14 @@ With any kind `new`, the old page served at `/p/<token>/` gets one small injecte
 - Playback runs outside React: `src/engine/player.ts` owns the clock (requestAnimationFrame), voice segments fetched
   from `POST /api/voice/<scene>` on play (never on open), picture/clip/film, camera and signs, and draws the timeline
   canvas every frame. React hears only when the played line/shot, play state or changed-line index changes.
-- Scene page: play/pause by the picture, the play button, space or K; scrubbing by drag/click on the timeline (short
-  voice pieces while dragging, resumes if it was playing); arrows one picture, shift+arrows one second; P previous
-  changed line, N notes on the picture; changed-line before/now; scene picker of all 23 scenes; `?board=n` versions and
-  `#/scene-s4/film` film view with its own sound and clock; Vietnamese and English script (`retake-lang`), English and
-  Portuguese page texts (`?lang=pt` or browser language); S2 shot clip (muted, fetched only near its shot).
+- Scene page: play/pause by the picture, the play button or space; scrubbing by drag/click on the timeline (short
+  voice pieces while dragging, resumes if it was playing); arrows one picture, shift+arrows one second; previous/next
+  changed line in the header and signs/help in "⋯"; any letter while stopped starts a note on this picture; changed-line
+  before/now; scene picker of all 23 scenes; `?board=n` versions and `#/scene-s4/film` film view with its own sound and
+  clock (notes and drawings on the film picture at its time); Vietnamese and English script (`retake-lang`), English and
+  Portuguese page texts (`?lang=pt` or browser language); S2 shot clip (muted, fetched only near its shot). The stopped
+  address keeps shot/time and the selected line in its search params (`?shot=…&t=…&line=…`), so a reload reopens the
+  same picture, line and half-written draft.
 - Notes are a TanStack DB collection (`queryCollectionOptions`, `useLiveQuery` for the notes list and the To do / Fixed /
   All counts); the same collection will take optimistic writes in slice 2. Notes/local wording are loaded through Query.
 - Reading only: no note/reply/lock/verdict writes; the compose box, lock switch and drawing tools are shown disabled.
@@ -64,4 +67,5 @@ With any kind `new`, the old page served at `/p/<token>/` gets one small injecte
 - Writes: note on the picture with drawing (`perfect-freehand` pencil + shapes) or on the line, replies, note answers (`/api/choose`), scene lock (`/api/answer/scene-…`), line wording + undo/redo (`/api/wording`, `/api/undo`, `/api/redo`). After Enter on a line the words are saved optimistically and the line plays again from its start.
 - `ui/tests/audio.mjs`: plays S2, S3, S17 60 s at 1x and S3 at 1.5x on a copy and checks no seeks during normal playing, no play/pause inside a line, playhead/sound apart ≤ 60 ms, 60 fps, and records the page output once against the voice files (no click). Run against a copy: `BASE=http://127.0.0.1:18793/p/<token>/new/ PLAYWRIGHT=… CHROME=… node tests/audio.mjs`.
 - `ui/tests/slice2.mjs` (run on a copy server with its own data and project): old + new page on a copy, note/drawing/changed line/lock/answer both ways, retry after a failed save, and 50 notes each at the same time (none lost, none doubled).
+- `ui/tests/checker.mjs` (same copy, `ONLY=1,2` for single checks): the checker's list — raw `note.pic`, selected note drawing + row picture, IME composing Enter ignored, any letter starts a note (help keys), address params reload drafts, S4 film notes/drawings at film time, two people on one line (base sent, both words shown, choose), quiet offline line over 20 s, double-send guard with client id, preview dist has `rec-worklet.js`. `public/assets/rec-worklet.js` is built into `dist/assets/` for the lossless crackle recording (AudioWorklet needs localhost or https; over a plain LAN address it falls back to an audible capture tap).
 - Preview 8791: `RETAKE_NEW_READONLY=1` keeps the new page read-only; its proxy forwards every API request (reads and writes) to the live server 8772, so there is one writer. Remove that variable, restart the preview server and the new page writes through 8772.

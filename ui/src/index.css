@@ -668,3 +668,15 @@ svg { display: block; }
   .compare-group { order: 30; }
   .hdr-select { height: 28px; font-size: 11px; }
 }
+
+/* ---------- checker list: quiet disconnected line, line conflict, note pictures ---------- */
+.offline-line { flex: none; padding: 4px 14px; font: 500 12px/1.4 var(--font); color: var(--muted); background: color-mix(in srgb, #FFB020 12%, var(--surface)); border-bottom: 1px solid var(--hairline); text-align: center; }
+.le-conflict { margin: 6px 0 8px; padding: 8px 9px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, #FFB020 55%, var(--hairline)); background: color-mix(in srgb, #FFB020 8%, var(--surface)); display: flex; flex-direction: column; gap: 6px; }
+.le-conflict-head { margin: 0; font-size: 12px; font-weight: 700; }
+.le-conflict-col { font-size: 12px; line-height: 1.4; }
+.le-conflict-col b { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+.le-conflict-col p { margin: 1px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.le-conflict-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.side .note .nimg-link { display: block; width: fit-content; }
+.side .note .nimg { margin-top: 4px; display: block; width: 60px; height: 36px; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px var(--hairline); }
+.side .note.picked .nimg { width: 140px; height: auto; }

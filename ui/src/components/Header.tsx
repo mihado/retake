@@ -204,7 +204,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
               {W.who}{author() ? `: ${author()}` : ''}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => { engine.toggleDir() }}>
-              {W.dirNotes} (N)
+              {W.dirNotes}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onHelp}>{W.help}</DropdownMenuItem>
             <DropdownMenuSeparator />

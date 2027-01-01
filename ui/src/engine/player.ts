@@ -777,7 +777,13 @@ export class SceneEngine {
     if (!this.filmRows.length) return []
     const rows = this.shots
     const out: T.NoteMark[] = []
+    const fid = this.data.scene?.film?.id || ''
     for (const m of this.marksCache) {
+      // a note written on the film itself already has the film's time
+      if (String(m.n.pic || '').startsWith('film:')) {
+        if (String(m.n.pic) === `film:${fid}` && m.n.t != null) out.push({ ...m, t: +m.n.t })
+        continue
+      }
       const a = rows.find((x) => m.t >= x.t - 0.01 && m.t < x.end + 0.01) || rows.at(-1)
       const fr = a && this.filmRows.find((r) => r.cellId === String(a.s.id))
       if (!fr || !a) continue

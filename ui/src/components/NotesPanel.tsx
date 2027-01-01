@@ -5,10 +5,10 @@ import type { Note, SceneScript, Verdict, Wording } from '../types'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { NotePayload, OutboxEntry, SceneStore, WordRow } from '../data'
 import { addNote, chooseReply, deleteNote, promptName, replyNote, useOutbox } from '../data'
-import { browserId, READ_ONLY } from '../config'
+import { BASE, browserId, READ_ONLY } from '../config'
 import { W } from '../i18n'
 import * as T from '../engine/timing'
-import { snapshotPicture } from '../drawing'
+import { snapshotPicture, snapshotVideo } from '../drawing'
 import type { Shape } from '../drawing'
 import { LineEditor } from './LineEditor'
 import { clearNoteDraft } from '../drafts'
@@ -36,17 +36,19 @@ type Props = {
   setStrokes: (v: Shape[]) => void
   draftKey: string
   noteAPI: React.MutableRefObject<{ focus: () => void; typeChar: (c: string) => void }>
+  onSelectNote: (n: Note) => void
 }
 
 const NOTE_COL: Record<string, string> = { open: '#2F6BFF', still_there: '#FF3B30', fixed: '#FFB020', approved: '#34C759' }
 
 export function NotesPanel(p: Props) {
-  const { store, script, agent, vid, lang, board, engine, snap, links, selectedNote, setSelectedNote, verdicts, wording, wordsRows, notes, draftText, setDraftText, strokes, setStrokes, draftKey, noteAPI } = p
+  const { store, script, agent, vid, lang, board, engine, snap, links, selectedNote, setSelectedNote, verdicts, wording, wordsRows, notes, draftText, setDraftText, strokes, setStrokes, draftKey, noteAPI, onSelectNote } = p
   const [tab, setTab] = useState<'todo' | 'fixed' | 'all'>('todo')
   const col = store.notes
   const outbox = useOutbox(store)
   const taRef = useRef<HTMLTextAreaElement | null>(null)
   const sideRef = useRef<HTMLElement | null>(null)
+  const sendingRef = useRef(false)
 
   const todoQ = useLiveQuery({
     query: (q) => q.from({ note: col }).where(({ note }) => or(eq(note.status, 'open'), eq(note.status, 'still_there'))),
@@ -91,10 +93,14 @@ export function NotesPanel(p: Props) {
   const openLine = script.lines.find((x) => String(x.id) === snap.openLineId) || null
   const openWordRow = openLine ? wordsRows.find((r) => r.id === String(openLine.id)) : undefined
   let moment = ''
-  if (openLine) {
+  if (openLine && !snap.filmMode) {
     const r = engine.timed.find((x) => String(x.x.id) === String(openLine.id))
     const as = T.shotNow(shots, r?.start ?? 0)
     moment = `${as ? W.shot(String(as.s.num ?? '')) + ' · ' : ''}${T.nowText(openLine, wording, verdicts, script.translation).slice(0, 34)}`
+  } else if (snap.filmMode) {
+    const row = T.filmRowAt(engine.filmRows, t)
+    const cell = row ? script.shots.find((sh) => String(sh.id) === String(row.cellId)) : null
+    moment = `${cell ? W.shot(String(cell.num ?? '')) + ' · ' : ''}${clockTenth(t)}`
   } else if (a) {
     const k = Math.max(0, T.pictureIndex(a, t))
     moment = `${W.shot(String(a.s.num ?? ''))}, ${W.picture} ${k + 1}, ${clockTenth(t)}`
@@ -124,47 +130,66 @@ export function NotesPanel(p: Props) {
   }, [draftText])
 
   const send = async () => {
-    if (READ_ONLY) return
+    if (READ_ONLY || sendingRef.current) return
     const text = draftText.trim()
     if (!text) { taRef.current?.focus(); return }
-    if (snap.filmMode) return
-    const aName = await promptName()
-    if (!aName) return
-    const ctxNow = engine.ctx()
-    const sh = T.shotsAt(ctxNow)
-    const now = engine.time
-    const cell = T.shotNow(sh, now)
-    const langBody = script.bilingual ? (script.translation ? 'eng' : 'vie') : undefined
-    const common: Record<string, unknown> = {
-      version: 1, text, author: aName, browser: browserId(),
-      ...(langBody ? { lang: langBody } : {}),
-      ...(lang === 'eng' ? { script_lang: 'en' } : {}),
-      ...(board ? { board_version: +board } : {}),
+    sendingRef.current = true
+    try {
+      const aName = await promptName()
+      if (!aName) return
+      const clientId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const langBody = script.bilingual ? (script.translation ? 'eng' : 'vie') : undefined
+      const common: Record<string, unknown> = {
+        version: 1, text, author: aName, browser: browserId(), client: clientId,
+        ...(langBody ? { lang: langBody } : {}),
+        ...(lang === 'eng' ? { script_lang: 'en' } : {}),
+        ...(board ? { board_version: +board } : {}),
+      }
+      let body: NotePayload
+      if (snap.filmMode) {
+        // the film is the clock: the note is on the film's picture at this moment
+        const ft = Math.round(engine.filmTime() * 1000) / 1000
+        const row = T.filmRowAt(engine.filmRows, ft)
+        const cell = row ? script.shots.find((sh) => String(sh.id) === String(row.cellId)) : null
+        const filmId = script.scene?.film?.id || ''
+        const image = strokes.length ? snapshotVideo(engine.dom?.film, strokes) ?? undefined : undefined
+        body = {
+          ...common,
+          t: ft,
+          ...(cell ? { shot: String(cell.id), of: String(cell.name ?? cell.id), into: Math.max(0, +(ft - (row?.start ?? ft)).toFixed(2)) } : {}),
+          ...(filmId ? { pic: `film:${filmId}` } : {}),
+          ...(strokes.length ? { drawing: strokes, ...(image ? { image } : {}) } : {}),
+        } as NotePayload
+      } else if (openLine && !strokes.length) {
+        const row = engine.timed.find((r) => String(r.x.id) === String(openLine.id))
+        body = { ...common, t: row?.start ?? 0, line_id: String(openLine.id) } as NotePayload
+      } else {
+        const ctxNow = engine.ctx()
+        const sh = T.shotsAt(ctxNow)
+        const now = engine.time
+        const cell = T.shotNow(sh, now)
+        if (!cell) return
+        const k = Math.max(0, T.pictureIndex(cell, now))
+        const pic = T.pictureFile(cell, k) || (T.displayToken(cell, k).split('~').pop() || '')
+        const image = strokes.length ? snapshotPicture(engine.dom?.img, strokes) ?? undefined : undefined
+        body = {
+          ...common,
+          t: Math.round(now * 1000) / 1000,
+          shot: String(cell.s.id),
+          pic,
+          of: String(cell.s.name ?? cell.s.id),
+          into: Math.max(0, +(now - cell.t).toFixed(2)),
+          ...(strokes.length ? { drawing: strokes, ...(image ? { image } : {}) } : {}),
+        } as NotePayload
+      }
+      addNote(store, body)
+      clearNoteDraft(vid, lang, draftKey)
+      setDraftText('')
+      setStrokes([])
+      setSelectedNote(null)
+    } finally {
+      sendingRef.current = false
     }
-    let body: NotePayload
-    if (openLine && !strokes.length) {
-      const row = engine.timed.find((r) => String(r.x.id) === String(openLine.id))
-      body = { ...common, t: row?.start ?? 0, line_id: String(openLine.id) } as NotePayload
-    } else if (cell) {
-      const k = Math.max(0, T.pictureIndex(cell, now))
-      const token = T.displayToken(cell, k)
-      const pic = token.split('~').pop() || ''
-      const image = strokes.length ? snapshotPicture(engine.dom?.img, strokes) ?? undefined : undefined
-      body = {
-        ...common,
-        t: Math.round(now * 1000) / 1000,
-        shot: String(cell.s.id),
-        pic,
-        of: String(cell.s.name ?? cell.s.id),
-        into: Math.max(0, +(now - cell.t).toFixed(2)),
-        ...(strokes.length ? { drawing: strokes, ...(image ? { image } : {}) } : {}),
-      } as NotePayload
-    } else return
-    addNote(store, body)
-    clearNoteDraft(vid, lang, draftKey)
-    setDraftText('')
-    setStrokes([])
-    setSelectedNote(null)
   }
 
   const choose = async (n: Note, replyIndex: number, choice: string) => {
@@ -194,48 +219,43 @@ export function NotesPanel(p: Props) {
             onClose={() => { engine.openLine(null); setSelectedNote(null) }}
           />
         )}
-        {snap.filmMode ? (
-          <div className="compose">
-            <div className="when"><span className="moment">{moment}</span></div>
-            <div className="field static">{W.filmReadOnly}</div>
+        <div className="compose">
+          <div className="when">
+            <span className="moment">{moment}</span>
+            <span className="compose-on">{openLine && !snap.filmMode ? W.editLine : W.onPicture}</span>
           </div>
-        ) : (
-          <div className="compose">
-            <div className="when">
-              <span className="moment">{moment}</span>
-              <span className="compose-on">{openLine ? W.editLine : W.onPicture}</span>
-            </div>
-            <div className="field">
-              <textarea
-                ref={taRef}
-                rows={1}
-                value={READ_ONLY ? '' : draftText}
-                readOnly={READ_ONLY}
-                placeholder={W.askBox(askWho(script, notes, agent))}
-                aria-label={W.askBox(askWho(script, notes, agent))}
-                onChange={(e) => { if (!READ_ONLY) setDraftText(e.target.value) }}
-                onKeyDown={(e) => {
-                  if (READ_ONLY) return
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send() }
-                  else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
-                }}
-              />
-              {strokes.length > 0 && (
-                <div className="field-draws">
-                  {strokes.map((s, i) => (
-                    <span className="drawthumb" key={i}>
-                      <StrokeThumb shape={s} />
-                      <button type="button" aria-label="×" title="×" onClick={() => { if (!READ_ONLY) setStrokes(strokes.filter((_, j) => j !== i)) }}>×</button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <button className="sendbtn" type="button" title={W.send} aria-label={W.send} disabled={READ_ONLY || !draftText.trim()} onClick={send}>
-                <ArrowUp size={15} strokeWidth={2.2} />
-              </button>
-            </div>
+          <div className="field">
+            <textarea
+              ref={taRef}
+              rows={1}
+              value={READ_ONLY ? '' : draftText}
+              readOnly={READ_ONLY}
+              placeholder={W.askBox(askWho(script, notes, agent))}
+              aria-label={W.askBox(askWho(script, notes, agent))}
+              onFocus={() => { if (engine.playing) engine.pause() }}
+              onChange={(e) => { if (!READ_ONLY) setDraftText(e.target.value) }}
+              onKeyDown={(e) => {
+                if (READ_ONLY) return
+                if (e.nativeEvent.isComposing || e.keyCode === 229 || (e.nativeEvent as KeyboardEvent).keyCode === 229) return
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send() }
+                else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
+              }}
+            />
+            {strokes.length > 0 && (
+              <div className="field-draws">
+                {strokes.map((s, i) => (
+                  <span className="drawthumb" key={i}>
+                    <StrokeThumb shape={s} />
+                    <button type="button" aria-label="×" title="×" onClick={() => { if (!READ_ONLY) setStrokes(strokes.filter((_, j) => j !== i)) }}>×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <button className="sendbtn" type="button" title={W.send} aria-label={W.send} disabled={READ_ONLY || !draftText.trim()} onClick={send}>
+              <ArrowUp size={15} strokeWidth={2.2} />
+            </button>
           </div>
-        )}
+        </div>
         {outbox.length > 0 && (
           <div className="outbox" role="status">
             <b>{W.outboxN(outbox.length)}</b>
@@ -265,7 +285,8 @@ export function NotesPanel(p: Props) {
               key={n.id}
               n={n}
               selected={selectedNote === n.id}
-              onClick={() => setSelectedNote(selectedNote === n.id ? null : n.id)}
+              vid={vid}
+              onClick={() => { if (selectedNote === n.id) setSelectedNote(null); else onSelectNote(n) }}
               onChoose={(note, ri, choice) => choose(note, ri, choice)}
               onReply={reply}
               onDelete={del}
@@ -313,9 +334,10 @@ const statusLabel = (s?: string) => ({
   open: W.open, still_there: W.stillThere, fixed: W.fixedLabel, approved: W.approved, discarded: W.discarded,
 } as Record<string, string>)[s || ''] || s || ''
 
-export function NoteCard({ n, selected, onClick, onChoose, onReply, onDelete }: {
+export function NoteCard({ n, selected, vid, onClick, onChoose, onReply, onDelete }: {
   n: Note
   selected: boolean
+  vid: string
   onClick: () => void
   onChoose: (n: Note, ri: number, choice: string) => void
   onReply: (n: Note, text: string) => void
@@ -341,6 +363,22 @@ export function NoteCard({ n, selected, onClick, onChoose, onReply, onDelete }: 
         )}
       </div>
       {n.text && <div className="ntext">{n.text}</div>}
+      {!!n.image && (
+        <a
+          className="nimg-link"
+          href={`${BASE}/img/${vid}/${n.id}.jpg`}
+          target="_blank"
+          rel="noopener"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <img
+            className="nimg"
+            loading="lazy"
+            alt=""
+            src={String(n.image).startsWith('data:') ? String(n.image) : `${BASE}/img/${vid}/${n.id}.jpg`}
+          />
+        </a>
+      )}
       {replies.some((r) => (r.text && r.kind !== 'status') || r.wording || (r.choices && r.choices.length) || r.say_as) && (
         <div className="replies">
           {replies.map((r, ri) => {

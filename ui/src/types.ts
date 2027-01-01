@@ -146,6 +146,7 @@ export type Note = {
   into?: number
   lang?: string
   home?: string
+  drawing?: import('./drawing').Shape[]
   [key: string]: unknown
 }
 

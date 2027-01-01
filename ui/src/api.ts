@@ -4,6 +4,35 @@ import type {
   ScriptResponse, WaveData,
 } from './types'
 
+// ---------------------------------------------------------------- is the server answering?
+// A quiet line says so in the page; the page itself never turns into an error screen.
+let offline = false
+const connListeners = new Set<() => void>()
+export function subscribeConnection(cb: () => void) {
+  connListeners.add(cb)
+  return () => { connListeners.delete(cb) }
+}
+export function isOffline() { return offline }
+function setOffline(v: boolean) {
+  if (offline === v) return
+  offline = v
+  for (const cb of [...connListeners]) cb()
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => setOffline(true))
+}
+async function fetchTracked(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    const r = await fetch(input, init)
+    if (r.status >= 500) setOffline(true)
+    else setOffline(false)
+    return r
+  } catch (e) {
+    setOffline(true)
+    throw e
+  }
+}
+
 function headers(): Record<string, string> {
   return {
     'X-Retake-Browser': browserId(),
@@ -12,14 +41,14 @@ function headers(): Record<string, string> {
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
-  const r = await fetch(BASE + path, { cache: 'no-store', headers: headers() })
+  const r = await fetchTracked(BASE + path, { cache: 'no-store', headers: headers() })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw Object.assign(new Error((j as { error?: string }).error || String(r.status)), { status: r.status, body: j })
   return j as T
 }
 
 export async function apiPostJson<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(BASE + path, {
+  const r = await fetchTracked(BASE + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers() },
     body: JSON.stringify(body),
@@ -73,17 +102,24 @@ export const getWave = (id: string, v: number) =>
 export type VoiceReq = { line: string; how?: string; which: string; text?: string; take?: number }
 
 export async function fetchVoice(vid: string, version: number, lang: 'vie' | 'eng', board: string | undefined, req: VoiceReq, signal?: AbortSignal) {
-  const r = await fetch(`${BASE}/api/voice/${vid}`, {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json', ...headers() },
-    body: JSON.stringify({
-      version,
-      script_lang: lang === 'eng' ? 'en' : undefined,
-      ...(board ? { board_version: +board } : {}),
-      ...req,
-    }),
-  })
+  let r: Response
+  try {
+    r = await fetch(`${BASE}/api/voice/${vid}`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', ...headers() },
+      body: JSON.stringify({
+        version,
+        script_lang: lang === 'eng' ? 'en' : undefined,
+        ...(board ? { board_version: +board } : {}),
+        ...req,
+      }),
+    })
+    setOffline(false)
+  } catch (e) {
+    if ((e as Error)?.name !== 'AbortError') setOffline(true)
+    throw e
+  }
   if (!r.ok) {
     const j = await r.json().catch(() => ({}))
     throw new Error((j as { error?: string }).error || r.statusText)

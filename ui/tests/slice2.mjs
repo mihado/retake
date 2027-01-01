@@ -167,7 +167,8 @@ try {
   const oldChosen = await oldP.evaluate(() => [...document.querySelectorAll('.pick.on')].map((e) => e.textContent.trim()))
   assert.ok(oldChosen.some((t) => t.includes(wantNew)), 'old page shows the chosen answer: ' + JSON.stringify(oldChosen))
   // old page answers the other one; new page shows it
-  const oldBtn = oldP.locator('.pick', { hasText: preChosen === otherChoice ? otherChoice : targetChoice }).first()
+  const oldPick = preChosen === otherChoice ? otherChoice : targetChoice
+  const oldBtn = oldP.locator('.pick', { hasText: oldPick }).first()
   if (await oldBtn.count()) {
     await oldBtn.click()
     await until(async () => {
@@ -175,7 +176,7 @@ try {
       const c = n.replies.find((r) => r.choices?.length).chosen
       return c && c !== wantNew
     }, 10000)
-    await until(() => newP.evaluate((c) => [...document.querySelectorAll('.side .note .choice.chosen')].some((e) => e.textContent.includes(c)), preChosen), 10000)
+    await until(() => newP.evaluate((c) => [...document.querySelectorAll('.side .note .choice.chosen')].some((e) => e.textContent.includes(c)), oldPick), 10000)
     report.answer = { newToOld: true, oldToNew: true }
   } else {
     report.answer = { newToOld: true, oldToNew: 'old page button not found', oldButtons: await oldP.locator('.side .note button').allInnerTexts() }

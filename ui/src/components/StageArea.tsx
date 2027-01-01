@@ -12,12 +12,13 @@ type Props = {
   tool: DrawTool
   color: string
   strokes: Shape[]
+  savedStrokes?: Shape[]
   onStrokes: (s: Shape[]) => void
   onStartDrawing: () => void
   canDraw?: boolean
 }
 
-export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, onStrokes, onStartDrawing, canDraw = true }: Props) {
+export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, savedStrokes = [], onStrokes, onStartDrawing, canDraw = true }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const clipRef = useRef<HTMLVideoElement | null>(null)
@@ -30,6 +31,8 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
   const [quietOpen, setQuietOpen] = useState(false)
   const strokesRef = useRef(strokes)
   strokesRef.current = strokes
+  const savedRef = useRef(savedStrokes)
+  savedRef.current = savedStrokes
 
   useEffect(() => {
     if (!canvasRef.current || !imgRef.current || !clipRef.current || !filmRef.current || !svgRef.current || !timeRef.current || !stageRef.current) return
@@ -45,19 +48,19 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
     return () => { engine.destroy() }
   }, [engine])
 
-  // the drawing layer over the picture (outside React's picture: redrawn when strokes or picture change)
+  // the drawing layer over the picture (outside React's picture: redrawn when strokes or picture change);
+  // a selected note's saved drawing is painted under the draft, on the board and on the film
   useEffect(() => {
     const c = drawRef.current
     if (!c) return
-    if (snap.filmMode) { const g = c.getContext('2d'); g?.clearRect(0, 0, c.width, c.height); return }
-    drawStrokesToCanvas(c, strokes)
-  }, [strokes, snap.shownToken, snap.filmMode, snap.activeShot])
+    drawStrokesToCanvas(c, [...savedStrokes, ...strokes])
+  }, [strokes, savedStrokes, snap.shownToken, snap.filmMode, snap.activeShot, snap.filmRow])
   useEffect(() => {
-    const onResize = () => { if (drawRef.current && !snap.filmMode) drawStrokesToCanvas(drawRef.current, strokesRef.current) }
+    const onResize = () => { if (drawRef.current) drawStrokesToCanvas(drawRef.current, [...savedRef.current, ...strokesRef.current]) }
     window.addEventListener('resize', onResize)
     const id = window.setInterval(onResize, 1000)
     return () => { window.removeEventListener('resize', onResize); window.clearInterval(id) }
-  }, [snap.filmMode])
+  }, [])
 
   const pointAt = (e: React.PointerEvent) => {
     const r = stageRef.current!.getBoundingClientRect()
@@ -67,17 +70,12 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
     ] as [number, number]
   }
   const preview = (all: Shape[]) => {
-    if (drawRef.current) drawStrokesToCanvas(drawRef.current, all)
+    if (drawRef.current) drawStrokesToCanvas(drawRef.current, [...savedRef.current, ...all])
   }
 
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
     if (e.button !== 0 && e.pointerType === 'mouse') return
-    if (snap.filmMode) {
-      // film view: a tap plays / pauses (its own controls are in the bar)
-      engine.toggle()
-      return
-    }
     const stage = stageRef.current
     if (!stage) return
     if (snap.playing) {
@@ -158,7 +156,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
         <div
           ref={stageRef}
           className={`bstage${!snap.playing && !snap.filmMode ? ' paused' : ''}${snap.filmMode ? ' film' : ''}`}
-          style={{ ['--bar' as string]: barRatio, cursor: snap.filmMode || snap.playing || !canDraw ? 'pointer' : 'crosshair' }}
+          style={{ ['--bar' as string]: barRatio, cursor: snap.playing || !canDraw ? 'pointer' : 'crosshair' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={finish}
@@ -233,7 +231,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
                   className={`btn small${snap.dirOn ? ' on' : ''}`}
                   type="button"
                   onClick={() => { engine.toggleDir() }}
-                >{W.dirNotes} (N)</button>
+                >{W.dirNotes}</button>
                 <button className="btn small" type="button" title="?" onClick={onHelp}>?</button>
               </div>
             </div>
