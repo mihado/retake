@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, PanelRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal } from 'lucide-react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneMap, SceneScript } from '../types'
 import { W, LANGS } from '../i18n'
-import { author, oldPageHref, ROOT_HREF, BASE } from '../config'
+import { author, oldPageHref, ROOT_HREF, BASE, READ_ONLY } from '../config'
 import { clock } from '../engine/timing'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from './ui/dropdown-menu'
+import { ButtonGroup } from './ButtonGroup'
 
 type Props = {
   script: SceneScript
@@ -20,9 +21,12 @@ type Props = {
   sideOpen: boolean
   onToggleSide: () => void
   onHelp: () => void
+  lockValue: string
+  onLock: (choice: string) => void
+  onWho: () => void
 }
 
-export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen, onToggleSide, onHelp }: Props) {
+export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen, onToggleSide, onHelp, lockValue, onLock, onWho }: Props) {
   const [mapOpen, setMapOpen] = useState(false)
   const mapRef = useRef<HTMLDivElement | null>(null)
   const snowRef = useRef<HTMLButtonElement | null>(null)
@@ -33,7 +37,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
   const prev = idx > 0 ? all[idx - 1] : null
   const next = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : null
   const scene = script.scene
-  const lock = (here?.lock || scene?.lock || '') as string
+  const lock = lockValue || ((here?.lock || scene?.lock || '') as string)
 
   useEffect(() => {
     if (!mapOpen) return
@@ -76,67 +80,65 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
           aria-label={W.back}
           onClick={() => { location.href = ROOT_HREF }}
         >
-          <ChevronLeft />
+          <ChevronLeft size={18} strokeWidth={2} />
         </button>
-        <div className="scenenav">
-          <button
-            className="sstep"
-            title={W.prevScene}
-            aria-label={W.prevScene}
-            disabled={!prev}
-            onClick={() => prev && go(prev.id)}
-          >‹</button>
-          <button
-            ref={snowRef}
-            className="snow"
-            type="button"
-            aria-expanded={mapOpen}
-            aria-label={`${W.scenes}: ${here ? `${here.id} · ${here.title}` : script.title}`}
-            title={W.scenes}
-            onClick={() => setMapOpen((v) => !v)}
-          >
-            {here ? here.id : sceneId || script.title}
-            <span className="long"> · {here ? here.title : script.title.replace(/^S\d+\w? · /, '')}</span>
-            <span className="caret">▾</span>
-          </button>
-          <button
-            className="sstep"
-            title={W.nextScene}
-            aria-label={W.nextScene}
-            disabled={!next}
-            onClick={() => next && go(next.id)}
-          >›</button>
-        </div>
-        <span className="spacer" />
+        <ButtonGroup
+          className="scene-group"
+          ariaLabel={`${W.scenes}: ${here ? `${here.id} · ${here.title}` : script.title}`}
+          options={[
+            {
+              key: 'prev', round: true, disabled: !prev, title: W.prevScene, ariaLabel: W.prevScene,
+              label: <ChevronLeft size={16} strokeWidth={2} />, onClick: () => prev && go(prev.id),
+            },
+            {
+              key: 'now', wide: true, active: mapOpen, title: W.scenes, ariaLabel: `${W.scenes}: ${here ? `${here.id} · ${here.title}` : script.title}`,
+              text: `${here ? here.id : sceneId || script.title}${here?.title ? ` · ${here.title}` : ''}`,
+              label: <ChevronDown size={14} strokeWidth={2} />,
+              onClick: () => setMapOpen((v) => !v),
+            },
+            {
+              key: 'next', round: true, disabled: !next, title: W.nextScene, ariaLabel: W.nextScene,
+              label: <ChevronRight size={16} strokeWidth={2} />, onClick: () => next && go(next.id),
+            },
+          ]}
+        />
         {chgN > 0 && (
-          <div className="chg-nav" title={W.changedLines}>
-            <button className="chgbtn chgprev" title={W.prevChange} aria-label={W.prevChange} onClick={() => engine.jumpChanged(-1)}>‹</button>
-            <button
-              className="chgbtn chgnow"
-              title={W.changedLines}
-              onClick={() => { if (chgCur >= 0) engine.gotoChanged(snap.changedIds[chgCur]) }}
-            >
-              {chgCur >= 0 ? clock(snap.changedTimes[chgCur]) : W.changesShort(chgN)}
-            </button>
-            {chgCur >= 0 && <span className="chgcount">{chgCur + 1}/{chgN}</span>}
-            <button className="chgbtn chgnext" title={W.nextChange} aria-label={W.nextChange} onClick={() => engine.jumpChanged(1)}>›</button>
-          </div>
+          <ButtonGroup
+            className="chg-group"
+            ariaLabel={W.changedLines}
+            options={[
+              {
+                key: 'prev', round: true, title: W.prevChange, ariaLabel: W.prevChange,
+                label: <ChevronLeft size={16} strokeWidth={2} />, onClick: () => engine.jumpChanged(-1),
+              },
+              {
+                key: 'now', wide: true, title: W.changedLines,
+                text: chgCur >= 0 ? `${clock(snap.changedTimes[chgCur])} ${chgCur + 1}/${chgN}` : W.changesShort(chgN),
+                onClick: () => { if (chgCur >= 0) engine.gotoChanged(snap.changedIds[chgCur]) },
+              },
+              {
+                key: 'next', round: true, title: W.nextChange, ariaLabel: W.nextChange,
+                label: <ChevronRight size={16} strokeWidth={2} />, onClick: () => engine.jumpChanged(1),
+              },
+            ]}
+          />
         )}
-        <div className="slock" role="group" aria-label={W.locked}>
-          <button
-            className={`btn small${lock === 'locked' ? ' on' : ''}`}
-            type="button"
-            disabled
-            aria-pressed={lock === 'locked'}
-            title={W.locked}
-          >{lock === 'locked' ? W.locked : W.lockIt}</button>
-          <button
-            className={`btn small${lock === 'not yet' ? ' on' : ''}`}
-            type="button"
-            disabled
-            aria-pressed={lock === 'not yet'}
-          >{W.notYet}</button>
-        </div>
+        <ButtonGroup
+          className="lock-group"
+          ariaLabel={W.locked}
+          options={[
+            {
+              key: 'locked', text: lock === 'locked' ? W.locked : W.lockIt, active: lock === 'locked',
+              disabled: READ_ONLY || lock === 'locked', title: W.locked,
+              onClick: () => { if (!READ_ONLY && lock !== 'locked') onLock('locked') },
+            },
+            {
+              key: 'notyet', text: W.notYet, active: lock === 'not yet',
+              disabled: READ_ONLY || lock === 'not yet',
+              onClick: () => { if (!READ_ONLY && lock !== 'not yet') onLock('not yet') },
+            },
+          ]}
+        />
         <button
           className="iconbtn"
           title={W.notesPanel}
@@ -144,10 +146,10 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
           aria-pressed={sideOpen}
           onClick={onToggleSide}
         >
-          <PanelRight />
+          <PanelRight size={18} strokeWidth={2} />
         </button>
         <DropdownMenu>
-          <DropdownMenuTrigger className="iconbtn" title={W.menu} aria-label={W.menu}>⋯</DropdownMenuTrigger>
+          <DropdownMenuTrigger className="iconbtn" title={W.menu} aria-label={W.menu}><MoreHorizontal size={18} strokeWidth={2} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6} className="menu-content">
             <DropdownMenuItem
               title={W.playAllTitle}
@@ -198,7 +200,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
               </div>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => {}}>
+            <DropdownMenuItem onClick={onWho}>
               {W.who}{author() ? `: ${author()}` : ''}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => { engine.toggleDir() }}>

@@ -1,3 +1,4 @@
+import { diffWords } from 'diff'
 import { useState } from 'react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { Line, Note, SceneScript, Verdict, Wording } from '../types'
@@ -13,6 +14,7 @@ type Props = {
   notes: Note[]
   verdicts: Record<string, Verdict>
   wording: Record<string, Wording>
+  agent: string
   onOpenNote: (n: Note) => void
 }
 
@@ -41,11 +43,14 @@ function LineWords({ x, verdicts, wording, translation }: { x: Line; verdicts: R
       </p>
     )
   }
+  // words before and now come from jsdiff (PARTS.md)
+  const diff = diffWords(T.oldWords(x), x.text || '')
   return (
     <p className="words">
-      {x.parts.map(([kind, text], i) => {
-        const node = kind === '=' ? text : kind === '+' ? <ins key={i}>{text}</ins> : <del key={i}>{text}</del>
-        return <span key={i}>{i ? ' ' : ''}{node}</span>
+      {diff.map((part, i) => {
+        if (part.added) return <ins key={i}>{part.value}</ins>
+        if (part.removed) return <del key={i}>{part.value}</del>
+        return <span key={i}>{part.value}</span>
       })}
       {languageMark(x, translation)}
     </p>
@@ -123,8 +128,7 @@ function ScriptLine({ x, idx, isChanged, opened, who, notes, verdicts, wording, 
   )
 }
 
-export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording, onOpenNote }: Props) {
-  const news = new Set((script.scene?.news || []).map(String))
+export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording, agent, onOpenNote }: Props) {
   const lineIndex = new Map(script.lines.map((x, i) => [String(x.id), i]))
   const lineStart = new Map<string, string>()
   for (const sh of script.shots) {
@@ -138,7 +142,6 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
     const before = script.lines.slice(0, idx).reverse().find((y) => y.kind === 'say')
     return before?.speaker === x.speaker ? '' : x.speaker
   }
-  const changedCount = snap.changedTimes.length
   const s = script.scene
   const notesByLine = new Map<string, Note[]>()
   const notesByShot = new Map<string, Note[]>()
@@ -158,7 +161,6 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
     <div className="bslist">
       <div className="bslisthead">
         <span>{s?.shots ? W.sceneSum(s.shots, s.drawn || 0, s.lines || 0) : W.noPictures(s?.lines || script.lines.length)}</span>
-        {changedCount > 0 && <span className="nws">{W.linesChanged(changedCount)}</span>}
         {(script.boards?.length || 0) > 1 && (
           <div className="bsboardtabs">
             {script.boards!.map((b, i) => (
@@ -220,7 +222,7 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
                 !sh.gap && <p className="nowords">{W.noWords(secs.toFixed(1))}</p>
               ) : list.map((x) => {
                 const idx = lineIndex.get(String(x.id)) ?? 0
-                const isChanged = news.has(String(x.id)) && !verdicts[x.id]?.verdict && x.kind !== 'cut'
+                const isChanged = T.changedByUs(x, verdicts, agent)
                 return (
                   <ScriptLine
                     key={x.id}

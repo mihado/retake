@@ -49,3 +49,19 @@ With any kind `new`, the old page served at `/p/<token>/` gets one small injecte
   read the same `/api/notes/<item>` endpoint. `POST /api/voice/…` is the only POST this page makes (the voice cache).
 - Missing until later slices: writing notes/drawing/words/locks (2), clips/pictures pages (3), front page and play all
   across scenes (4; "Play all from here" plays this scene only), full phone/keyboard/screen-reader pass (5).
+
+## Parts we take from other projects (PARTS.md, 1 January)
+
+- `diff` (jsdiff) 10.0.1: the words before and now (word diff), and checking that a changed line really changed.
+- `perfect-freehand` 1.2.3: the pencil outline; the saved shape stays the same normalized points the server keeps.
+- `react-compare-slider` (slice 3) and `@tanstack/react-virtual` only for lists over 150 rows: installed when those slices land.
+- Own code, where nothing fits: the player/clock and voice segments (only Retake knows the script lines and their voice files), the timeline waveform (scene-shaped, 44 px, notes and sounds on one clock), the drawing shapes and their snapshot, the line editor and shortcuts, and the thin data file `src/data.ts` around TanStack DB (RC API in one place).
+
+## Slice 2 (on the copy; writing in the preview stays off until the checker has tested it)
+
+- Data: `src/data.ts` is the only file importing TanStack DB; notes + replies + choices are one collection per scene, words/verdicts one, locks one; every write goes through a persistent outbox (`localStorage`) that retries until the server has it, so a failed save stays visible and typed text survives a reload (`src/drafts.ts`).
+- The right panel is one card: note field on top (grows up to 40 % of the card), Notes with To do / Fixed / All fixed below it, rows divided by hair lines, related link below the list; phone: a sheet from below. One `ButtonGroup` component is used for the header groups (separate white buttons, 4 px apart) and the Notes choice (segmented).
+- Writes: note on the picture with drawing (`perfect-freehand` pencil + shapes) or on the line, replies, note answers (`/api/choose`), scene lock (`/api/answer/scene-…`), line wording + undo/redo (`/api/wording`, `/api/undo`, `/api/redo`). After Enter on a line the words are saved optimistically and the line plays again from its start.
+- `ui/tests/audio.mjs`: plays S2, S3, S17 60 s at 1x and S3 at 1.5x on a copy and checks no seeks during normal playing, no play/pause inside a line, playhead/sound apart ≤ 60 ms, 60 fps, and records the page output once against the voice files (no click). Run against a copy: `BASE=http://127.0.0.1:18793/p/<token>/new/ PLAYWRIGHT=… CHROME=… node tests/audio.mjs`.
+- `scripts/../_scratch/retake/_probe-tanstack/test-slice2.mjs` (kept in scratch): old + new page on a copy, note/drawing/changed line/lock/answer both ways, retry after a failed save, and 50 notes each at the same time (none lost, none doubled).
+- Preview 8791: `RETAKE_NEW_READONLY=1` keeps the new page read-only; its proxy forwards every API request (reads and writes) to the live server 8772, so there is one writer. Remove that variable, restart the preview server and the new page writes through 8772.

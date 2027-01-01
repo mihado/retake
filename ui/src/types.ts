@@ -102,6 +102,7 @@ export type ScriptResponse = {
   wording: Record<string, Wording>
   voice?: boolean
   sigs?: Record<string, string>
+  verdict_sigs?: Record<string, string>
   history?: Record<string, unknown>
 }
 

@@ -1,3 +1,4 @@
+import { diffWords } from 'diff'
 import type { FilmData, Line, Note, SceneScript, Shot, Verdict, Wording } from '../types'
 import type { VoiceReq } from '../api'
 
@@ -19,6 +20,16 @@ export function oldWords(x: Line) {
     : x.parts?.length ? joined(x, '+')
       : x.earlier?.length ? (x.earlier[x.earlier.length - 1].was || x.text || '')
         : x.text || ''
+}
+
+export function changedByUs(x: Line, verdicts: Record<string, Verdict>, agent?: string): boolean {
+  if (x.kind === 'cut') return false
+  if (verdicts[x.id]?.verdict) return false
+  const earlier = x.earlier || []
+  const old = oldWords(x)
+  const realChange = diffWords(old, x.text || '').some((p) => p.added || p.removed)
+  if (earlier.length) return !!agent && earlier[earlier.length - 1].who === agent && realChange
+  return !!(x.parts && x.parts.length) && (realChange || !old)
 }
 
 export const mineNow = (x: Line, wording: Record<string, Wording>) => wording[x.id]?.own || ''

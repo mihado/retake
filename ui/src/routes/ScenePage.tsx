@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useLiveQuery } from '@tanstack/react-db'
 import { useLocation } from '@tanstack/react-router'
-import { allowNew, oldPageHref, rememberScriptLang, scriptLang as storedScriptLang } from '../config'
+import { allowNew, oldPageHref, rememberScriptLang, scriptLang as storedScriptLang, READ_ONLY } from '../config'
 import { decodePeaks, getMap, getPeaks, getProject, getScript } from '../api'
-import { notesCollection } from '../db'
+import {
+  mergeWords, sceneStore, scriptQueryKey, peaksQueryKey, mapQueryKey, setLock, subscribeNamePrompt,
+  useLiveNotes, useLiveWords, useLiveLocks,
+  type SceneStore, type WordRow, type LockRow,
+} from '../data'
 import { SceneEngine, type EngineSnap } from '../engine/player'
 import * as T from '../engine/timing'
 import { W, UI_LANG } from '../i18n'
-import type { Note, SceneInfo, SceneMap, SceneScript, Verdict, Wording } from '../types'
+import type { Note, SceneInfo, SceneMap, SceneScript, ScriptResponse, Verdict, Wording } from '../types'
+import type { DrawTool, Shape } from '../drawing'
+import { clearNoteDraft, loadNoteDraft, saveNoteDraft } from '../drafts'
 import { Header } from '../components/Header'
 import { ToolsColumn } from '../components/ToolsColumn'
 import { StageArea } from '../components/StageArea'
 import { ScriptRows } from '../components/ScriptRows'
 import { NotesPanel } from '../components/NotesPanel'
 import { HelpDialog } from '../components/HelpDialog'
+import { NameDialog } from '../components/NameDialog'
 
 type Parsed = { vid: string; tail: string[]; board?: string; filmMode: boolean; noteId: number | null }
 
@@ -46,33 +52,31 @@ export function SceneRoute() {
   const { vid, board, filmMode, noteId } = parsed
   const [lang, setLang] = useState<'vie' | 'eng'>(() => storedScriptLang())
   const allowed = allowNew('scene')
+  const isScene = vid.startsWith('scene-')
 
   useEffect(() => {
-    if (!allowed) window.location.replace(oldPageHref(location.hash))
-  }, [allowed])
+    if (!allowed && isScene) window.location.replace(oldPageHref(location.hash))
+  }, [allowed, isScene])
 
-  const mapQ = useQuery({ queryKey: ['map'], queryFn: getMap, staleTime: 30_000 })
+  const store = useMemo(() => (allowed && isScene ? sceneStore(vid, lang, board) : null), [allowed, isScene, vid, lang, board])
+  const notes = useLiveNotes(store)
+  const wordsRows = useLiveWords(store)
+  const locks = useLiveLocks(store)
+
+  const mapQ = useQuery({ queryKey: mapQueryKey, queryFn: getMap, staleTime: 30_000 })
   const projectQ = useQuery({ queryKey: ['project'], queryFn: getProject, staleTime: 30_000 })
-  const isScene = vid.startsWith('scene-')
   const scriptQ = useQuery({
-    queryKey: ['script', vid, lang, board || ''],
+    queryKey: scriptQueryKey(vid, lang, board),
     queryFn: () => getScript(vid, lang, board),
     enabled: allowed && isScene,
+    staleTime: 20_000,
   })
   const peaksQ = useQuery({
-    queryKey: ['peaks', vid, lang, board || ''],
+    queryKey: peaksQueryKey(vid, lang, board),
     queryFn: () => getPeaks(vid, lang, board),
     enabled: allowed && isScene,
+    staleTime: 20_000,
   })
-
-  const col = useMemo(() => (isScene ? notesCollection(vid, lang, board) : null), [vid, lang, board, isScene])
-  const notesQ = useLiveQuery({
-    query: (q) => (col ? q.from({ note: col }) : undefined),
-  })
-  const notes = useMemo(() => {
-    const list = ((notesQ.data || []) as Note[]).slice().sort((a, b) => a.id - b.id)
-    return list
-  }, [notesQ.data])
 
   const onLang = useCallback((l: 'vie' | 'eng') => {
     rememberScriptLang(l)
@@ -83,21 +87,22 @@ export function SceneRoute() {
     document.documentElement.lang = UI_LANG === 'pt' ? 'pt-BR' : 'en'
   }, [])
 
-  if (!vid.startsWith('scene-')) return <OldRedirect />
+  if (!isScene) return <OldRedirect />
   if (!allowed) return <div className="loading">{W.loading}</div>
   if (scriptQ.isLoading || peaksQ.isLoading) return <div className="loading">{W.loading}</div>
-  if (scriptQ.error || !scriptQ.data) {
+  if (scriptQ.error || !scriptQ.data || !store) {
     return <div className="loading">{String((scriptQ.error as Error)?.message || 'Could not load this scene.')}</div>
   }
 
   const res = scriptQ.data
   const script = res.script
+  const mergedNow = mergeWords(res, wordsRows)
   const decoded = decodePeaks(peaksQ.data?.peaks)
   const shapes = new Map<string, { dur: number; peaks: number[] }>()
   for (const line of script.lines) {
     if (line.kind !== 'say' || line.translation === 'missing') continue
     const got = decoded.get(String(line.id))
-    if (got) shapes.set(T.voiceKey(T.nowSaid(line, res.wording || {}, res.verdicts || {})), got)
+    if (got) shapes.set(T.voiceKey(T.nowSaid(line, mergedNow.wording, mergedNow.verdicts)), got)
   }
   const sceneInfo = (mapQ.data?.parts || []).flatMap((p) => p.scenes).find(
     (s: SceneInfo) => s.id === script.scene?.id || `scene-${s.id.toLowerCase()}` === vid,
@@ -109,13 +114,15 @@ export function SceneRoute() {
       key={key}
       meta={{ vid, lang, board, filmMode, noteId }}
       script={script}
-      verdicts={res.verdicts || {}}
-      wording={res.wording || {}}
+      resp={res}
+      merged={mergedNow}
+      wordsRows={wordsRows}
+      store={store}
+      notes={notes}
+      locks={locks}
       shapes={shapes}
       voiceAvailable={res.voice !== false && (!script.translation || res.voice === true)}
       agent={res.agent || ''}
-      notes={notes}
-      col={col!}
       map={mapQ.data || null}
       sceneInfo={sceneInfo}
       projectVideos={projectQ.data?.videos || []}
@@ -127,26 +134,36 @@ export function SceneRoute() {
 type SessionProps = {
   meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null }
   script: SceneScript
-  verdicts: Record<string, Verdict>
-  wording: Record<string, Wording>
+  resp: ScriptResponse
+  merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
+  wordsRows: WordRow[]
+  store: SceneStore
+  notes: Note[]
+  locks: LockRow[]
   shapes: Map<string, { dur: number; peaks: number[] }>
   voiceAvailable: boolean
   agent: string
-  notes: Note[]
-  col: NonNullable<ReturnType<typeof notesCollection>>
   map: SceneMap | null
   sceneInfo: SceneInfo | null
   projectVideos: { id: string; title: string; latest?: number; notes?: { total?: number } }[]
   onLang: (l: 'vie' | 'eng') => void
 }
 
-function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable, agent, notes, col, map, sceneInfo, projectVideos, onLang }: SessionProps) {
+function SceneSession(props: SessionProps) {
+  const { meta, script, resp, wordsRows, store, notes, locks } = props
   const { vid, lang, board, filmMode, noteId } = meta
   const [engine, setEngine] = useState<SceneEngine | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [nameOpen, setNameOpen] = useState(false)
   const [sideOpen, setSideOpen] = useState(() => !window.matchMedia('(max-width: 900px)').matches)
   const [selectedNote, setSelectedNote] = useState<number | null>(null)
   const openNoteRef = useRef<(n: Note) => void>(() => {})
+  const merged = useMemo(() => mergeWords(resp, wordsRows), [resp, wordsRows])
+  const mergedRef = useRef(merged)
+  mergedRef.current = merged
+  const agent = resp.agent || ''
+
+  useEffect(() => subscribeNamePrompt(() => setNameOpen(true)), [])
 
   useEffect(() => {
     const e = new SceneEngine({
@@ -155,12 +172,13 @@ function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable,
       version: 1,
       lang,
       boardVersion: board,
-      verdicts,
-      wording,
-      shapes,
+      verdicts: mergedRef.current.verdicts,
+      wording: mergedRef.current.wording,
+      shapes: props.shapes,
       notes,
+      agent,
       filmMode,
-      voiceAvailable,
+      voiceAvailable: props.voiceAvailable,
       onNoteClick: (n) => openNoteRef.current(n),
     })
     ;(window as unknown as { __rtEngine?: SceneEngine }).__rtEngine = e
@@ -169,9 +187,15 @@ function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable,
       e.destroy()
       setEngine(null)
     }
-    // the engine lives for one scene/language/board/film view; refetches keep playing
+    // the engine lives for one scene/language/board/film view; refetches and saved words keep playing
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vid, lang, board, filmMode, script])
+
+  // a saved (or optimistically changed) line goes to the engine at once
+  useEffect(() => {
+    if (!engine) return
+    engine.setWords(merged.verdicts, merged.wording)
+  }, [engine, merged.verdicts, merged.wording])
 
   useEffect(() => {
     document.title = `${script.title} · Retake`
@@ -179,22 +203,25 @@ function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable,
 
   useEffect(() => {
     if (!engine) return
-    engine.notes = notes
-    engine.draw()
+    engine.setNotes(notes)
   }, [engine, notes])
 
   const links = useMemo(() => {
     const out: { id: string; title: string; notes: number }[] = []
-    const byId = new Map(projectVideos.map((v) => [v.id, v]))
-    const boards = sceneInfo?.boards || []
+    const byId = new Map(props.projectVideos.map((v) => [v.id, v]))
+    const boards = props.sceneInfo?.boards || []
     for (const id of boards.slice(1)) {
       const v = byId.get(id)
       const total = v?.notes?.total || 0
       if (!total) continue
+      const known: Record<string, string> = {
+        'uncle-memory-board': "The uncle's memory",
+        'river-board': 'The old river: only say it, or show it',
+      }
       const pretty = id.replace(/-board$/, '').replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-      out.push({ id, title: v?.title && v.title !== id ? v.title : pretty, notes: total })
+      out.push({ id, title: v?.title && v.title !== id ? v.title : (known[id] || pretty), notes: total })
     }
-    for (const id of sceneInfo?.films || []) {
+    for (const id of props.sceneInfo?.films || []) {
       const v = byId.get(id)
       const total = v?.notes?.total || 0
       if (!total) continue
@@ -202,30 +229,35 @@ function SceneSession({ meta, script, verdicts, wording, shapes, voiceAvailable,
       out.push({ id, title: `${base}, version ${v?.latest || 1}`, notes: total })
     }
     return out
-  }, [sceneInfo, projectVideos, script.title])
+  }, [props.sceneInfo, props.projectVideos, script.title])
 
   if (!engine) return <div className="loading">{W.loading}</div>
   return (
-    <SceneView
-      engine={engine}
-      meta={meta}
-      script={script}
-      agent={agent}
-      verdicts={verdicts}
-      wording={wording}
-      notes={notes}
-      col={col}
-      map={map}
-      links={links}
-      onLang={onLang}
-      helpOpen={helpOpen}
-      setHelpOpen={setHelpOpen}
-      sideOpen={sideOpen}
-      setSideOpen={setSideOpen}
-      selectedNote={selectedNote}
-      setSelectedNote={setSelectedNote}
-      openNoteRef={openNoteRef}
-    />
+    <>
+      <SceneView
+        engine={engine}
+        meta={meta}
+        script={script}
+        merged={merged}
+        wordsRows={wordsRows}
+        store={store}
+        notes={notes}
+        locks={locks}
+        map={props.map}
+        links={links}
+        agent={agent}
+        onLang={props.onLang}
+        helpOpen={helpOpen}
+        setHelpOpen={setHelpOpen}
+        sideOpen={sideOpen}
+        setSideOpen={setSideOpen}
+        selectedNote={selectedNote}
+        setSelectedNote={setSelectedNote}
+        openNoteRef={openNoteRef}
+        onWho={() => setNameOpen(true)}
+      />
+      <NameDialog open={nameOpen} onOpen={setNameOpen} />
+    </>
   )
 }
 
@@ -233,13 +265,14 @@ type ViewProps = {
   engine: SceneEngine
   meta: { vid: string; lang: 'vie' | 'eng'; board?: string; filmMode: boolean; noteId: number | null }
   script: SceneScript
-  agent: string
-  verdicts: Record<string, Verdict>
-  wording: Record<string, Wording>
+  merged: { wording: Record<string, Wording>; verdicts: Record<string, Verdict>; history: Record<string, { undo?: boolean; redo?: boolean }> }
+  wordsRows: WordRow[]
+  store: SceneStore
   notes: Note[]
-  col: NonNullable<ReturnType<typeof notesCollection>>
+  locks: LockRow[]
   map: SceneMap | null
   links: { id: string; title: string; notes: number }[]
+  agent: string
   onLang: (l: 'vie' | 'eng') => void
   helpOpen: boolean
   setHelpOpen: (v: boolean) => void
@@ -248,14 +281,40 @@ type ViewProps = {
   selectedNote: number | null
   setSelectedNote: (v: number | null) => void
   openNoteRef: React.MutableRefObject<(n: Note) => void>
+  onWho: () => void
 }
 
 function SceneView(p: ViewProps) {
-  const { engine, meta, script, verdicts, wording, notes, col, map, links, onLang } = p
+  const { engine, meta, script, merged, wordsRows, store, notes, locks, map, links, agent, onLang } = p
   const snap: EngineSnap = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
   const mainRef = useRef<HTMLDivElement | null>(null)
   const followPausedUntil = useRef(0)
   const noteApplied = useRef<string | null>(null)
+  const noteAPI = useRef<{ focus: () => void; typeChar: (c: string) => void }>({ focus: () => {}, typeChar: () => {} })
+
+  const [tool, setTool] = useState<DrawTool>('arrow')
+  const [color, setColor] = useState('#FF4D3A')
+  const [draftText, setDraftText] = useState('')
+  const [strokes, setStrokes] = useState<Shape[]>([])
+  const loadedDraftKey = useRef<string>('')
+
+  const draftKey = snap.openLineId ? `line:${snap.openLineId}` : `pic:${snap.activeShot || ''}`
+
+  // a draft belongs to the line or the picture it was typed on, and survives a reload
+  useEffect(() => {
+    if (snap.filmMode || snap.playing) return
+    if (loadedDraftKey.current === draftKey) return
+    const d = loadNoteDraft(meta.vid, meta.lang, draftKey)
+    loadedDraftKey.current = draftKey
+    setDraftText(d?.text || '')
+    setStrokes(d?.strokes || [])
+  }, [draftKey, snap.playing, snap.filmMode, meta.vid, meta.lang])
+
+  useEffect(() => {
+    if (snap.filmMode) return
+    if (loadedDraftKey.current !== draftKey) return
+    saveNoteDraft(meta.vid, meta.lang, draftKey, { text: draftText, strokes })
+  }, [draftText, strokes, draftKey, snap.filmMode, meta.vid, meta.lang])
 
   p.openNoteRef.current = (n: Note) => {
     p.setSelectedNote(n.id)
@@ -277,13 +336,25 @@ function SceneView(p: ViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta.noteId, meta.vid, notes])
 
-  // keys: space/K play, arrows one picture (shift: one second), P previous change, N signs, ? help
+  const sceneId = script.scene?.id || ''
+  const lockRow = locks.find((l) => l.id === sceneId)
+  const mapLock = (map?.parts || []).flatMap((part) => part.scenes).find((s) => s.id === sceneId)?.lock || ''
+  const lockValue = (lockRow?.lock ?? mapLock) || script.scene?.lock || ''
+  const onLock = (choice: string) => {
+    if (!sceneId) return
+    setLock(store, sceneId, choice).catch(() => {})
+    if (choice === 'not yet') noteAPI.current.focus()
+  }
+
+  // keys: space/K play, arrows one picture (shift: one second), P previous change, N signs, ? help,
+  // and stopped typing (not on a line's box) starts a note on this picture
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       const t = e.target as HTMLElement | null
       if (t && t.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.defaultPrevented) return
+      if (document.querySelector('[role="dialog"]')) return
       const onControl = !!(t && t.closest('button, a, [role="menuitem"]'))
       const k = e.key
       if (k === ' ' || k === 'k' || k === 'K') {
@@ -306,11 +377,15 @@ function SceneView(p: ViewProps) {
       }
       if (k === 'p' || k === 'P') { e.preventDefault(); engine.jumpChanged(-1); return }
       if (k === 'n' || k === 'N') { e.preventDefault(); engine.toggleDir(); return }
-      if (k === '?') { e.preventDefault(); p.setHelpOpen(true) }
+      if (k === '?') { e.preventDefault(); p.setHelpOpen(true); return }
+      if (!READ_ONLY && k.length === 1 && k !== ' ' && !snap.filmMode && !snap.playing && snap.openLineId == null) {
+        e.preventDefault()
+        noteAPI.current.typeChar(k)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [engine, p])
+  }, [engine, p, snap.filmMode, snap.playing, snap.openLineId])
 
   // scroll the script with the played shot (until the reader scrolls by hand)
   useEffect(() => {
@@ -355,35 +430,68 @@ function SceneView(p: ViewProps) {
           sideOpen={p.sideOpen}
           onToggleSide={() => p.setSideOpen((v) => !v)}
           onHelp={() => p.setHelpOpen(true)}
+          lockValue={lockValue}
+          onLock={onLock}
+          onWho={p.onWho}
         />
         <div className="shell-grid">
-          <ToolsColumn pt={UI_LANG === 'pt'} />
+          <ToolsColumn
+            pt={UI_LANG === 'pt'}
+            tool={tool}
+            color={color}
+            onTool={setTool}
+            onColor={setColor}
+            onUndo={() => setStrokes((s) => s.slice(0, -1))}
+            canUndo={strokes.length > 0}
+            disabled={READ_ONLY}
+          />
           <main className="main-col" ref={mainRef}>
-            <StageArea engine={engine} snap={snap} script={script} onHelp={() => p.setHelpOpen(true)} />
+            <StageArea
+              engine={engine}
+              snap={snap}
+              script={script}
+              onHelp={() => p.setHelpOpen(true)}
+              tool={tool}
+              color={color}
+              strokes={strokes}
+              onStrokes={setStrokes}
+              onStartDrawing={() => { engine.openLine(null); p.setSelectedNote(null) }}
+              canDraw={!READ_ONLY}
+            />
             <ScriptRows
               script={script}
               vid={meta.vid}
               snap={snap}
               engine={engine}
               notes={notes}
-              verdicts={verdicts}
-              wording={wording}
+              verdicts={merged.verdicts}
+              wording={merged.wording}
+              agent={agent}
               onOpenNote={(n) => p.openNoteRef.current(n)}
             />
           </main>
           <NotesPanel
-            col={col}
+            store={store}
             script={script}
-            agent={p.agent}
+            agent={agent}
             vid={meta.vid}
+            lang={meta.lang}
+            board={meta.board}
             engine={engine}
             snap={snap}
             links={links}
             selectedNote={p.selectedNote}
-            onSelectNote={(n) => {
-              if (!n) p.setSelectedNote(null)
-              else p.openNoteRef.current(n)
-            }}
+            setSelectedNote={p.setSelectedNote}
+            verdicts={merged.verdicts}
+            wording={merged.wording}
+            wordsRows={wordsRows}
+            notes={notes}
+            draftText={draftText}
+            setDraftText={setDraftText}
+            strokes={strokes}
+            setStrokes={setStrokes}
+            draftKey={draftKey}
+            noteAPI={noteAPI}
           />
         </div>
       </div>
@@ -391,4 +499,3 @@ function SceneView(p: ViewProps) {
     </>
   )
 }
-

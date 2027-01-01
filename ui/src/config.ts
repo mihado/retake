@@ -5,6 +5,7 @@ export type RetakeConfig = {
   owner?: boolean
   pages?: Partial<Record<PageKind, 'old' | 'new' | string>>
   preview?: boolean
+  readOnly?: boolean
   oldBase?: string
   newBase?: string
 }
@@ -29,6 +30,7 @@ export const cfg: RetakeConfig = window.RETAKE ?? {
 
 export const BASE = cfg.base.replace(/\/$/, '')
 export const PREVIEW = !!cfg.preview
+export const READ_ONLY = !!cfg.readOnly
 export const PAGES: Record<PageKind, string> = {
   scene: cfg.pages?.scene ?? 'old',
   clip: cfg.pages?.clip ?? 'old',

@@ -2,6 +2,8 @@ import { BASE, clipPreviewUrl, scriptPreviewUrl } from '../config'
 import { fetchVoice, getFilm, getWave } from '../api'
 import type { FilmData, Note, SceneScript, Verdict, WaveData, Wording } from '../types'
 import * as T from './timing'
+import { applyCameraOn, drawDirOn } from './picture'
+import { drawWaveform } from './waveform'
 
 export type EngineDom = {
   canvas: HTMLCanvasElement
@@ -45,6 +47,7 @@ export type EngineOpts = {
   wording: Record<string, Wording>
   shapes: Map<string, { dur: number; peaks: number[] }>
   notes: Note[]
+  agent?: string
   filmMode: boolean
   voiceAvailable: boolean
   onNoteClick?: (n: Note) => void
@@ -76,6 +79,7 @@ export class SceneEngine {
   shapes: Map<string, VoiceMade>
   voiceAvailable: boolean
   notes: Note[]
+  agent: string
   filmMode: boolean
   filmData: FilmData | null = null
   filmWave: WaveData | null = null
@@ -100,8 +104,19 @@ export class SceneEngine {
   shots: T.TimedShot[] = []
   timed: T.TimedLine[] = []
   total = 0
+  clipRangesCache: T.ShotSpan[] = []
+  marksCache: T.NoteMark[] = []
+  colors = { ink: '#1D1D1F', fill: 'rgba(0,0,0,.05)', muted: '#5E5E63', acc: '#2F6BFF' }
+  colorsAt = 0
 
-  audio: HTMLAudioElement
+  audioEls: [HTMLAudioElement, HTMLAudioElement]
+  activeIdx = 0
+  activeKey = ''
+  activeRowId = ''
+  audioAnchorAudio = 0
+  audioAnchorPerf = 0
+  audioEpoch = 0
+  lastPumpCheck = 0
   scrubAudio: HTMLAudioElement
   scrubAt = 0
   scrubStop = 0
@@ -151,9 +166,15 @@ export class SceneEngine {
     this.shapes = opts.shapes as Map<string, VoiceMade>
     this.voiceAvailable = opts.voiceAvailable
     this.notes = opts.notes
+    this.agent = opts.agent || ''
     this.filmMode = opts.filmMode
-    this.audio = new Audio()
-    this.audio.preload = 'auto'
+    const mkAudio = () => {
+      const a = new Audio()
+      a.preload = 'auto'
+      a.preservesPitch = true
+      return a
+    }
+    this.audioEls = [mkAudio(), mkAudio()]
     this.scrubAudio = new Audio()
     this.snap = this.buildSnap()
     this.snapshotCache = this.snap
@@ -172,6 +193,8 @@ export class SceneEngine {
     this.shots = T.shotsAt(this.ctx())
     this.timed = T.timing(this.ctx())
     this.total = T.totalTime(this.ctx())
+    this.clipRangesCache = T.clipRanges(this.ctx())
+    this.recomputeMarks()
     if (this.filmMode) this.filmDur = this.computeFilmDur()
     if (this.filmMode) this.filmRows = T.buildFilmRows(this.ctx(), this.filmData, this.filmDur || this.total)
     if (keepLine) {
@@ -191,14 +214,22 @@ export class SceneEngine {
     this.notify()
   }
 
+  recomputeMarks() {
+    this.marksCache = T.noteMarks(this.ctx(), this.notes)
+  }
+
+  setNotes(notes: Note[]) {
+    this.notes = notes
+    this.recomputeMarks()
+    this.draw()
+  }
+
   computeChanged() {
-    const news = this.data.scene?.news || []
     const tl = this.timed
     const rows: { id: string; t: number }[] = []
-    for (const id of new Set(news.map(String))) {
-      if (this.verdicts[id]?.verdict) continue
-      const line = T.lineOf(this.data, id)
-      if (!line || line.kind === 'cut') continue
+    for (const line of this.data.lines) {
+      if (!T.changedByUs(line, this.verdicts, this.agent)) continue
+      const id = String(line.id)
       const r = tl.find((x) => x.x === line)
       rows.push({ id, t: r ? r.start : (line.t0 ?? 0) })
     }
@@ -241,6 +272,7 @@ export class SceneEngine {
       this.filmWave = wv
       this.filmDur = this.computeFilmDur()
       this.filmRows = T.buildFilmRows(this.ctx(), this.filmData, this.filmDur || this.total)
+      this.recomputeMarks()
       this.notify()
     } catch { /* film timeline stays without rows */ }
   }
@@ -353,8 +385,186 @@ export class SceneEngine {
       dom.clip.pause()
       dom.clip.removeAttribute('src')
     }
-    try { this.audio.pause(); this.audio.removeAttribute('src') } catch { /* ignore */ }
+    try {
+      for (const a of this.audioEls) { a.dataset.fading = ''; a.pause(); a.removeAttribute('src') }
+    } catch { /* ignore */ }
     for (const v of this.shapes.values()) if (v.url) URL.revokeObjectURL(v.url)
+  }
+
+  get activeEl() { return this.audioEls[this.activeIdx] }
+  get preloadEl() { return this.audioEls[1 - this.activeIdx] }
+
+  fadeOutEl(el: HTMLAudioElement | null, ms = 10) {
+    if (!el) return
+    let paused = false
+    try { paused = el.paused } catch { /* ignore */ }
+    if (paused) return
+    el.dataset.fading = '1'
+    const startVol = el.volume
+    const t0 = performance.now()
+    const step = () => {
+      if (el.dataset.fading !== '1') return
+      const p = Math.min(1, (performance.now() - t0) / Math.max(1, ms))
+      try { el.volume = Math.max(0, startVol * (1 - p)) } catch { /* ignore */ }
+      if (p < 1 && !el.paused) window.setTimeout(step, 2)
+      else {
+        if (el.dataset.fading === '1') { try { el.pause() } catch { /* ignore */ } }
+        el.volume = 1
+        delete el.dataset.fading
+      }
+    }
+    step()
+  }
+
+  stopSound(fade = true) {
+    this.audioEpoch++
+    const el = this.activeEl
+    if (fade) this.fadeOutEl(el)
+    else { try { if (!el.paused) el.pause() } catch { /* ignore */ } }
+    if (this.preloadEl && !this.preloadEl.paused) this.fadeOutEl(this.preloadEl)
+    this.activeKey = ''
+    this.activeRowId = ''
+  }
+
+  finishLineSound() {
+    // a line's sound is never cut: it has reached its own end; the next line waits its gap
+    this.audioEpoch++
+    this.activeKey = ''
+    this.activeRowId = ''
+  }
+
+  startLineSound(row: T.TimedLine, key: string, url: string, ts: number) {
+    this.audioEpoch++
+    const epoch = this.audioEpoch
+    let el = this.activeEl
+    if (this.activeEl.dataset.url === url && this.activeEl.dataset.key === key) {
+      // the same line again (resume after pause, or a jump inside it)
+    } else if (this.preloadEl.dataset.url === url && this.preloadEl.dataset.key === key) {
+      // the next line was already loaded in the other element: swap, no load, no seek at a normal start
+      this.activeIdx = 1 - this.activeIdx
+      el = this.activeEl
+    } else {
+      el.dataset.key = key
+      el.dataset.url = url
+      el.src = url
+      el.preload = 'auto'
+      el.load()
+    }
+    delete el.dataset.fading
+    el.volume = 1
+    el.preservesPitch = true
+    el.playbackRate = this.rate
+    this.activeKey = key
+    this.activeRowId = String(row.x.id)
+    const offset = Math.max(0, this.time - row.start)
+    const begin = (seek: boolean) => {
+      if (this.destroyed || this.audioEpoch !== epoch || !this.playing) return
+      if (seek) { try { el.currentTime = offset } catch { /* ignore */ } }
+      this.audioAnchorAudio = seek ? offset : 0
+      this.audioAnchorPerf = ts
+      el.play().catch(() => { /* the browser may ask for a tap */ })
+    }
+    if (offset > 0.025) {
+      // starting in the middle of a line: seek once, when the sound knows its length
+      if (el.readyState >= 1) begin(true)
+      else {
+        const once = () => { el.removeEventListener('loadedmetadata', once); begin(true) }
+        el.addEventListener('loadedmetadata', once)
+      }
+    } else {
+      // a line's normal start: no seek at all, the sound starts at 0 by itself
+      if (el.readyState >= 1) begin(false)
+      else {
+        const once = () => { el.removeEventListener('loadedmetadata', once); begin(false) }
+        el.addEventListener('loadedmetadata', once)
+      }
+    }
+    void ts
+  }
+
+  preloadNext(row: T.TimedLine) {
+    const say = this.timed.filter((r) => r.x.kind === 'say' && r.x.translation !== 'missing')
+    const at = say.indexOf(row)
+    if (at < 0) return
+    let next: T.TimedLine | undefined
+    let key = ''
+    let url = ''
+    for (let i = at + 1; i < say.length; i++) {
+      const k = T.voiceKey(T.nowSaid(say[i].x, this.wording, this.verdicts))
+      const made = this.shapes.get(k)
+      if (made?.url) { next = say[i]; key = k; url = made.url; break }
+    }
+    if (!next) return
+    const el = this.preloadEl
+    if (el.dataset.key === key && el.dataset.url === url) return
+    if (el.dataset.fading === '1') { el.dataset.fading = ''; el.volume = 1 }
+    el.dataset.key = key
+    el.dataset.url = url
+    el.preservesPitch = true
+    el.playbackRate = this.rate
+    el.src = url
+    el.preload = 'auto'
+    el.load()
+  }
+
+  // The sound is the clock while a line sounds: its own currentTime, smoothed with performance.now
+  // between updates for 60 pictures a second. Never the other way round.
+  syncSound(ts: number, dt: number) {
+    const t = this.time
+    const row = this.timed.find((r) => t >= r.start - 1e-4 && t < r.end)
+    const say = !!(row && row.x.kind === 'say' && row.x.translation !== 'missing')
+    const key = row && say ? T.voiceKey(T.nowSaid(row.x, this.wording, this.verdicts)) : ''
+    const made = key ? this.shapes.get(key) : null
+    const url = made?.url || ''
+    if (row && say) {
+      if (!url) {
+        if (this.activeKey) this.stopSound(true)
+        this.time = row.start
+        if (this.voiceAvailable) this.pumpVoices()
+        return
+      }
+      if (this.activeKey !== key || this.activeRowId !== String(row.x.id)) {
+        if (this.activeKey) this.stopSound(true)
+        this.startLineSound(row, key, url, ts)
+      }
+      const el = this.activeEl
+      if (this.activeKey === key) {
+        if (!el.paused && el.readyState >= 2) {
+          const raw = el.currentTime || 0
+          if (Math.abs(raw - this.audioAnchorAudio) > 0.0005 || this.audioAnchorPerf === 0) {
+            this.audioAnchorAudio = raw
+            this.audioAnchorPerf = ts
+          }
+          const predicted = this.audioAnchorAudio + ((ts - this.audioAnchorPerf) / 1000) * this.rate
+          const fileEnd = isFinite(el.duration) && el.duration > 0 ? el.duration : Math.max(0.05, made?.dur || (row.end - row.start))
+          const off = Math.max(0, Math.min(predicted, fileEnd))
+          this.time = row.start + off
+          if (el.ended) {
+            // the line's sound has played to its own end (files end silent)
+            this.time = Math.max(row.end, row.start + fileEnd)
+            this.finishLineSound()
+          }
+        }
+      }
+    } else {
+      if (this.activeKey) this.finishLineSound()
+      const prev = this.time
+      let nt = prev + dt * this.rate
+      // land exactly on the next line's start: a normal start needs no seek at all
+      const nextRow = this.timed.find((r) => r.start > prev + 1e-4 && r.start <= nt && r.x.kind === 'say' && r.x.translation !== 'missing')
+      if (nextRow) nt = nextRow.start
+      this.time = nt
+      if (this.time >= this.total) {
+        this.time = this.total
+        this.playing = false
+        this.stopSound(false)
+      }
+    }
+    if (this.playing && ts - this.lastPumpCheck > 200) {
+      this.lastPumpCheck = ts
+      if (row) this.preloadNext(row)
+      if (this.voiceAvailable) this.pumpVoices()
+    }
   }
 
   // ------------------------------------------------------------ transport
@@ -384,7 +594,7 @@ export class SceneEngine {
       this.playing = false
     } else {
       this.playing = false
-      this.audio.pause()
+      this.stopSound(true)
     }
     this.notify()
   }
@@ -404,21 +614,41 @@ export class SceneEngine {
       this.afterTime()
       return
     }
+    if (this.playing) this.stopSound(true)
     this.time = Math.max(0, Math.min(this.total, t))
     this.afterTime()
   }
 
   afterTime() {
-    if (this.playing) this.syncAudio(true)
     this.updateActive(true)
     this.notify()
     this.draw()
   }
 
+  setWords(verdicts: Record<string, Verdict>, wording: Record<string, Wording>, agent?: string) {
+    this.verdicts = verdicts
+    this.wording = wording
+    if (agent != null) this.agent = agent
+    this.recompute(true)
+    this.updateActive(true)
+    this.draw()
+  }
+
   setRate(r: number) {
     this.rate = r
-    if (this.filmMode) { if (this.dom?.film) this.dom.film.playbackRate = r }
-    else { this.audio.playbackRate = r; this.scrubAudio.playbackRate = r }
+    if (this.filmMode) {
+      const v = this.dom?.film
+      if (v) { v.preservesPitch = true; v.playbackRate = r }
+    } else {
+      for (const a of this.audioEls) { a.preservesPitch = true; a.playbackRate = r }
+      this.scrubAudio.playbackRate = r
+      // keep the playhead where it is: anchor the smoothed sound clock again at the new speed
+      const el = this.activeEl
+      if (this.activeKey && !el.paused) {
+        this.audioAnchorAudio = el.currentTime || 0
+        this.audioAnchorPerf = performance.now()
+      }
+    }
     this.notify()
   }
 
@@ -528,7 +758,7 @@ export class SceneEngine {
     if (!this.filmRows.length) return []
     const rows = this.shots
     const out: T.NoteMark[] = []
-    for (const m of T.noteMarks(this.ctx(), this.notes)) {
+    for (const m of this.marksCache) {
       const a = rows.find((x) => m.t >= x.t - 0.01 && m.t < x.end + 0.01) || rows.at(-1)
       const fr = a && this.filmRows.find((r) => r.cellId === String(a.s.id))
       if (!fr || !a) continue
@@ -576,7 +806,6 @@ export class SceneEngine {
       this.shapes.set(key, made)
       this.voiceNotice = ''
       this.recompute(true)
-      if (this.playing) this.syncAudio(true)
       this.draw()
     } catch (e) {
       if (this.destroyed) return
@@ -590,34 +819,6 @@ export class SceneEngine {
       this.notify()
     }
     if (this.playing && !this.destroyed) this.pumpVoices()
-  }
-
-  syncAudio(forceSeek = false) {
-    if (this.filmMode) return
-    const t = this.time
-    const row = this.timed.find((r) => t >= r.start - 1e-4 && t < r.end)
-    const say = row && row.x.kind === 'say' && row.x.translation !== 'missing'
-    const key = row && say ? T.voiceKey(T.nowSaid(row.x, this.wording, this.verdicts)) : ''
-    const made = key ? this.shapes.get(key) : null
-    if (!row || !made || !made.url) {
-      if (!this.audio.paused) this.audio.pause()
-      return
-    }
-    const offset = Math.max(0, Math.min(made.dur - 0.01, t - row.start))
-    this.audio.playbackRate = this.rate
-    if (this.audio.dataset.key !== key || this.audio.src !== made.url) {
-      this.audio.dataset.key = key
-      this.audio.src = made.url
-      this.audio.currentTime = 0
-      const setOff = () => { try { this.audio.currentTime = offset } catch { /* ignore */ } }
-      if (this.audio.readyState >= 1) setOff()
-      else this.audio.addEventListener('loadedmetadata', setOff, { once: true })
-    } else if (forceSeek || Math.abs(this.audio.currentTime - offset) > 0.18) {
-      if (!this.audio.seeking) { try { this.audio.currentTime = offset } catch { /* ignore */ } }
-    }
-    if (this.playing) {
-      if (this.audio.paused) this.audio.play().catch(() => { /* the browser may ask for a tap */ })
-    } else if (!this.audio.paused) this.audio.pause()
   }
 
   scrubHush() {
@@ -738,7 +939,6 @@ export class SceneEngine {
     this.raf = requestAnimationFrame(this.loop)
     this.frameTimes.push(ts)
     while (this.frameTimes.length > 120 && this.frameTimes[0] < ts - 2000) this.frameTimes.shift()
-    this.onFrame?.(ts)
     const dt = Math.min(0.1, (ts - this.lastNow) / 1000)
     this.lastNow = ts
     if (this.filmMode) {
@@ -754,27 +954,11 @@ export class SceneEngine {
       this.updateTimeLabel(t)
       this.draw()
       this.notify()
+      this.onFrame?.(ts)
       return
     }
     if (this.playing) {
-      const row = this.timed.find((r) => this.time >= r.start - 1e-4 && this.time < r.end)
-      const say = row && row.x.kind === 'say' && row.x.translation !== 'missing'
-      const key = row && say ? T.voiceKey(T.nowSaid(row.x, this.wording, this.verdicts)) : ''
-      const made = key ? this.shapes.get(key) : null
-      const waiting = !!(say && !made?.url)
-      if (waiting) {
-        if (this.voiceAvailable) this.pumpVoices()
-      } else {
-        this.time += dt * this.rate
-        if (this.time >= this.total) {
-          this.time = this.total
-          this.playing = false
-          this.audio.pause()
-        }
-      }
-      this.syncAudio(!waiting)
-    } else if (!this.audio.paused) {
-      this.audio.pause()
+      this.syncSound(ts, dt)
     }
     const t = this.time
     this.renderBoardFrame(t)
@@ -782,6 +966,7 @@ export class SceneEngine {
     this.updateTimeLabel(t)
     this.draw()
     this.notify()
+    this.onFrame?.(ts)
   }
 
   updateTimeLabel(t: number) {
@@ -875,9 +1060,9 @@ export class SceneEngine {
   }
 
   ensureClip(name: string, t: number) {
-    if (!this.clipArmed) return
+    if (!this.clipArmed || !name) return
     const ctx = this.ctx()
-    const ranges = T.clipRanges(ctx)
+    const ranges = this.clipRangesCache.length ? this.clipRangesCache : T.clipRanges(ctx)
     const r = ranges.find((x) => t >= x.base - 6 && t <= x.end + 2)
     if (!r) return
     const v = this.dom?.clip
@@ -913,7 +1098,7 @@ export class SceneEngine {
     const a = T.shotNow(this.shots, t)
     if (!a) return
     const sid = String(a.s.id)
-    this.ensureClip(a.s.clip || '', t)
+    if (a.s.clip) this.ensureClip(a.s.clip, t)
     const files = a.s.images || []
     const k = T.pictureIndex(a, t)
     const token = k >= 0 ? T.displayToken(a, k) : ''
@@ -921,7 +1106,7 @@ export class SceneEngine {
     const clip = this.dom?.clip
     let clipReady = false
     if (a.s.clip && clip) {
-      const ranges = T.clipRanges(this.ctx())
+      const ranges = this.clipRangesCache.length ? this.clipRangesCache : T.clipRanges(this.ctx())
       const range = ranges.find((r) => r.id === (a.s.clip_base || a.s.id) && r.name === a.s.clip)
       if (range && clip.dataset.name === range.name && clip.readyState >= 2 && !clip.error) {
         clipReady = true
@@ -963,169 +1148,9 @@ export class SceneEngine {
     }
   }
 
-  applyCamera(a: T.TimedShot, t: number) {
-    const img = this.imgEl
-    const clip = this.dom?.clip
-    const clear = () => {
-      if (img && img.style.transform) { img.style.transform = ''; img.style.transformOrigin = '' }
-      if (clip && clip.style.transform) { clip.style.transform = ''; clip.style.transformOrigin = '' }
-    }
-    const s = a.s, cam = s.camera
-    if (!this.playing || !cam || !cam.from || !cam.to || cam.move === 'hold') { clear(); return }
-    const dur = Math.max(0.01, (cam.at?.[1] ?? (a.end - a.t)) - (cam.at?.[0] ?? 0))
-    const local = (t - a.t) - (cam.at?.[0] ?? 0)
-    let p = Math.max(0, Math.min(1, local / dur))
-    if (cam.ease === 'in-out') p = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2
-    const A = cam.from, B = cam.to
-    const mix = (i: number) => (+A[i] || 0) + ((+B[i] || 0) - (+A[i] || 0)) * p
-    const x = mix(0), y = mix(1), w = Math.max(0.01, mix(2)), h = Math.max(0.01, mix(3))
-    const tr = `translate(${(-x / w) * 100}%, ${(-y / h) * 100}%) scale(${1 / w}, ${1 / h})`
-    for (const e of [img, clip]) {
-      if (!e) continue
-      e.style.transformOrigin = '0 0'
-      e.style.transform = tr
-    }
-  }
+  applyCamera(a: T.TimedShot, t: number) { applyCameraOn(this, a, t) }
 
-  // ------------------------------------------------------------ signs (direction notes) drawn over the picture
-  drawDir(a: T.TimedShot | null) {
-    const svg = this.dom?.svg
-    if (!svg) return
-    while (svg.firstChild) svg.removeChild(svg.firstChild)
-    const on = !this.filmMode && this.dirOn && !this.playing && !!a
-    if (!on || !a) { svg.style.display = 'none'; return }
-    const s = a.s
-    const stage = this.dom!.stage
-    const w = stage.clientWidth, h = stage.clientHeight
-    if (!w || !h) { svg.style.display = 'none'; return }
-    svg.style.display = 'block'
-    svg.setAttribute('viewBox', `0 0 ${w} ${h}`)
-    const r = { x: 0, y: 0, w, h }
-    const P = (x: number, y: number): [number, number] => [r.x + (+x || 0) * r.w, r.y + (+y || 0) * r.h]
-    const fs = Math.max(10, Math.min(15, Math.min(r.w, r.h) * 0.026))
-    const chip = (x: number, y: number, text: string, color = '#fff', bg = 'rgba(18,18,20,.82)', align: 'left' | 'right' | 'center' = 'left', parent: Element = svg): [number, number, number, number] => {
-      const pad = fs * 0.5, cw = text.length * fs * 0.56 + pad * 2, ch = fs * 1.55
-      let px = x, py = y
-      if (align === 'right') px -= cw; else if (align === 'center') px -= cw / 2
-      px = Math.max(r.x + 4, Math.min(r.x + r.w - cw - 4, px))
-      py = Math.max(r.y + 4, Math.min(r.y + r.h - ch - 4, py))
-      parent.append(svgEl('rect', { x: px, y: py, width: cw, height: ch, rx: 4, fill: bg }))
-      const t = svgEl('text', { x: px + pad, y: py + ch * 0.7, fill: color, 'font-size': fs, 'font-family': 'system-ui, sans-serif', 'font-weight': 600 })
-      t.textContent = text
-      parent.append(t)
-      return [px, py, cw, ch]
-    }
-    const head = (x1: number, y1: number, x2: number, y2: number, color: string, width = 2.6, dash = '', parent: Element = svg, hl = Math.max(9, fs * 0.65)) => {
-      if (Math.hypot(x2 - x1, y2 - y1) < 2) return
-      const ang = Math.atan2(y2 - y1, x2 - x1)
-      const bx = x2 - Math.cos(ang) * hl, by = y2 - Math.sin(ang) * hl
-      const line = (col: string, lw: number) => svgEl('line', { x1, y1, x2: bx, y2: by, stroke: col, 'stroke-width': lw, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) })
-      parent.append(line('rgba(255,255,255,.9)', width + 2.4), line(color, width))
-      const nx = -Math.sin(ang), ny = Math.cos(ang), hw = hl * 0.46
-      const pts: [number, number][] = [[x2, y2], [bx + nx * hw, by + ny * hw], [bx - nx * hw, by - ny * hw]]
-      parent.append(svgEl('polygon', { points: pts.map((p) => p.map((v) => +v.toFixed(1)).join(',')).join(' '), fill: color, stroke: 'rgba(255,255,255,.95)', 'stroke-width': 1.5 }))
-    }
-    const cam = s.camera
-    if (cam && cam.from && cam.to && cam.move !== 'hold') {
-      const A = cam.from, B = cam.to
-      const fr = (arr: number[]) => [r.x + arr[0] * r.w, r.y + arr[1] * r.h, arr[2] * r.w, arr[3] * r.h]
-      for (const [arr, strong] of [[A, true], [B, false]] as [number[], boolean][]) {
-        if (!arr) continue
-        const [x, y, cw, ch] = fr(arr)
-        const col = strong ? '#3AD1FF' : 'rgba(58,209,255,.55)'
-        const rect = (stroke: string, sw: number) => svgEl('rect', { x, y, width: cw, height: ch, fill: 'none', stroke, 'stroke-width': sw, 'stroke-dasharray': strong ? `${fs * 0.6} ${fs * 0.4}` : `${fs * 0.3} ${fs * 0.4}`, rx: 2 })
-        svg.append(rect('rgba(255,255,255,.85)', strong ? 4.2 : 3), rect(col, strong ? 2.4 : 1.5))
-      }
-      for (const [cx, cy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        const ax = r.x + (A[0] + cx * A[2]) * r.w, ay = r.y + (A[1] + cy * A[3]) * r.h
-        const bx = r.x + (B[0] + cx * B[2]) * r.w, by = r.y + (B[1] + cy * B[3]) * r.h
-        head(ax, ay, bx, by, '#3AD1FF', 2.2)
-      }
-    }
-    const layerY = (l: { what?: string; speed?: number; to?: string }, i: number) => {
-      const t = String(l.what || '').toLowerCase()
-      let y = 0.58
-      if (/(water|lake|river|sea|wave|rapids|stream|white water|reflection|hull)/.test(t)) y = 0.78
-      else if (/(hill|mountain|mist|cloud|sky|rain|forest|tree|roof|horizon|far)/.test(t)) y = 0.31
-      else if (/(ground|earth|road|path|floor|bank|grass|field|gravel|shore)/.test(t)) y = 0.72
-      else if (/(fire|smoke|lamp|light|ember)/.test(t)) y = 0.52
-      return Math.max(0.12, Math.min(0.88, y + (i % 2 ? 0.08 : 0) - (i > 2 ? 0.06 : 0)))
-    }
-    const placed: number[][] = []
-    const overlaps = (a2: number[], b: number[], m = 4) => !(a2[0] + a2[2] + m <= b[0] || b[0] + b[2] + m <= a2[0] || a2[1] + a2[3] + m <= b[1] || b[1] + b[3] + m <= a2[1])
-    const figureWords = /\b(anya|grandmother|grandfather|father|mother|uncle|aunt|sister|brother|man|woman|boy|girl|baby|child|children|people|person|figure|someone|soldier|men|women|villager|boatman|she|he|they|him|her)\b/i
-    const placeMoveLabel = (text: string, x1: number, y1: number, x2: number, y2: number, isFigure: boolean) => {
-      const pad = fs * 0.5, cw = text.length * fs * 0.56 + pad * 2, ch = fs * 1.55
-      const ang = Math.atan2(y2 - y1, x2 - x1), cx0 = Math.cos(ang), sy0 = Math.sin(ang)
-      const away = [-cx0, -sy0], p1 = [-sy0, cx0], p2 = [sy0, -cx0]
-      const dirs = [away, p1, p2, [away[0] * 0.7 + p1[0] * 0.7, away[1] * 0.7 + p1[1] * 0.7], [away[0] * 0.7 + p2[0] * 0.7, away[1] * 0.7 + p2[1] * 0.7], [p1[0] * 0.7 + cx0 * 0.7, p1[1] * 0.7 + sy0 * 0.7], [p2[0] * 0.7 + cx0 * 0.7, p2[1] * 0.7 + sy0 * 0.7]]
-      const gaps = isFigure ? [50, 66, 84, 102, 118] : [12, 20, 32, 45, 110, 120]
-      for (const gap of gaps) for (const [dx, dy] of dirs) {
-        const len = Math.hypot(dx, dy)
-        if (len < 0.2) continue
-        const nx = dx / len, ny = dy / len, ext = Math.abs(nx) * cw / 2 + Math.abs(ny) * ch / 2
-        const cx = x1 + nx * (gap + ext), cy = y1 + ny * (gap + ext), box = [cx - cw / 2, cy - ch / 2, cw, ch]
-        if (box[0] < r.x + 4 || box[1] < r.y + 4 || box[0] + cw > r.x + r.w - 4 || box[1] + ch > r.y + r.h - 4) continue
-        if (placed.some((b) => overlaps(box, b))) continue
-        placed.push(box)
-        return { box, gap }
-      }
-      const cx = Math.max(r.x + 4 + cw / 2, Math.min(r.x + r.w - 4 - cw / 2, x1 + 16)), cy = Math.max(r.y + 4 + ch / 2, Math.min(r.y + r.h - 4 - ch / 2, y1))
-      const box = [cx - cw / 2, cy - ch / 2, cw, ch]
-      placed.push(box)
-      return { box, gap: 16 }
-    }
-    for (const m of s.moves || []) {
-      if (!m || !m.from || !m.to) continue
-      const [x1, y1] = P(m.from[0], m.from[1]), [x2, y2] = P(m.to[0], m.to[1])
-      const g = svgEl('g')
-      const ttl = svgEl('title')
-      ttl.textContent = [m.who, m.how].filter(Boolean).join(': ') || 'start'
-      g.append(ttl)
-      head(x1, y1, x2, y2, '#FF4D3A', 3.4, '', g, 18)
-      g.append(svgEl('circle', { cx: x1, cy: y1, r: 4.5, fill: '#FF4D3A', stroke: '#fff', 'stroke-width': 1.5 }))
-      const dur = Math.max(0, (+(m.at?.[1] ?? 0)) - (+(m.at?.[0] ?? 0)))
-      const text = `start${dur > 0 ? ` · ${dur.toFixed(1)} s` : ''}`
-      const isFigure = figureWords.test(String(m.who || ''))
-      const { box, gap } = placeMoveLabel(text, x1, y1, x2, y2, isFigure)
-      chip(box[0], box[1], text, '#fff', 'rgba(255,77,58,.92)', 'left', g)
-      if (isFigure || gap > 26) {
-        const ex = Math.max(box[0], Math.min(box[0] + box[2], x1))
-        const ey = Math.max(box[1], Math.min(box[1] + box[3], y1))
-        const seg = (col: string, lw: number) => svgEl('line', { x1: ex, y1: ey, x2: x1, y2: y1, stroke: col, 'stroke-width': lw, 'stroke-linecap': 'round' })
-        g.append(seg('rgba(255,255,255,.75)', 2.6), seg('#74777c', 1.2))
-      }
-      svg.append(g)
-    }
-    ;(s.layers || []).forEach((l, i) => {
-      if (!l) return
-      const dir = String(l.to || 'right').toLowerCase()
-      const sp = `${l.what || ''} ${l.speed != null ? `${l.speed} %/s` : ''}`.trim()
-      const pad = fs * 0.5, tw = sp.length * fs * 0.56 + pad * 2, th = fs * 1.55, margin = 8, ahl = Math.max(8, fs * 0.55)
-      if (dir === 'left' || dir === 'right') {
-        const y = r.y + r.h * layerY(l, i)
-        const right = dir === 'right'
-        const bx = right ? r.x + r.w - margin - tw : r.x + margin
-        const by = Math.max(r.y + margin, Math.min(r.y + r.h - margin - th, y - th / 2))
-        const cy = by + th / 2, ar = Math.max(16, fs * 1.4)
-        chip(bx, by, sp, '#fff', 'rgba(18,18,20,.82)', 'left')
-        if (right) head(bx - ar - 4, cy, bx - 4, cy, '#FFD23F', 2.2, '', svg, ahl)
-        else head(bx + tw + 4, cy, bx + tw + ar + 4, cy, '#FFD23F', 2.2, '', svg, ahl)
-      } else if (dir === 'up' || dir === 'down') {
-        const down = dir === 'down'
-        const x = r.x + r.w * (0.18 + 0.16 * (i % 4))
-        const bx = Math.max(r.x + margin, Math.min(r.x + r.w - margin - tw - 24, x - tw / 2))
-        const by = down ? r.y + r.h - margin - th : r.y + margin
-        const cy = by + th / 2, ar = Math.max(16, fs * 1.4), ax = bx + tw + 8
-        chip(bx, by, sp, '#fff', 'rgba(18,18,20,.82)', 'left')
-        if (down) head(ax, cy - ar / 2, ax, cy + ar / 2, '#FFD23F', 2.2, '', svg, ahl)
-        else head(ax, cy + ar / 2, ax, cy - ar / 2, '#FFD23F', 2.2, '', svg, ahl)
-      }
-    })
-    const dur = Number(a.end - a.t) || Number(s.secs) || 0
-    const parts = [s.size, s.angle, s.lens, cam?.move, dur ? `${dur.toFixed(1)} s` : ''].map((v) => String(v || '').trim()).filter(Boolean)
-    if (parts.length) chip(r.x + fs * 0.7, r.y + r.h - fs * 2.25, parts.join(' · '), '#fff', 'rgba(18,18,20,.82)')
-  }
+  drawDir(a: T.TimedShot | null) { drawDirOn(this, a) }
 
   // ------------------------------------------------------------ timeline drawing (every frame, outside React)
   draw() {
@@ -1143,97 +1168,9 @@ export class SceneEngine {
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
-    const cs = getComputedStyle(document.documentElement)
-    const v = (n: string) => cs.getPropertyValue(n).trim()
-    const ink = v('--text'), fill = v('--fill'), muted = v('--muted'), acc = v('--accent')
-    const PAD = 6
-    const X = (t: number) => PAD + (Math.max(0, Math.min(d, t)) / d) * (w - 2 * PAD)
-    const head = this.filmMode ? this.filmTime() : this.time
-    const px = X(head)
-    g.fillStyle = muted
-    g.globalAlpha = 0.45
-    if (this.filmMode) { for (const r of this.filmRows) g.fillRect(Math.round(X(r.start)), 0, 1, 5) }
-    else { for (const a of this.shots) g.fillRect(Math.round(X(a.t)), 0, 1, 5) }
-    g.globalAlpha = 1
-    const mid = h / 2, amp = Math.max(10, h / 2 - 2)
-    const bar = (x: number, val: number) => {
-      const a = Math.max(1, Math.min(1, val) * amp)
-      g.fillStyle = ink
-      g.globalAlpha = x <= px ? 0.95 : 0.26
-      g.fillRect(x, mid - a, 1.5, a * 2)
-    }
-    if (this.filmMode) {
-      const pk = this.filmWave?.peaks || []
-      const rate = this.filmWave?.rate || 20
-      if (pk.length) {
-        let mx = 0
-        for (const p of pk) if (p > mx) mx = p
-        if (mx <= 0) mx = 1
-        for (let x = Math.floor(PAD); x < w - PAD; x += 2) {
-          const ta = ((x - PAD) / (w - 2 * PAD)) * d, tb = ((x + 2 - PAD) / (w - 2 * PAD)) * d
-          const k0 = Math.max(0, Math.floor(ta * rate)), k1 = Math.min(pk.length, Math.max(k0 + 1, Math.ceil(tb * rate)))
-          let p = 0
-          for (let k = k0; k < k1; k++) p = Math.max(p, pk[k] || 0)
-          bar(x, p / mx)
-        }
-      }
-    } else {
-      let pmax = 0
-      const peaksOf: { t0: number; dur: number; peaks: number[] | null }[] = []
-      for (const r of this.timed) {
-        if (r.x.kind !== 'say' || r.x.translation === 'missing') continue
-        const made = this.shapes.get(T.voiceKey(T.nowSaid(r.x, this.wording, this.verdicts)))
-        const peaks = made?.peaks || null
-        if (peaks) for (const p of peaks) if (p > pmax) pmax = p
-        peaksOf.push({ t0: r.start, dur: r.dur, peaks })
-      }
-      if (pmax <= 0) pmax = 1
-      for (const s of peaksOf) {
-        const x0 = X(s.t0), x1 = X(s.t0 + s.dur)
-        if (x1 < PAD || x0 > w - PAD) continue
-        if (!s.peaks) {
-          g.fillStyle = fill
-          g.fillRect(Math.max(PAD, x0), mid - 1, Math.max(1, Math.min(w - PAD, x1) - Math.max(PAD, x0) - 1), 2)
-          continue
-        }
-        const xa = Math.max(PAD, Math.floor(x0)), xb = Math.min(w - PAD, x1)
-        for (let x = xa; x < xb; x += 2) {
-          const ta = ((x - PAD) / (w - 2 * PAD)) * d, tb = ((x + 2 - PAD) / (w - 2 * PAD)) * d
-          const k0 = Math.max(0, Math.floor(((ta - s.t0) / s.dur) * s.peaks.length))
-          const k1 = Math.min(s.peaks.length, Math.max(k0 + 1, Math.ceil(((tb - s.t0) / s.dur) * s.peaks.length)))
-          let p = 0
-          for (let k = k0; k < k1; k++) p = Math.max(p, s.peaks[k])
-          bar(x, p / pmax)
-        }
-      }
-    }
-    g.globalAlpha = 1
-    this.barMarks = []
-    const marks = this.filmMode ? this.filmNoteMarks() : T.noteMarks(this.ctx(), this.notes)
-    for (const m of marks) {
-      const x = X(m.t), y = 7
-      if (x < PAD - 6 || x > w - PAD + 6) continue
-      const col = NOTE_COLOUR(m.n)
-      const full = m.n.status === 'open' || m.n.status === 'still_there'
-      g.globalAlpha = m.gone ? 0.5 : 1
-      g.beginPath()
-      g.arc(x, y, this.openLineId != null && m.n.line_id === this.openLineId ? 4.5 : 3.5, 0, Math.PI * 2)
-      g.lineWidth = 1.4
-      if (full) { g.fillStyle = col; g.fill() } else { g.strokeStyle = col; g.stroke() }
-      g.globalAlpha = 1
-      this.barMarks.push({ x, y, n: m.n, t: m.t })
-    }
-    g.fillStyle = acc
-    g.fillRect(px - 1, 0, 2, h)
-    g.beginPath()
-    g.moveTo(px - 5, 0)
-    g.lineTo(px + 5, 0)
-    g.lineTo(px + 5, 5)
-    g.lineTo(px, 10)
-    g.lineTo(px - 5, 5)
-    g.closePath()
-    g.fill()
+    drawWaveform(this, g, w, h, d)
   }
+
 
   // measured, for the report: frames in the last second and the longest gap
   frameStats() {
