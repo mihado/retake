@@ -23,7 +23,7 @@
       whatPh: 'What should change here?', end: 'end', closeAsk: 'Close', fitAll: 'Fit', foldTitle: 'Hide or show the notes (S)', filmTop: 'Watch the film', playAll: 'Play all from here', playAllTop: 'Play all', needsHead: 'Needs your answer', questionsHead: 'Open story questions',
       film: 'Film', openFilm: 'Open the film', answered: 'Answered', change: 'change', notesLine: (a, b, c) => `${a} note${a === 1 ? '' : 's'}${b ? `: ${b} to do` : ''}${c ? `${b ? ', ' : ': '}${c} fixed, check them` : ''}`,
       loadingV: (v) => `Loading v${v}…`, failedV: (v) => `Can't load v${v}`,
-      earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', notSent: (n) => `${n} note${n === 1 ? '' : 's'} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', tried: 'heard, not chosen', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', script: (n) => `Script · ${n} lines`, newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
+      earlier: (n) => `${n} earlier`, fewer: 'fewer', keptUnsent: 'Kept. Not sent yet.', discard: 'Discard', why: 'Why (optional)', bringBack: 'Bring back', s_discarded: 'discarded', discardedN: (n) => `Discarded (${n})`, sendNow: 'Send now', addQueue: 'Add to queue', queueWord: 'Queue', notSent: (n) => `${n} note${n === 1 ? '' : 's'} not sent`, send: 'Send', waitingMark: 'not sent', sentRound: (r, n) => `Sent · round ${r}, ${n} items`, sentBut: (r, n, f) => `Round ${r}: ${n} sent, ${f} could not be`, qKind: { discard: 'discard', verdict: 'verdict', answer: 'answer', choose: 'choice', wording: 'words', tried: 'heard, not chosen', status: 'state', note: 'note', reply: 'reply' }, whichWords: 'Which words?', whichPictures: 'Which pictures?', theBoard: 'The board', script: (n) => `Script · ${n} lines`, newAnswer: 'new answer', noteNo: (n) => `note ${n}`, atTime: (t) => `at ${t}`, playOne: 'Play', backThere: '‹ back to the line', newApp: "There's a new version of this page: reload", reload: 'Reload',
       s_open: 'Open', s_fixed: 'Fixed, check it', s_approved: 'Approved', s_still_there: 'Still there',
       approve: 'Approve', stillThere: 'Still there', markFixed: 'Mark fixed', reopen: 'Reopen', reply: 'Reply', send: 'Send', replyPh: 'Write a reply',
       checkFixes: (n) => `Check ${n} fix${n === 1 ? '' : 'es'}`, checking: (i, n) => `Checking fix ${i} of ${n}`, playHere: 'Play here', skip: 'Skip', stop: 'Stop', compareAB: 'Before ⇄ now',
@@ -52,7 +52,7 @@
       whatPh: 'O que mudar aqui?', end: 'fim', closeAsk: 'Fechar', fitAll: 'Tudo', foldTitle: 'Esconder ou mostrar as notas (S)', filmTop: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTop: 'Reproduzir tudo', needsHead: 'Precisa da sua resposta', questionsHead: 'Perguntas abertas da história',
       film: 'Filme', openFilm: 'Abrir o filme', answered: 'Respondidas', change: 'mudar', notesLine: (a, b, c) => `${a} nota${a === 1 ? '' : 's'}${b ? `: ${b} a fazer` : ''}${c ? `${b ? ', ' : ': '}${c} corrigidas, confira` : ''}`,
       loadingV: (v) => `Carregando v${v}…`, failedV: (v) => `Não consegui carregar a v${v}`,
-      earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', notSent: (n) => `${n} nota${n === 1 ? '' : 's'} não enviada${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', tried: 'ouvido, não escolhido', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', script: (n) => `Texto · ${n} falas`, newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
+      earlier: (n) => `${n} anteriores`, fewer: 'menos', keptUnsent: 'Guardado. Ainda não enviado.', discard: 'Descartar', why: 'Por quê (opcional)', bringBack: 'Trazer de volta', s_discarded: 'descartado', discardedN: (n) => `Descartados (${n})`, sendNow: 'Enviar agora', addQueue: 'Pôr na fila', queueWord: 'Fila', notSent: (n) => `${n} nota${n === 1 ? '' : 's'} não enviada${n === 1 ? '' : 's'}`, send: 'Enviar', waitingMark: 'não enviado', sentRound: (r, n) => `Enviado · rodada ${r}, ${n} itens`, sentBut: (r, n, f) => `Rodada ${r}: ${n} enviados, ${f} não deu`, qKind: { discard: 'descartar', verdict: 'veredito', answer: 'resposta', choose: 'escolha', wording: 'texto', tried: 'ouvido, não escolhido', status: 'estado', note: 'nota', reply: 'resposta' }, whichWords: 'Qual texto?', whichPictures: 'Quais imagens?', theBoard: 'O quadro', script: (n) => `Texto · ${n} falas`, newAnswer: 'resposta nova', noteNo: (n) => `nota ${n}`, atTime: (t) => `em ${t}`, playOne: 'Tocar', backThere: '‹ voltar à linha', newApp: 'Há uma versão nova desta página: recarregue', reload: 'Recarregar',
       s_open: 'Aberta', s_fixed: 'Corrigida, confira', s_approved: 'Aprovada', s_still_there: 'Ainda está lá',
       approve: 'Aprovar', stillThere: 'Ainda está lá', markFixed: 'Marcar corrigida', reopen: 'Reabrir', reply: 'Responder', send: 'Enviar', replyPh: 'Escreva uma resposta',
       checkFixes: (n) => `Conferir ${n} correç${n === 1 ? 'ão' : 'ões'}`, checking: (i, n) => `Conferindo correção ${i} de ${n}`, playHere: 'Tocar aqui', skip: 'Pular', stop: 'Sair', compareAB: 'Antes ⇄ agora',
@@ -635,17 +635,14 @@
     $('lead').hidden = true;
     $('listEmpty').hidden = !!(inbox.film?.parts?.length || (inbox.items || []).length || (inbox.older || []).length || inbox.main || (inbox.asks || []).length);
   }
-  const closed = (() => { try { return JSON.parse(localStorage.getItem('retake-ask-closed')) || {}; } catch { return {}; } })();
   function renderAsk() {
     const r = video && rowOf(video.id), el = $('ask');
-    el.hidden = !r || (!r.text && !r.choices.length) || closed[video.id] === video.latest; if (el.hidden) return;
+    el.hidden = !r || (!r.text && !r.choices.length); if (el.hidden) return;      // no ✕: it hid the question for good, and looked like Discard (Minh, 1 January)
     const open = el.classList.contains('open') && el.dataset.of === video.id;
     el.className = 'ask card' + (open ? ' open' : ''); el.dataset.of = video.id;
     const words = document.createElement('div'); words.className = 'words'; words.textContent = r.text; words.title = r.text;
     words.onclick = () => el.classList.toggle('open');
-    const x = document.createElement('button'); x.className = 'shut'; x.innerHTML = X_ICON; x.title = W.closeAsk; x.setAttribute('aria-label', W.closeAsk);
-    x.onclick = () => { closed[video.id] = video.latest; try { localStorage.setItem('retake-ask-closed', JSON.stringify(closed)); } catch {} el.hidden = true; };
-    el.replaceChildren(words, x);
+    el.replaceChildren(words);
     if (r.choices.length) el.append(choiceButtons(r, true));
   }
   function showHome() {
@@ -917,9 +914,14 @@
   const WAYS = [];      // pairs of buttons to keep labelled
   function paintWays() {
     for (const [main, alt, label] of WAYS) {
-      const q = mainWay() === 'queue';
-      if (!editing) label.textContent = q ? W.addQueue : W.sendNow;
-      alt.textContent = q ? W.sendNow : W.addQueue;
+      // always in the same place: [Queue] [↑]. The filled one is what ⌘↵ does
+      const q = mainWay() === 'queue', plain = main.id === 'add' && editing;
+      for (const [btn, word, way] of [[main, label, q ? 'queue' : 'now'], [alt, alt, q ? 'now' : 'queue']]) {
+        btn.classList.toggle('way-queue', !plain && way === 'queue'); btn.classList.toggle('way-now', !plain && way === 'now');
+        if (plain) { btn.removeAttribute('aria-label'); btn.title = ''; continue; }
+        word.textContent = way === 'queue' ? W.queueWord : '↑';
+        btn.title = `${way === 'queue' ? W.addQueue : W.sendNow} (${btn === main ? '⌘↵' : '⌘⇧↵'})`; btn.setAttribute('aria-label', way === 'queue' ? W.addQueue : W.sendNow);
+      }
     }
   }
   function ways(main, alt, label, run) {
@@ -1370,14 +1372,14 @@
   let editing = null;
   function stopEditing() {
     if (editing == null) return;
-    editing = null; txt.value = ''; $('editChip').hidden = true; $('addWord').textContent = W.add; txt.style.height = ''; updateAdd();
+    editing = null; txt.value = ''; $('editChip').hidden = true; $('addWord').textContent = W.add; txt.style.height = ''; updateAdd(); paintWays();
   }
   async function startEdit(n) {
     tour = null; setCompare(null);
     if (n.version !== ver.v) { location.hash = `#/${video.id}/v${n.version}`; setVersion(n.version, false); }
     clearDraft(); editing = n.id; selected = null; hidePoster();
     txt.value = n.text; draft = { pin: n.pin ? [...n.pin] : null, shapes: JSON.parse(JSON.stringify(n.drawing || [])) };
-    $('addWord').textContent = W.saveChange;
+    $('addWord').textContent = W.saveChange; paintWays();
     chip($('editChip'), W.changing(n.id), () => { clearDraft(); render(); });
     refreshDraft(); grow();
     const go = () => seekTo(T.mid(n.t, fps()));

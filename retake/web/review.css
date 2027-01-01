@@ -1153,15 +1153,15 @@ body.reviewing .top .heading h1 { white-space: nowrap; overflow: hidden; text-ov
 /* ---------- tools column (left, 52 px, always visible); phone: slim row under the bar ---------- */
 .toolcol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .toolcol[hidden] { display: none !important; }
-.tcol-tb { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); background: transparent; border: 1px solid transparent; flex: none; }
-.tcol-tb svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tcol-tb { padding: 0; width: 32px; height: 32px; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--muted); background: transparent; border: 1px solid transparent; flex: none; }
+.tcol-tb svg { margin: 0; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tcol-tb:hover { background: var(--fill); color: var(--text); }
 .tcol-tb.on { background: var(--ink); color: var(--ink-text); border-color: transparent; }
-.tcol-sw { width: 24px; height: 24px; border-radius: 50%; background: var(--c); border: 2px solid transparent; margin: 4px 0; flex: none; }
+.tcol-sw { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 2px solid transparent; margin: 3px 0; flex: none; }
 .tcol-sw.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
-.tcol-sep { width: 28px; height: 1px; background: var(--hairline); margin: 2px 0; flex: none; }
+.tcol-sep { width: 20px; height: 1px; background: var(--hairline); margin: 2px 0; flex: none; }
 @media (min-width: 901px) {
-  #toolcol { position: fixed; left: 0; top: 48px; bottom: 0; width: 52px; z-index: 35; background: var(--surface); border-right: 1px solid var(--hairline); padding: 10px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+  #toolcol { position: fixed; left: 8px; top: 52px; max-height: calc(100dvh - 60px); width: 44px; z-index: 35; background: var(--surface); border: 1px solid var(--hairline); border-radius: 22px; padding: 6px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
   body.reviewing:has(#toolcol:not([hidden])) .review { padding-left: 60px; }
 }
 @media (max-width: 900px) {
@@ -1238,6 +1238,33 @@ header.top.scene-head #sceneMenuBtn { order: 6; }
 #scriptView.scene .bsline .chgdiff b { color: var(--muted); font-weight: 600; }
 #scriptView.scene .bsline .chgdiff .whyline { color: var(--muted); font-size: 12px; margin-top: 2px; }
 #scriptView.scene .bsline .bsdots { margin-left: auto; }
+/* front page: all cards in a row equally high, pictures fill their frame, titles start and buttons end at the same height */
+.needcards { align-items: stretch; }
+.needcard .b { flex: 1 1 auto; justify-content: flex-start; }
+.needcard .choices { margin-top: auto; padding-top: 4px; }
+.needcard .th img, .needcard .th video { object-fit: cover; object-position: center top; }
+.needcards .needcard .b { padding: 12px 14px 14px; }
+.needcards .needcard .b > .ti { margin: 0; padding: 0; }
+.needcards .needcard { gap: 0; padding: 0; }
+/* scene header: title and changed lines are the same kind of group, one white pill with round arrows; the back button stands over the middle of the tools */
+@media (min-width: 901px) {
+  header.top.scene-head { padding-left: 14px; }
+  header.top.scene-head #sceneNav, header.top.scene-head .chg-nav, header.top.scene-head .slock { height: 32px; padding: 2px; gap: 2px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); }
+  header.top.scene-head #sceneNav .sstep, header.top.scene-head .chg-nav .chgbtn:not(.chgnow) { width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; font: 600 15px/1 var(--font); }
+  header.top.scene-head #sceneNav .sstep[hidden] { display: none; }
+  header.top.scene-head #sceneNav .snow { min-height: 26px; height: 26px; padding: 0 8px; border-radius: 999px; font: 650 14px/1.2 var(--font); }
+  header.top.scene-head #sceneNav .sstep:hover, header.top.scene-head #sceneNav .snow:hover, header.top.scene-head .chg-nav .chgbtn:hover { background: var(--fill); color: var(--text); }
+}
+@media (min-width: 901px) { body.reviewing:has(#toolcol:not([hidden])) header.top { padding-left: 14px; } }
+/* front page: no answers on a card, there's too little to judge by; the buttons are on the thing's own page */
+.needcards .needcard .choices { display: none; }
+
 
 /* an item's own question stands at the top of the right panel on its sound/script page, as on a picture page */
 .review.kind-script:not(:has(.scene)) .side #ask:not([hidden]) { display: block; }
+
+/* the two ways to send: [Queue] [up arrow], one line at any width (Minh, 1 January) */
+.way-queue { order: 1; white-space: nowrap; flex: none; } .way-now { order: 2; flex: none; }
+.btn.way-now, .side .compose .foot .btn.way-now, #sBox .foot .btn.way-now { width: 32px; min-width: 32px; padding: 0; justify-content: center; font-size: 16px; line-height: 1; }
+.way-queue kbd, .way-now kbd { display: none; }
+@media (max-width: 900px) { .btn.way-now, .side .compose .foot .btn.way-now, #sBox .foot .btn.way-now { width: 44px; min-width: 44px; } }
