@@ -2,6 +2,8 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet }
 import { useLocation } from '@tanstack/react-router'
 import { OldRedirect, SceneRoute } from './routes/ScenePage'
 import { ItemRoute } from './routes/ItemPage'
+import { FrontPage } from './routes/FrontPage'
+import { SheetsPage } from './routes/SheetsPage'
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
@@ -11,7 +13,19 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: OldRedirect,
+  component: FrontPage,
+})
+
+const sheetsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sheets',
+  component: SheetsPage,
+})
+
+const shotSheetsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shot-sheets',
+  component: SheetsPage,
 })
 
 function AnyRoute() {
@@ -39,7 +53,7 @@ const catchAll = createRoute({
   component: OldRedirect,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, sceneRoute, sceneSplatRoute, catchAll])
+const routeTree = rootRoute.addChildren([indexRoute, sheetsRoute, shotSheetsRoute, sceneRoute, sceneSplatRoute, catchAll])
 
 export const router = createRouter({
   routeTree,

@@ -157,7 +157,7 @@ TOKEN_PATH = re.compile(r'^/p/([A-Za-z0-9_-]{16,64})(/.*)?$')
 STATIC = {'grafite.css', 'timing.js', 'script.js', 'scene.js', 'review.js', 'review.css', 'icon.svg'}
 # the new page (ui/dist), cut over by kind of page: scene, clip, picture, front -> old | new
 UI_DIST = os.path.realpath(os.environ.get('RETAKE_UI') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ui', 'dist'))
-PAGE_KINDS = ('scene', 'clip', 'picture', 'front')
+PAGE_KINDS = ('scene', 'clip', 'picture', 'front', 'sheets')
 
 
 def page_settings() -> dict:
@@ -168,14 +168,19 @@ def page_settings() -> dict:
             data = json.load(fh)
         if isinstance(data, dict):
             for k in PAGE_KINDS:
-                if data.get(k) in ('old', 'new'):
-                    out[k] = data[k]
+                val = data.get(k)
+                if val not in ('old', 'new') and k == 'sheets':
+                    val = data.get('shot-sheets', data.get('shots'))
+                if val in ('old', 'new'):
+                    out[k] = val
     except (OSError, ValueError):
         pass
+    alias = {'shot-sheets': 'sheets', 'shots': 'sheets'}
     for part in os.environ.get('RETAKE_PAGES', '').split(','):
         k, _, v = part.partition('=')
-        if k.strip() in out and v.strip() in ('old', 'new'):
-            out[k.strip()] = v.strip()
+        k = alias.get(k.strip(), k.strip())
+        if k in out and v.strip() in ('old', 'new'):
+            out[k] = v.strip()
     return out
 # guest writes (notes, replies, status changes, deletes): per visitor, and for the whole link
 LIMITS = {'visitor': (30, 60.0), 'link': (120, 60.0)}
@@ -467,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             cut = json.dumps(cfg['cutover'], ensure_ascii=False).replace('<', '\\u003c')
             inj += ('<script>window.RETAKE_CUTOVER = ' + cut + ';'
                     '(function(){var C=window.RETAKE_CUTOVER;'
-                    'function kind(h){if(/^#\\/scene-/.test(h))return "scene";if(h===""||h==="#"||h==="#/")return "front";return "";}'
+                    'function kind(h){if(/^#\\/scene-/.test(h))return "scene";if(h==="#/sheets"||h.indexOf("#/sheets?")===0||h==="#/shot-sheets"||h.indexOf("#/shot-sheets?")===0)return "sheets";if(h===""||h==="#"||h==="#/")return "front";return "";}'
                     'function check(){var h=location.hash||"#/";var k=kind(h);'
                     'if(k&&C.pages&&C.pages[k]==="new"){location.replace(C.newBase+"/"+h);return true;}return false;}'
                     'if(check())return;window.addEventListener("hashchange",check);})();</script>')
@@ -655,6 +660,31 @@ class Handler(BaseHTTPRequestHandler):
                 if os.path.isfile(f):
                     return self.serve_file(f, os.path.join(root, 'smalls'), cache='public, max-age=31536000, immutable')
             return self.not_found()
+        if rest == '/api/sheets':
+            dirs = [os.path.join(p['folder'], 'review'), inbox.source()]
+            found = {}
+            for d in dirs:
+                if not d or not os.path.isdir(d):
+                    continue
+                try:
+                    names = os.listdir(d)
+                except OSError:
+                    continue
+                for name in names:
+                    if not re.fullmatch(r'sheet-.*\.jpg', name, re.I):
+                        continue
+                    path = os.path.join(d, name)
+                    if not os.path.isfile(path):
+                        continue
+                    try:
+                        st = os.stat(path)
+                    except OSError:
+                        continue
+                    old = found.get(name)
+                    if old is None or st.st_mtime > old['mtime']:
+                        found[name] = {'name': name, 'url': f'/p/{token}/sheet/{quote(name)}', 'mtime': st.st_mtime, 'size': st.st_size}
+            sheets = sorted(found.values(), key=lambda x: (-x['mtime'], x['name']))
+            return self.send_json({'sheets': sheets})
         if rest == '/api/list':
             by = self.who()[1]; key = (p['id'], p.get('folder'), by)
             with _lists_guard:
@@ -805,6 +835,14 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return self.serve_file(os.path.join(p['folder'], store.image_rel(m.group(1), int(m.group(2)))),
                                    os.path.join(p['folder'], 'review'), cache='max-age=30')
+        m = re.fullmatch(r'/sheet/(sheet-[A-Za-z0-9_.-]{1,120}\.jpg)', rest, re.I)
+        if m:
+            for d in (os.path.join(p['folder'], 'review'), inbox.source()):
+                if d:
+                    f = os.path.join(d, m.group(1))
+                    if os.path.isfile(f):
+                        return self.serve_file(f, d, cache='no-cache')
+            return self.not_found()
         return self.not_found()
 
     def scene_picture_small(self, p, sc, cell, k):

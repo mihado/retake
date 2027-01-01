@@ -1,4 +1,4 @@
-export type PageKind = 'scene' | 'clip' | 'picture' | 'front'
+export type PageKind = 'scene' | 'clip' | 'picture' | 'front' | 'sheets'
 export type RetakeConfig = {
   base: string
   title: string
@@ -24,7 +24,7 @@ function deriveBase(): string {
 export const cfg: RetakeConfig = window.RETAKE ?? {
   base: deriveBase(),
   title: 'Retake',
-  pages: { scene: 'new', clip: 'old', picture: 'old', front: 'old' },
+  pages: { scene: 'new', clip: 'old', picture: 'old', front: 'old', sheets: 'old' },
   preview: true,
 }
 
@@ -36,6 +36,7 @@ export const PAGES: Record<PageKind, string> = {
   clip: cfg.pages?.clip ?? 'old',
   picture: cfg.pages?.picture ?? 'old',
   front: cfg.pages?.front ?? 'old',
+  sheets: cfg.pages?.sheets ?? 'old',
 }
 export const OLD_BASE = (cfg.oldBase ?? BASE).replace(/\/$/, '')
 export const OLD_ENTRY = `${BASE}/old`
@@ -43,8 +44,7 @@ export const ROOT_HREF = `${BASE}/#/`
 export const NEW_BASE = (cfg.newBase ?? `${BASE}/new`).replace(/\/$/, '')
 
 export function allowNew(kind: PageKind): boolean {
-  // The preview address (/new/) shows every kind that has a new page; the front page is still the old one.
-  if (kind === 'front') return PREVIEW ? false : PAGES[kind] === 'new'
+  // The preview address (/new/) shows every kind that has a new page.
   if (PREVIEW) return true
   return PAGES[kind] === 'new'
 }
@@ -82,3 +82,10 @@ export const scriptPreviewUrl = (vid: string, token: string, hash?: string) =>
 export const clipPreviewUrl = (vid: string, name: string, hash?: string) =>
   hash ? `${BASE}/preview/clip/${hash}/${vid}/${encodeURIComponent(name)}`
     : `${BASE}/clip/${vid}/${encodeURIComponent(name)}`
+
+export const smallUrl = (h: string) => `${BASE}/small/${h}`
+export const thumbUrl = (id: string, v: number | string) => `${BASE}/thumb/${id}/${v}`
+export const posterUrl = (id: string, v: number | string) => `${BASE}/poster/${id}/${v}`
+export const attachUrl = (id: string, file: string) => `${BASE}/attach/${id}/${encodeURIComponent(file)}`
+export const reviewUrl = (path: string) => `${BASE}/${path.replace(/^\//, '')}`
+export const sheetUrl = (name: string) => `${BASE}/sheet/${encodeURIComponent(name)}`

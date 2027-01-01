@@ -75,6 +75,8 @@ def files() -> dict:
                 boards |= {os.path.basename(f) for f in s.get(key) or []}
     for f in sorted(names, key=lambda f: rank.get(store.kind(f), 9)):
         stem = os.path.splitext(f)[0]
+        if re.fullmatch(r'sheet-.*\.jpg', f, re.I):
+            continue      # shot sheets have their own page
         if store.kind(f) and f not in boards and not f.startswith('.') and os.path.isfile(os.path.join(d, f)):
             out.setdefault(stem, f)
             if out[stem] != f:

@@ -1,7 +1,7 @@
 import { BASE, author, browserId } from './config'
 import type {
-  FilmResponse, NotesResponse, PeaksInfo, PeaksResponse, SceneMap, SceneScript,
-  ScriptResponse, WaveData,
+  FilmResponse, ListData, NotesResponse, PeaksInfo, PeaksResponse, SceneMap, SceneScript,
+  ScriptResponse, SheetsResponse, WaveData,
 } from './types'
 
 // ---------------------------------------------------------------- is the server answering?
@@ -62,6 +62,8 @@ export const getMap = () => apiGet<SceneMap>('/api/map')
 
 export const getProject = () => apiGet<{ title: string; videos: { id: string; title: string; latest?: number; kind?: string; versions?: unknown[]; notes?: { total?: number } }[] }>('/api/project')
 export const getList = () => apiGet<Record<string, unknown>>('/api/list')
+export const getListData = () => apiGet<ListData>('/api/list')
+export const getSheets = () => apiGet<SheetsResponse>('/api/sheets')
 
 export function scriptPath(vid: string, lang: 'vie' | 'eng', board?: string) {
   const q = new URLSearchParams()

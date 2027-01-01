@@ -190,3 +190,60 @@ export type WaveData = { rate: number; peaks: number[] }
 export type PeaksInfo = { peaks: string; dur: number }
 export type PeaksResponse = { peaks: Record<string, PeaksInfo> }
 export type NotesResponse = { notes: Note[]; mtime: number }
+
+export type ListAnswer = { title?: string; choice?: string; at?: string; by?: string; taken?: string | null; queued?: boolean; version?: number }
+
+export type ListItem = {
+  id: string
+  title: string
+  text?: string
+  kind?: string
+  version?: number | null
+  time?: number
+  choices?: string[]
+  answer?: ListAnswer | null
+  total?: number
+  open?: number
+  fixed?: number
+  seen?: boolean
+  thumb?: boolean
+  picture?: string
+  small?: string
+  questions?: { what?: string; id: string }[]
+  discarded?: { why?: string; at?: string }
+}
+
+export type ListAsk = {
+  id: string
+  note: number
+  reply: number
+  choices: string[]
+  title: string
+  question?: string
+  at?: string
+  kind?: string
+  version?: number
+  thumb?: boolean
+  t?: number | null
+  line?: string | null
+  shot?: string | null
+  pic?: string | null
+  of?: string | null
+  attach?: { kind?: string; file?: string }[]
+  page?: string
+  picture?: string
+  small?: string
+}
+
+export type ListData = {
+  items: ListItem[]
+  older: ListItem[]
+  main: ListItem | null
+  asks: ListAsk[]
+  replaced: ListItem[]
+  discarded: ListItem[]
+  film?: SceneMap | null
+}
+
+export type SheetFile = { name: string; url: string; mtime: number; size: number }
+export type SheetsResponse = { sheets: SheetFile[] }

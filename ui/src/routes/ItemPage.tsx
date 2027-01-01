@@ -9,7 +9,8 @@ import {
   useLiveNotes, useLiveAnswers, useOutbox, type AnswerRow, type SceneStore,
 } from '../data'
 import { W, LANGS, UI_LANG } from '../i18n'
-import { BASE, browserId, oldPageHref, READ_ONLY, rememberScriptLang, ROOT_HREF, scriptLang as storedScriptLang } from '../config'
+import { allowNew, BASE, browserId, oldPageHref, READ_ONLY, rememberScriptLang, ROOT_HREF, scriptLang as storedScriptLang } from '../config'
+import { cancelPlayAll } from '../playall'
 import type { Note, WaveData } from '../types'
 import * as T from '../engine/timing'
 import { snapshotPicture, snapshotVideo, type DrawTool, type Shape } from '../drawing'
@@ -43,7 +44,12 @@ function parseHash() {
 }
 
 export function OldRedirect() {
-  useEffect(() => { window.location.replace(oldPageHref(location.hash || '#/')) }, [])
+  useEffect(() => {
+    const href = oldPageHref(location.hash || '#/')
+    // the old routes can re-render for one moment as the hash changes: only send away if still here
+    const id = window.setTimeout(() => { window.location.replace(href) }, 0)
+    return () => window.clearTimeout(id)
+  }, [])
   return <div className="loading">{W.loading}</div>
 }
 
@@ -787,7 +793,7 @@ function ItemPage({ video, parsed }: { video: Vid; parsed: { vid: string; versio
     <>
       <div className={`shell item-shell${sideOpen ? ' side-open' : ' no-side'}`}>
         <header className="top">
-          <button className="iconbtn" title={W.back} aria-label={W.back} onClick={() => { location.href = ROOT_HREF }}><ChevronLeft size={18} strokeWidth={2} /></button>
+          <button className="iconbtn" title={W.back} aria-label={W.back} onClick={() => { cancelPlayAll(); if (allowNew('front')) location.hash = '#/'; else location.href = ROOT_HREF }}><ChevronLeft size={18} strokeWidth={2} /></button>
           <ButtonGroup
             className="scene-group"
             options={[{ key: 'title', wide: true, text: `${video.title || vid}${video.title && video.title !== vid ? ` · ${vid}` : ''}`, title: video.title || vid }]}

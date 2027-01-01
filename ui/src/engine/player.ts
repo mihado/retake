@@ -52,6 +52,7 @@ export type EngineOpts = {
   voiceAvailable: boolean
   onNoteClick?: (n: Note) => void
   onHelp?: () => void
+  onEnded?: () => void
 }
 
 type VoiceMade = { url: string; dur: number; peaks: number[] }
@@ -342,7 +343,7 @@ export class SceneEngine {
         this.filmRows.forEach((fr) => { /* rows ready */ })
         this.notify()
       },
-      ended: () => { this.playing = false; this.notify() },
+      ended: () => { this.playing = false; this.notify(); try { this.opts.onEnded?.() } catch { /* ignore */ } },
       play: () => { if (this.filmMode) { this.playing = true; this.lastNow = performance.now(); this.notify() } },
       pause: () => { if (this.filmMode) { this.playing = false; this.notify() } },
     }
@@ -577,6 +578,7 @@ export class SceneEngine {
         this.time = this.total
         this.playing = false
         this.stopSound(false)
+        try { this.opts.onEnded?.() } catch { /* ignore */ }
       }
     }
     if (this.playing && ts - this.lastPumpCheck > 200) {

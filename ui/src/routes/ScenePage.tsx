@@ -15,6 +15,7 @@ import type { Note, SceneInfo, SceneMap, SceneScript, ScriptResponse, Verdict, W
 import type { DrawTool, Shape } from '../drawing'
 import { clearNoteDraft, loadNoteDraft, saveNoteDraft } from '../drafts'
 import { Header } from '../components/Header'
+import { playAllEnded, playAllTake, subscribePlayAll } from '../playall'
 import { ToolsColumn } from '../components/ToolsColumn'
 import { StageArea } from '../components/StageArea'
 import { ScriptRows } from '../components/ScriptRows'
@@ -52,7 +53,10 @@ function OfflineLine() {
 
 export function OldRedirect() {
   useEffect(() => {
-    window.location.replace(oldPageHref(location.hash || '#/'))
+    const href = oldPageHref(location.hash || '#/')
+    // the old routes can re-render for one moment as the hash changes: only send away if still here
+    const id = window.setTimeout(() => { window.location.replace(href) }, 0)
+    return () => window.clearTimeout(id)
   }, [])
   return <div className="loading">{W.loading}</div>
 }
@@ -195,6 +199,7 @@ function SceneSession(props: SessionProps) {
       filmMode,
       voiceAvailable: props.voiceAvailable,
       onNoteClick: (n) => openNoteRef.current(n),
+      onEnded: () => playAllEnded(vid),
     })
     ;(window as unknown as { __rtEngine?: SceneEngine }).__rtEngine = e
     setEngine(e)
@@ -322,6 +327,22 @@ function SceneView(p: ViewProps) {
     setUrlReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine])
+
+  // play all: start this scene when it is the one waiting, and follow the plan when it ends
+  useEffect(() => {
+    const check = () => {
+      if (!playAllTake(meta.vid)) return
+      let tries = 0
+      const go = () => {
+        if (!engine.filmMode || engine.dom?.film) { engine.play(); return }
+        if (tries++ < 60) window.setTimeout(go, 50)
+      }
+      go()
+    }
+    const un = subscribePlayAll(check)
+    check()
+    return un
+  }, [engine, meta.vid])
 
   // while stopped, the address keeps the scene, shot/time, selected line and note
   useEffect(() => {

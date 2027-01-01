@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal } fr
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneMap, SceneScript } from '../types'
 import { W, LANGS } from '../i18n'
-import { author, oldPageHref, ROOT_HREF, BASE, READ_ONLY } from '../config'
+import { allowNew, author, oldPageHref, ROOT_HREF, BASE, READ_ONLY } from '../config'
+import { cancelPlayAll, startPlayAll } from '../playall'
 import { clock } from '../engine/timing'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -62,8 +63,18 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
 
   const go = (id: string) => {
     setMapOpen(false)
+    cancelPlayAll()
     const h = `#/scene-${id.toLowerCase()}`
     if (location.hash !== h) location.hash = h
+  }
+  const goFront = () => {
+    cancelPlayAll()
+    if (allowNew('front')) location.hash = '#/'
+    else location.href = ROOT_HREF
+  }
+  const startAll = () => {
+    const scenes = all.map((s) => ({ id: s.id, films: s.films || [] }))
+    if (scenes.length) startPlayAll(scenes, vid.replace(/^scene-/i, ''))
   }
 
   const chgN = snap.changedTimes.length
@@ -78,7 +89,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
           className="iconbtn"
           title={W.back}
           aria-label={W.back}
-          onClick={() => { location.href = ROOT_HREF }}
+          onClick={goFront}
         >
           <ChevronLeft size={18} strokeWidth={2} />
         </button>
@@ -153,7 +164,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
           <DropdownMenuContent align="end" sideOffset={6} className="menu-content">
             <DropdownMenuItem
               title={W.playAllTitle}
-              onClick={() => { engine.play() }}
+              onClick={startAll}
             >▶ {W.playAll}</DropdownMenuItem>
             {(scene?.films?.length || scene?.film) && (
               <div className="menu-row tabs" role="group">
@@ -245,6 +256,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
                         onClick={(e) => {
                           e.stopPropagation()
                           setMapOpen(false)
+                          cancelPlayAll()
                           location.hash = `#/${vidOf(s.id)}/film`
                         }}
                       >▶</span>
