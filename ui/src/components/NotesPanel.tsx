@@ -471,11 +471,31 @@ export type NoteCardProps = {
 export function NoteCard({ n, selected, vid, titleOf, editing, onClick, onChoose, onReply, onDelete, onEdit, onStatus, onDiscard, onBringBack }: NoteCardProps) {
   const [replyText, setReplyText] = useState('')
   const [openReplies, setOpenReplies] = useState(false)
+  const [openChange, setOpenChange] = useState<Record<number, boolean>>({})
   const [discarding, setDiscarding] = useState(false)
   const [why, setWhy] = useState('')
+  const [reopening, setReopening] = useState(false)
+  const [reopenWhy, setReopenWhy] = useState('')
+  const reopenInputRef = useRef<HTMLInputElement | null>(null)
+  const reopenBtnRef = useRef<HTMLButtonElement | null>(null)
   const replies = n.replies || []
   const pending = !!(n as Note & { __pending?: boolean }).__pending
   const theirs = replies.filter((r) => r.kind === 'agent')
+  useEffect(() => {
+    if (n.status !== 'fixed') { setReopening(false); setReopenWhy('') }
+  }, [n.status])
+  useEffect(() => {
+    if (reopening) reopenInputRef.current?.focus()
+  }, [reopening])
+  const cancelReopen = () => {
+    setReopening(false); setReopenWhy('')
+    requestAnimationFrame(() => reopenBtnRef.current?.focus())
+  }
+  const confirmReopen = () => {
+    if (!onStatus || pending || n.id < 0) return
+    onStatus(n, 'still_there', reopenWhy.trim())
+    setReopening(false); setReopenWhy('')
+  }
   const [seenCount, setSeenCount] = useState(() => readSeen(vid)[String(n.id)] || 0)
   useEffect(() => {
     if (!selected) return
@@ -546,29 +566,57 @@ export function NoteCard({ n, selected, vid, titleOf, editing, onClick, onChoose
           )}
           {visible.map(({ r, ri }) => {
             const rp = !!(r as { __pending?: boolean }).__pending
+            const choices = r.choices && r.choices.length > 0 ? r.choices : null
+            const chosen = r.chosen || ''
+            const canPick = !!choices && !READ_ONLY && !pending && n.id >= 0 && n.status !== 'discarded' && !rp
+            const pick = (c: string) => {
+              if (!canPick) return
+              onChoose(n, ri, c)
+              setOpenChange((prev) => (prev[ri] ? { ...prev, [ri]: false } : prev))
+            }
+            const choiceButtons = choices ? choices.map((c) => {
+              const on = chosen === c
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  className={`choice${on ? ' chosen' : ''}`}
+                  disabled={!canPick}
+                  aria-pressed={on}
+                  onClick={(e) => { e.stopPropagation(); pick(c) }}
+                >{on ? `✓ ${c}` : c}</button>
+              )
+            }) : null
+            const choiceLabel = r.author ? W.replyTo(r.author) : W.answerQuestion
             return (
               <div key={ri} className={`reply${rp ? ' pending' : ''}${r.kind === 'agent' ? ' agent' : ''}`}>
                 {r.author && <b>{r.author}</b>}
                 {(r.wording || (r.text && r.kind !== 'status')) && <div className="ntext">{r.wording || r.text}</div>}
                 {r.say_as && <div className="sayas"><span>{W.saidAs}: </span>{r.say_as}</div>}
                 {Array.isArray(r.attach) && r.attach.length > 0 && <ReplyAtt vid={vid} attach={r.attach as Att[]} />}
-                {r.choices && r.choices.length > 0 && (
-                  <div className="choices">
-                    {r.choices.map((c) => {
-                      const on = r.chosen === c
-                      return (
+                {choices && (chosen ? (
+                  <>
+                    <div className="reply-answer">
+                      <span className="answered-choice">{W.answeredChoice(chosen)}</span>
+                      {canPick && (
                         <button
-                          key={c}
+                          className="answer-change"
                           type="button"
-                          className={`choice${on ? ' chosen' : ''}`}
-                          disabled={READ_ONLY || n.id < 0 || n.status === 'discarded'}
-                          aria-pressed={on}
-                          onClick={(e) => { e.stopPropagation(); if (!READ_ONLY && n.id >= 0 && n.status !== 'discarded') onChoose(n, ri, c) }}
-                        >{on ? `✓ ${c}` : c}</button>
-                      )
-                    })}
+                          aria-expanded={!!openChange[ri]}
+                          onClick={(e) => { e.stopPropagation(); setOpenChange((prev) => ({ ...prev, [ri]: !prev[ri] })) }}
+                        >{W.changeAnswer}</button>
+                      )}
+                    </div>
+                    {canPick && openChange[ri] && (
+                      <div className="choices" role="group" aria-label={W.changeAnswer}>{choiceButtons}</div>
+                    )}
+                  </>
+                ) : (
+                  <div className="choice-block">
+                    <div className="choice-label">{choiceLabel}</div>
+                    <div className="choices" role="group" aria-label={choiceLabel}>{choiceButtons}</div>
                   </div>
-                )}
+                ))}
                 {r.see && (
                   <button
                     className="see-item"
@@ -592,32 +640,65 @@ export function NoteCard({ n, selected, vid, titleOf, editing, onClick, onChoose
         </div>
       )}
       {n.status !== 'discarded' && !READ_ONLY && (
-        <div className="note-acts" onClick={(e) => e.stopPropagation()}>
+        <>
           {n.status === 'fixed' && onStatus && (
-            <>
-              {!selected && (
-                <input
-                  className="still-words"
-                  value={replyText}
-                  placeholder={W.stillTherePh}
-                  aria-label={W.stillTherePh}
-                  onChange={(e) => setReplyText(e.target.value)}
-                />
+            <div className="fix-review" role="group" aria-label={W.reviewThisFix} onClick={(e) => e.stopPropagation()}>
+              <div className="fix-review-label">{W.reviewThisFix}</div>
+              {reopening ? (
+                <div className="reopen-form">
+                  <input
+                    ref={reopenInputRef}
+                    value={reopenWhy}
+                    maxLength={600}
+                    placeholder={W.stillTherePh}
+                    aria-label={W.stillTherePh}
+                    disabled={pending || n.id < 0}
+                    onChange={(e) => setReopenWhy(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229 || (e.nativeEvent as KeyboardEvent).keyCode === 229) return
+                      if (e.key === 'Escape') { e.preventDefault(); cancelReopen() }
+                      if (e.key === 'Enter') { e.preventDefault(); confirmReopen() }
+                    }}
+                  />
+                  <button
+                    className="btn small primary" type="button"
+                    disabled={pending || n.id < 0}
+                    onClick={confirmReopen}
+                  >{W.confirmReopen}</button>
+                  <button
+                    className="btn small" type="button"
+                    onClick={cancelReopen}
+                  >{W.cancel}</button>
+                </div>
+              ) : (
+                <div className="fix-review-row">
+                  <button
+                    className="btn small primary" type="button"
+                    disabled={pending || n.id < 0}
+                    onClick={() => { if (!pending && n.id >= 0) onStatus(n, 'approved') }}
+                  >{W.approveFix}</button>
+                  <button
+                    ref={reopenBtnRef}
+                    className="btn small" type="button"
+                    disabled={pending || n.id < 0}
+                    onClick={() => { if (!pending && n.id >= 0) setReopening(true) }}
+                  >{W.reopenNote}</button>
+                </div>
               )}
-              <button className="btn small primary" type="button" onClick={() => { onStatus(n, 'approved'); setReplyText('') }}>{W.good}</button>
+            </div>
+          )}
+          <div className="note-acts" onClick={(e) => e.stopPropagation()}>
+            {own && (n.status === 'open' || n.status === 'still_there') && onEdit && (
+              <button className="btn small ghost" type="button" onClick={() => onEdit(n)}>{W.edit}</button>
+            )}
+            {onDiscard && !discarding && n.id > 0 && (
               <button
-                className="btn small" type="button"
-                onClick={() => { onStatus(n, 'still_there', replyText.trim()); setReplyText('') }}
-              >{W.stillThere}</button>
-            </>
-          )}
-          {own && (n.status === 'open' || n.status === 'still_there') && onEdit && (
-            <button className="btn small ghost" type="button" onClick={() => onEdit(n)}>{W.edit}</button>
-          )}
-          {onDiscard && !discarding && n.id > 0 && (
-            <button className="btn small ghost" type="button" onClick={() => setDiscarding(true)}>{W.discard}</button>
-          )}
-        </div>
+                className="btn small ghost" type="button"
+                onClick={() => { setReopening(false); setReopenWhy(''); setDiscarding(true) }}
+              >{W.discard}</button>
+            )}
+          </div>
+        </>
       )}
       {discarding && onDiscard && (
         <div className="discard-form" onClick={(e) => e.stopPropagation()}>
@@ -640,8 +721,8 @@ export function NoteCard({ n, selected, vid, titleOf, editing, onClick, onChoose
         <div className="note-reply" onClick={(e) => e.stopPropagation()}>
           <input
             value={replyText}
-            placeholder={n.status === 'fixed' ? W.stillTherePh : W.replyPh}
-            aria-label={n.status === 'fixed' ? W.stillTherePh : W.replyPh}
+            placeholder={W.replyPh}
+            aria-label={W.replyPh}
             onChange={(e) => setReplyText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && replyText.trim()) { e.preventDefault(); onReply(n, replyText.trim()); setReplyText('') }

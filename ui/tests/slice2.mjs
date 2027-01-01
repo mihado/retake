@@ -153,6 +153,11 @@ try {
   const preChosen = note17.replies.find((r) => r.choices?.length).chosen
   // choose the one not already chosen
   const wantNew = preChosen === otherChoice ? targetChoice : otherChoice
+  if (preChosen) {
+    const answerCard = newP.locator('.side .note', { has: newP.locator('.answer-change') }).first()
+    await until(() => answerCard.count(), 10000)
+    await answerCard.locator('.answer-change').click()
+  }
   await newP.locator('.side .note .choice', { hasText: wantNew }).click()
   await until(async () => {
     const n = (await notesOf('scene-s17', AN, BN)).find((x) => x.id === note17.id)
@@ -176,7 +181,7 @@ try {
       const c = n.replies.find((r) => r.choices?.length).chosen
       return c && c !== wantNew
     }, 10000)
-    await until(() => newP.evaluate((c) => [...document.querySelectorAll('.side .note .choice.chosen')].some((e) => e.textContent.includes(c)), oldPick), 10000)
+    await until(() => newP.evaluate((c) => [...document.querySelectorAll('.side .note .answered-choice')].some((e) => e.textContent.includes(c)), oldPick), 10000)
     report.answer = { newToOld: true, oldToNew: true }
   } else {
     report.answer = { newToOld: true, oldToNew: 'old page button not found', oldButtons: await oldP.locator('.side .note button').allInnerTexts() }

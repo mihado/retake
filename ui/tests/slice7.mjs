@@ -164,20 +164,21 @@ try {
       assert.ok(await cardA.locator('.new-answer').count() > 0, 'new answer is marked quietly on an unopened fix')
       await cardA.locator('.ntext').first().click(); await sleep(500)
       assert.equal(await cardA.locator('.new-answer').count(), 0, 'new answer mark goes when opened')
-      await cardA.locator('.note-acts button', { hasText: /^good$/i }).click()
+      await cardA.locator('.fix-review button', { hasText: /^Approve fix$/i }).click()
       const goodN = await until(async () => (await notesOf('scene-s2')).find((x) => x.text === textA && x.status === 'approved'), 15000)
-      assert.ok(goodN, 'good approves the fixed note')
+      assert.ok(goodN, 'Approve fix approves the fixed note')
       const cardB = p.locator('.side .note', { hasText: textB }).first()
       await until(() => cardB.count(), 10000)
       if (!(await cardB.evaluate((e) => e.classList.contains('picked')))) { await cardB.locator('.ntext').first().click(); await sleep(300) }
+      await cardB.locator('.fix-review button', { hasText: /^Reopen note$/i }).click()
       const words = `still wrong ${tag}`
-      await cardB.locator('.note-reply input').fill(words)
-      await cardB.locator('.note-acts button', { hasText: /still there/i }).click()
+      await cardB.locator('.reopen-form input').fill(words)
+      await cardB.locator('.reopen-form button', { hasText: /^Confirm reopen$/i }).click()
       const back = await until(async () => {
         const x = (await notesOf('scene-s2')).find((n) => n.text === textB && n.status === 'still_there')
         return x && (x.replies || []).some((r) => r.text === words) ? x : null
       }, 15000)
-      assert.ok(back, 'still there with words saves status and reply words')
+      assert.ok(back, 'Reopen note with words saves status and reply words')
       await until(() => p.evaluate(() => document.querySelector('.notes-head .bgbtn.on')?.textContent?.startsWith('To do')), 8000)
       await until(() => p.locator('.side .note', { hasText: textB }).count(), 8000)
       assert.ok((await p.locator('.notes-head .bgbtn.on').innerText()).startsWith('To do'), 'still there goes back to To do')
