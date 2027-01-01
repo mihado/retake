@@ -699,9 +699,7 @@ export class SceneEngine {
 
   toggleDir(force?: boolean) {
     if (!this.data.shots.length) return
-    const next = force != null ? !!force : (!this.playing ? !this.dirOn : true)
-    this.dirOn = next
-    if (this.dirOn && this.playing) this.pause()
+    this.dirOn = force ?? !this.dirOn
     this.lastDirKey = ''
     this.draw()
     this.notify()
@@ -1204,7 +1202,7 @@ export class SceneEngine {
     this.shownToken = token
     this.shownShotId = sid
     this.applyCamera(a, t)
-    const dirKey = `${sid}|${token}|${this.dirOn}|${this.playing}|${this.filmMode}|${stage?.clientWidth || 0}x${stage?.clientHeight || 0}`
+    const dirKey = `${sid}|${token}|${this.dirOn}|${stage?.clientWidth || 0}x${stage?.clientHeight || 0}`
     if (dirKey !== this.lastDirKey) {
       this.lastDirKey = dirKey
       this.drawDir(a)

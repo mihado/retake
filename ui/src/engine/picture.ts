@@ -35,7 +35,7 @@ export function drawDirOn(e: SceneEngine, a: T.TimedShot | null) {
   const svg = e.dom?.svg
   if (!svg) return
   while (svg.firstChild) svg.removeChild(svg.firstChild)
-  const on = !e.filmMode && e.dirOn && !e.playing && !!a
+  const on = !e.filmMode && e.dirOn && !!a
   if (!on || !a) { svg.style.display = 'none'; return }
   const s = a.s
   const stage = e.dom!.stage

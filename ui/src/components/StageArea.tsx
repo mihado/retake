@@ -240,6 +240,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
                 <button
                   className={`btn small${snap.dirOn ? ' on' : ''}`}
                   type="button"
+                  aria-pressed={snap.dirOn}
                   onClick={() => { engine.toggleDir() }}
                 >{W.dirNotes}</button>
                 <button className="btn small" type="button" title="?" onClick={onHelp}>?</button>

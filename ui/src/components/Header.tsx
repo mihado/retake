@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal } from 'lucide-react'
+import { Captions, ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal } from 'lucide-react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneMap, SceneScript } from '../types'
 import { W, LANGS } from '../i18n'
@@ -166,6 +166,18 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
             },
           ]}
         />
+        {!snap.filmMode && script.shots.length > 0 && (
+          <button
+            className={`iconbtn${snap.dirOn ? ' on' : ''}`}
+            type="button"
+            title={W.legends}
+            aria-label={W.legends}
+            aria-pressed={snap.dirOn}
+            onClick={() => engine.toggleDir()}
+          >
+            <Captions size={18} strokeWidth={2} />
+          </button>
+        )}
         <button
           className="iconbtn"
           title={W.notesPanel}
@@ -230,9 +242,6 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onWho}>
               {W.who}{author() ? `: ${author()}` : ''}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { engine.toggleDir() }}>
-              {W.dirNotes}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onHelp}>{W.help}</DropdownMenuItem>
             <DropdownMenuSeparator />
