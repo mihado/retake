@@ -43,9 +43,10 @@ export const ROOT_HREF = `${BASE}/#/`
 export const NEW_BASE = (cfg.newBase ?? `${BASE}/new`).replace(/\/$/, '')
 
 export function allowNew(kind: PageKind): boolean {
-  // The preview address (/new/) always shows the new scene page, whatever the cut-over setting says.
-  if (PREVIEW) return kind === 'scene'
-  return PAGES[kind] === 'new' && (kind === 'scene' || PREVIEW)
+  // The preview address (/new/) shows every kind that has a new page; the front page is still the old one.
+  if (kind === 'front') return PREVIEW ? false : PAGES[kind] === 'new'
+  if (PREVIEW) return true
+  return PAGES[kind] === 'new'
 }
 
 export function oldPageHref(hash = location.hash): string {

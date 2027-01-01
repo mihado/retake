@@ -85,3 +85,20 @@ export function snapshotPicture(img: HTMLImageElement | null | undefined, stroke
     return null
   }
 }
+
+/** a JPEG of the video frame on screen with the drawing on it */
+export function snapshotVideo(video: HTMLVideoElement | null | undefined, strokes: Shape[]): string | null {
+  if (!video || !video.videoWidth || !video.videoHeight) return null
+  const vw = video.videoWidth, vh = video.videoHeight
+  const s = Math.min(1, 1280 / Math.max(vw, vh))
+  const W = Math.round(vw * s), H = Math.round(vh * s)
+  const cv = document.createElement('canvas')
+  cv.width = W; cv.height = H
+  const g = cv.getContext('2d')
+  if (!g) return null
+  try {
+    g.drawImage(video, 0, 0, W, H)
+    paintStrokes(g, strokes, W, H, Math.max(3, W / 200))
+    return cv.toDataURL('image/jpeg', 0.86)
+  } catch { return null }
+}

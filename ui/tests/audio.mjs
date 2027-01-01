@@ -74,26 +74,38 @@ const init = () => {
   }
   // an output tap for the sound recording (only records while __capturing)
   const OrigAudio = window.Audio
-  window.__tap = { ctx: null, proc: null, chunks: [], capturing: false, tapped: new WeakSet() }
+  window.__tap = { ctx: null, node: null, chunks: [], capturing: false, tapped: new WeakSet(), worklet: false }
   window.__ensureTap = async () => {
     const tap = window.__tap
     if (!tap.ctx) {
       tap.ctx = new (window.AudioContext || window.webkitAudioContext)()
-      tap.proc = tap.ctx.createScriptProcessor(1024, 1, 1)
-      tap.proc.onaudioprocess = (e) => { if (tap.capturing) tap.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))) }
-      tap.proc.connect(tap.ctx.destination)
+      try {
+        const url = new URL('./assets/rec-worklet.js', location.href).href
+        await tap.ctx.audioWorklet.addModule(url)
+        tap.node = new AudioWorkletNode(tap.ctx, 'retake-capture')
+        tap.worklet = true
+      } catch (e) {
+        tap.err = String(e)
+        // fallback: ScriptProcessor (may drop blocks under load)
+        tap.node = tap.ctx.createScriptProcessor(1024, 1, 1)
+      }
+      tap.node.port && (tap.node.port.onmessage = (e) => { if (tap.capturing) { tap.chunks.push(e.data); tap.node.port.postMessage({ on: true }) } })
+      if (tap.worklet) tap.node.port.onmessage = (e) => { if (tap.capturing) tap.chunks.push(e.data) }
+      else tap.node.onaudioprocess = (e) => { if (tap.capturing) tap.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))) }
+      tap.node.connect(tap.ctx.destination)
     }
     if (tap.ctx.state === 'suspended') await tap.ctx.resume()
+    if (tap.worklet) tap.node.port.postMessage({ on: true })
     const el = window.__rtEngine
     if (el) for (const a of (el.audioEls || [])) tapElement(a)
     return tap.ctx.sampleRate
   }
   function tapElement(a) {
     const tap = window.__tap
-    if (!tap.ctx || tap.tapped.has(a)) return
+    if (!tap.ctx || !tap.node || tap.tapped.has(a)) return
     try {
       const src = tap.ctx.createMediaElementSource(a)
-      src.connect(tap.proc)
+      src.connect(tap.node)
       tap.tapped.add(a)
     } catch { /* already tapped or not allowed */ }
   }
@@ -218,7 +230,8 @@ try {
       rms = Math.sqrt(rms / Math.max(1, out.length))
       const fileDelta = Math.max(f0.maxDelta, f1.maxDelta)
       const fileDeltaSameRate = Math.max(fileDeltaResampled, 0.001)
-      r.recording = { sampleRate, samples: out.length, seconds: +(out.length / sampleRate).toFixed(2), peak: +peak.toFixed(3), rms: +rms.toFixed(4), maxDelta: +maxDelta.toFixed(4), maxAt, maxAtSec: +(maxAt / sampleRate).toFixed(2), bigJumps: top.length, firstBig: top.slice(0, 5).map((i) => ({ i, sec: +(i / sampleRate).toFixed(2) })), fileMaxDelta: +fileDelta.toFixed(4), fileDeltaAtPageRate: +fileDeltaSameRate.toFixed(4), files: [f0.duration, f1.duration].map((x) => +x.toFixed(2)) }
+      const worklet = await p.evaluate(() => ({ ok: !!window.__tap.worklet, err: window.__tap.err || '', url: new URL('./assets/rec-worklet.js', location.href).href }))
+      r.recording = { worklet, sampleRate, samples: out.length, seconds: +(out.length / sampleRate).toFixed(2), peak: +peak.toFixed(3), rms: +rms.toFixed(4), maxDelta: +maxDelta.toFixed(4), maxAt, maxAtSec: +(maxAt / sampleRate).toFixed(2), bigJumps: top.length, firstBig: top.slice(0, 5).map((i) => ({ i, sec: +(i / sampleRate).toFixed(2) })), fileMaxDelta: +fileDelta.toFixed(4), fileDeltaAtPageRate: +fileDeltaSameRate.toFixed(4), files: [f0.duration, f1.duration].map((x) => +x.toFixed(2)) }
       r.recording.noClick = out.length > sampleRate * 2 && peak > 0.02 && maxDelta <= fileDeltaSameRate * 1.15 + 0.003
     }
     results.push(r)

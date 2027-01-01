@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createCollection } from '@tanstack/db'
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import { useLiveQuery, eq, or } from '@tanstack/react-db'
-import { apiPostJson, getMap, getNotes, getScript, getPeaks, notesPath, peaksPath, scriptPath } from './api'
+import { apiPostJson, getList, getMap, getNotes, getScript, getPeaks, notesPath, peaksPath, scriptPath } from './api'
 import { author, browserId, BASE } from './config'
 import type { Note, Reply, ScriptResponse } from './types'
 import * as drafts from './drafts'
@@ -168,6 +168,16 @@ export type LockRow = {
   id: string
   lock: string
   __op?: { type: 'lock'; id: string; choice: string }
+}
+export type AnswerRow = {
+  id: string
+  choices: string[]
+  choice: string
+  text: string
+  title: string
+  note?: number
+  reply?: number
+  __op?: { type: 'answer' | 'choose'; id: string; choice: string }
 }
 
 function noteKey(n: Note) { return `${n.id}` }
@@ -347,6 +357,49 @@ async function sendLock(store: SceneStore, vid: string, row: LockRow) {
   void vid
 }
 
+function makeAnswersCollection(store: SceneStore, vid: string) {
+  return createCollection(
+    queryCollectionOptions<AnswerRow, (ctx: { signal: AbortSignal }) => Promise<AnswerRow[]>>({
+      id: `answers:${vid}`,
+      queryKey: ['answers', vid] as const,
+      queryClient,
+      queryFn: async () => {
+        const list = await queryClient.fetchQuery({ queryKey: ['list'], queryFn: getList, staleTime: 5000 })
+        const rows = [...(Array.isArray(list.items) ? list.items : []), ...(Array.isArray(list.older) ? list.older : []), ...(Array.isArray(list.replaced) ? list.replaced : []), ...(list.main && typeof list.main === 'object' ? [list.main] : [])] as Record<string, unknown>[]
+        const row = rows.find((r) => String(r.id) === vid)
+        if (!row) return []
+        const ans = (row.answer || {}) as { choice?: string }
+        return [{
+          id: vid,
+          choices: Array.isArray(row.choices) ? row.choices.map(String) : [],
+          choice: ans.choice || '',
+          text: String(row.text || ''),
+          title: String(row.title || vid),
+          ...(row.note != null ? { note: Number(row.note), reply: row.reply != null ? Number(row.reply) : 0 } : {}),
+        }]
+      },
+      getKey: (r) => r.id,
+      staleTime: 0,
+      refetchInterval: 6000,
+      onUpdate: async ({ transaction, collection }) => {
+        for (const m of transaction.mutations) {
+          const row = m.modified as AnswerRow & { __op?: AnswerRow['__op'] }
+          const op = row.__op
+          if (!op) continue
+          const uid = `answer:${op.id}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`
+          const body: Record<string, unknown> = row.note != null
+            ? { note: row.note, reply: row.reply ?? 0, choice: op.choice, author: author() }
+            : { choice: op.choice, author: author() }
+          enqueue({ uid, scope: store.vid, path: op.type === 'choose' ? `/api/choose/${op.id}` : `/api/answer/${op.id}`, body, label: `answer: ${op.choice}` })
+          await sendEntry(uid)
+        }
+        queryClient.invalidateQueries({ queryKey: ['list'] })
+        await collection.utils.refetch()
+      },
+    }),
+  )
+}
+
 export type SceneStore = {
   vid: string
   lang: 'vie' | 'eng'
@@ -354,6 +407,7 @@ export type SceneStore = {
   notes: ReturnType<typeof makeNotesCollection>
   words: ReturnType<typeof makeWordsCollection>
   locks: ReturnType<typeof makeLocksCollection>
+  answers: ReturnType<typeof makeAnswersCollection>
   refetchAll: () => Promise<void>
 }
 
@@ -370,11 +424,12 @@ export function sceneStore(vid: string, lang: 'vie' | 'eng', board?: string): Sc
   store.notes = makeNotesCollection(store, vid, lang, board)
   store.words = makeWordsCollection(store, vid, lang, board)
   store.locks = makeLocksCollection(store, vid)
+  store.answers = makeAnswersCollection(store, vid)
   store.refetchAll = async () => {
     await queryClient.invalidateQueries({ queryKey: scriptQueryKey(vid, lang, board) })
     await queryClient.invalidateQueries({ queryKey: peaksQueryKey(vid, lang, board) })
     await queryClient.invalidateQueries({ queryKey: mapQueryKey })
-    await Promise.allSettled([store.notes.utils.refetch(), store.words.utils.refetch(), store.locks.utils.refetch()])
+    await Promise.allSettled([store.notes.utils.refetch(), store.words.utils.refetch(), store.locks.utils.refetch(), store.answers.utils.refetch()])
   }
   stores.set(key, store)
   resumeOutbox(vid, () => { store.refetchAll().catch(() => {}) })
@@ -395,6 +450,22 @@ export function useLiveWords(store: SceneStore | null): WordRow[] {
 export function useLiveLocks(store: SceneStore | null): LockRow[] {
   const { data } = useLiveQuery({ query: (q) => (store ? q.from({ lock: store.locks }) : undefined) })
   return (data || []) as LockRow[]
+}
+
+export function useLiveAnswers(store: SceneStore | null): AnswerRow[] {
+  const { data } = useLiveQuery({ query: (q) => (store ? q.from({ answer: store.answers }) : undefined) })
+  return (data || []) as AnswerRow[]
+}
+
+export async function setAnswer(store: SceneStore, row: AnswerRow, choice: string): Promise<void> {
+  const a = await promptName()
+  if (!a) return
+  const tx = store.answers.update(row.id, (draft) => {
+    const d = draft as AnswerRow & { __op?: AnswerRow['__op'] }
+    d.choice = choice
+    d.__op = { type: row.note != null ? 'choose' : 'answer', id: row.id, choice }
+  })
+  await tx.when('settled').catch(() => {})
 }
 
 export function useOutbox(store: SceneStore | null): OutboxEntry[] {

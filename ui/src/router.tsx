@@ -1,5 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { useLocation } from '@tanstack/react-router'
 import { OldRedirect, SceneRoute } from './routes/ScenePage'
+import { ItemRoute } from './routes/ItemPage'
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
@@ -12,16 +14,23 @@ const indexRoute = createRoute({
   component: OldRedirect,
 })
 
+function AnyRoute() {
+  const loc = useLocation()
+  const first = (location.hash || '').replace(/^#/, '').split('?')[0].split('/').filter(Boolean)[0] || ''
+  void loc
+  return first.startsWith('scene-') ? <SceneRoute /> : <ItemRoute />
+}
+
 const sceneRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/$sid',
-  component: SceneRoute,
+  component: AnyRoute,
 })
 
 const sceneSplatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/$sid/$',
-  component: SceneRoute,
+  component: AnyRoute,
 })
 
 const catchAll = createRoute({

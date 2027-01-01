@@ -313,7 +313,7 @@ const statusLabel = (s?: string) => ({
   open: W.open, still_there: W.stillThere, fixed: W.fixedLabel, approved: W.approved, discarded: W.discarded,
 } as Record<string, string>)[s || ''] || s || ''
 
-function NoteCard({ n, selected, onClick, onChoose, onReply, onDelete }: {
+export function NoteCard({ n, selected, onClick, onChoose, onReply, onDelete }: {
   n: Note
   selected: boolean
   onClick: () => void
