@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Captions } from 'lucide-react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneScript } from '../types'
 import { W } from '../i18n'
@@ -168,6 +169,18 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
           <video ref={filmRef} playsInline preload="metadata" hidden={!snap.filmMode} />
           <canvas ref={drawRef} className="bdraw" aria-hidden="true" />
           <svg ref={svgRef} className="bdir" aria-hidden="true" />
+          {!snap.filmMode && script.shots.length > 0 && (
+            <button
+              className={`iconbtn stage-legends${snap.dirOn ? ' on' : ''}`}
+              type="button"
+              title={W.legends}
+              aria-label={W.legends}
+              aria-pressed={snap.dirOn}
+              onClick={() => engine.toggleDir()}
+            >
+              <Captions size={18} strokeWidth={2} />
+            </button>
+          )}
           {!snap.shownToken && !snap.clipReady && !snap.filmMode && (
             <span className="bnone">{W.noPicture}</span>
           )}

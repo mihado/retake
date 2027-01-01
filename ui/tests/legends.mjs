@@ -16,7 +16,8 @@ try {
   assert.equal(await play.getAttribute('aria-pressed'), 'true')
   await legend.waitFor({ state: 'visible', timeout: 3000 })
 
-  const toggle = page.locator('.top').getByRole('button', { name: 'Legends', exact: true })
+  const toggle = page.locator('.bstage').getByRole('button', { name: 'Legends', exact: true })
+  await toggle.waitFor({ state: 'visible', timeout: 3000 })
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
   await toggle.click()
   await legend.waitFor({ state: 'hidden' })
