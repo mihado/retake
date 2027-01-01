@@ -240,7 +240,7 @@ export function StageArea({ engine, snap, script, onHelp, tool, color, strokes, 
           )}
         </>
       )}
-      {snap.voiceNotice ? <div className="bunder">{snap.voiceNotice}</div> : null}
+      {(snap.making || snap.voiceNotice) ? <div className="bunder voicewait" role="status">{snap.making || snap.voiceNotice}</div> : null}
     </div>
   )
 }

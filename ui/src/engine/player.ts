@@ -117,6 +117,9 @@ export class SceneEngine {
   audioAnchorPerf = 0
   audioEpoch = 0
   lastPumpCheck = 0
+  voiceWaitKey = ''
+  voiceWaitSince = 0
+  silentKey = ''
   scrubAudio: HTMLAudioElement
   scrubAt = 0
   scrubStop = 0
@@ -519,34 +522,50 @@ export class SceneEngine {
     if (row && say) {
       if (!url) {
         if (this.activeKey) this.stopSound(true)
+        if (this.silentKey === key) {
+          // waited 8 s for the sound: the film goes on through this line, silent, for the line's own length
+          this.time += dt * this.rate
+          if (this.time >= row.end) { this.time = row.end; this.silentKey = '' }
+          return
+        }
+        if (this.voiceWaitKey !== key) { this.voiceWaitKey = key; this.voiceWaitSince = ts }
+        this.making = 'Making the voice …'
         this.time = row.start
         if (this.voiceAvailable) this.pumpVoices()
+        if (ts - this.voiceWaitSince >= 8000) {
+          this.silentKey = key
+          this.voiceWaitKey = ''
+          this.making = ''
+        }
         return
       }
+      this.voiceWaitKey = ''
+      this.silentKey = ''
       if (this.activeKey !== key || this.activeRowId !== String(row.x.id)) {
         if (this.activeKey) this.stopSound(true)
         this.startLineSound(row, key, url, ts)
       }
       const el = this.activeEl
       if (this.activeKey === key) {
-        if (!el.paused && el.readyState >= 2) {
+        const fileEnd = isFinite(el.duration) && el.duration > 0 ? el.duration : Math.max(0.05, made?.dur || (row.end - row.start))
+        if (el.ended) {
+          // the line's sound has played to its own end (files end silent)
+          this.time = Math.max(row.end, row.start + fileEnd)
+          this.finishLineSound()
+        } else if (!el.paused && el.readyState >= 2) {
           const raw = el.currentTime || 0
           if (Math.abs(raw - this.audioAnchorAudio) > 0.0005 || this.audioAnchorPerf === 0) {
             this.audioAnchorAudio = raw
             this.audioAnchorPerf = ts
           }
           const predicted = this.audioAnchorAudio + ((ts - this.audioAnchorPerf) / 1000) * this.rate
-          const fileEnd = isFinite(el.duration) && el.duration > 0 ? el.duration : Math.max(0.05, made?.dur || (row.end - row.start))
           const off = Math.max(0, Math.min(predicted, fileEnd))
           this.time = row.start + off
-          if (el.ended) {
-            // the line's sound has played to its own end (files end silent)
-            this.time = Math.max(row.end, row.start + fileEnd)
-            this.finishLineSound()
-          }
         }
       }
     } else {
+      this.voiceWaitKey = ''
+      this.silentKey = ''
       if (this.activeKey) this.finishLineSound()
       const prev = this.time
       let nt = prev + dt * this.rate

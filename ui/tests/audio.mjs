@@ -23,7 +23,7 @@ const scenarios = [
   { scene: 'scene-s3', rate: 1 },
   { scene: 'scene-s17', rate: 1 },
   { scene: 'scene-s3', rate: 1.5 },
-].filter((s) => !process.env.AUDIO_SCEN || (`${s.scene}@${s.rate}` === process.env.AUDIO_SCEN))
+].filter((s) => !process.env.AUDIO_SCEN || process.env.AUDIO_SCEN.split(',').includes(`${s.scene}@${s.rate}`))
 
 const init = () => {
   localStorage.setItem('retake-author', 'AudioTest')
@@ -159,6 +159,15 @@ try {
     }
     const stat = await p.evaluate(() => { window.__stat.on = false; return window.__stat })
     const frames1 = await p.evaluate(() => window.__frames)
+    // the state just before the test stops playback: the clock must have moved and every finished line must have sounded
+    const beforeStop = await p.evaluate(() => {
+      const e = window.__rtEngine
+      const rows = e.timed.filter((r) => r.x.kind === 'say' && r.x.translation !== 'missing').map((r) => {
+        const ids = [...e.shapes.keys()].filter((k) => k.includes(`"line":"${r.x.id}"`))
+        return { line: String(r.x.id), start: r.start, end: r.end, keys: ids }
+      })
+      return { time: e.time, total: e.total, rate: e.rate, rows }
+    })
     // stop by hand; events after this are the test stopping playback, not the player
     await p.evaluate(() => { window.__stat.on = false; window.__rtEngine.pause(); window.__ev.push({ t: performance.now(), k: 'stop' }) })
     await sleep(150)
@@ -171,8 +180,12 @@ try {
     const badPauses = during.filter((e) => e.k === 'pause' && !e.ended && !(e.dur > 0 && e.ct >= e.dur - 0.035))
     const badPlays = during.filter((e) => e.k === 'play' && e.ct > 0.05)
     const fps = (frames1 - frames0) / ((Date.now() - t0) / 1000)
+    const playKeys = new Set(during.filter((e) => e.k === 'play').map((e) => e.key))
+    const finishedRows = beforeStop.rows.filter((r) => r.end <= beforeStop.time - 0.3)
+    const playedLines = finishedRows.filter((r) => r.keys.some((k) => playKeys.has(k)))
+    const clockAdvanced = beforeStop.time >= Math.min(beforeStop.total, SECONDS * sc.rate * 0.6)
     const maxApart = stat.maxApart
-    const r = { scene: sc.scene, rate: sc.rate, seconds: SECONDS, seeks: seeks.length, plays: during.filter((e) => e.k === 'play').length, badPlays: badPlays.length, pauses: during.filter((e) => e.k === 'pause').length, badPauses: badPauses.length, maxApartMs: Math.round(maxApart * 1000), rawIntervalMaxMs: Math.round(stat.rawIntervalMax), activeSamples: stat.active, rawUpdates: stat.rawUpdates, fps: Math.round(fps * 10) / 10, errors: errs }
+    const r = { scene: sc.scene, rate: sc.rate, seconds: SECONDS, seeks: seeks.length, plays: during.filter((e) => e.k === 'play').length, badPlays: badPlays.length, pauses: during.filter((e) => e.k === 'pause').length, badPauses: badPauses.length, clockAdvanceSec: +beforeStop.time.toFixed(1), clockAdvanced, finishedLines: finishedRows.length, linesPlayed: playedLines.length, allLinesPlayed: finishedRows.length > 0 && playedLines.length === finishedRows.length, maxApartMs: Math.round(maxApart * 1000), rawIntervalMaxMs: Math.round(stat.rawIntervalMax), activeSamples: stat.active, rawUpdates: stat.rawUpdates, fps: Math.round(fps * 10) / 10, errors: errs }
     if (capture && capturedAt && sampleRate) {
       // compare the recorded page output with the voice files of the first two lines
       const f0 = await voiceFile(sc.scene, 'p2-002')
@@ -210,7 +223,7 @@ try {
     }
     results.push(r)
     console.log(JSON.stringify(r))
-    const ok = r.seeks === 0 && r.badPlays === 0 && r.badPauses === 0 && r.maxApartMs <= 60 && r.fps >= 55 && r.errors.length === 0 && (!r.recording || r.recording.noClick)
+    const ok = r.seeks === 0 && r.badPlays === 0 && r.badPauses === 0 && r.clockAdvanced && r.allLinesPlayed && r.maxApartMs <= 60 && r.fps >= 55 && r.errors.length === 0 && (!r.recording || r.recording.noClick)
     if (!ok) failed = true
     await ctx.close()
   }
