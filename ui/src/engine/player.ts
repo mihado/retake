@@ -282,7 +282,7 @@ export class SceneEngine {
       if (!film) return
       const [fd, wv] = await Promise.all([
         getFilm(film.id, film.v).catch(() => null),
-        getWave(film.id, film.v).catch(() => null),
+        getWave(film.id, film.v, film.a).catch(() => null),
       ])
       if (this.destroyed) return
       this.filmData = (this.lang === 'eng' ? (fd?.en || fd?.vi) : fd?.vi) || null
@@ -382,7 +382,7 @@ export class SceneEngine {
     v.muted = false
     v.controls = false
     v.playsInline = true
-    v.src = `${BASE}/media/${film.id}/${film.v}`
+    v.src = `${BASE}/media/${film.id}/${film.v}${film.a ? `?a=${film.a}` : ''}`
   }
 
   destroy() {

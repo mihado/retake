@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown, PanelRight, MoreHorizontal, ListVideo } from 'lucide-react'
 import type { SceneEngine, EngineSnap } from '../engine/player'
 import type { SceneMap, SceneScript } from '../types'
@@ -40,6 +40,11 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
   const next = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : null
   const scene = script.scene
   const lock = lockValue || ((here?.lock || scene?.lock || '') as string)
+  const hasFilm = !!(scene?.film || scene?.films?.length || here?.films?.length)
+  const filmAvailable = !!scene?.film
+  const filmNote = !filmAvailable && lang === 'eng'
+    ? ((here?.films?.length || scene?.films?.length) ? W.filmInVi : W.noEnglishFilm)
+    : ''
 
   useEffect(() => {
     if (!mapOpen) return
@@ -60,6 +65,30 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
   useEffect(() => {
     if (!mapOpen) return
     mapRef.current?.querySelector('.mrow.here')?.scrollIntoView({ block: 'center' })
+  }, [mapOpen])
+
+  useLayoutEffect(() => {
+    if (!mapOpen) return
+    const place = () => {
+      const trig = snowRef.current, nav = mapRef.current
+      if (!trig || !nav) return
+      const r = trig.getBoundingClientRect()
+      const vw = window.innerWidth, vh = window.innerHeight
+      const width = Math.min(560, vw - 24)
+      const left = Math.max(12, Math.min(r.left, Math.max(12, vw - width - 12)))
+      const top = r.bottom + 6
+      nav.style.left = `${left}px`
+      nav.style.top = `${top}px`
+      nav.style.right = 'auto'
+      nav.style.maxHeight = `${Math.max(120, vh - top - 12)}px`
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
   }, [mapOpen])
 
   const go = (id: string) => {
@@ -106,6 +135,7 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
               key: 'now', wide: true, active: mapOpen, title: W.scenes, ariaLabel: `${W.scenes}: ${here ? `${here.id} · ${here.title}` : script.title}`,
               text: `${here ? here.id : sceneId || script.title}${here?.title ? ` · ${here.title}` : ''}`,
               label: <ChevronDown size={14} strokeWidth={2} />,
+              ref: snowRef,
               onClick: () => setMapOpen((v) => !v),
             },
             {
@@ -114,22 +144,32 @@ export function Header({ script, map, engine, snap, vid, lang, onLang, sideOpen,
             },
           ]}
         />
-        {(scene?.films?.length || scene?.film) && (
-          <ButtonGroup
-            className="view-group"
-            attached
-            ariaLabel={`${W.board} / ${W.reel}`}
-            options={[
-              {
-                key: 'board', text: W.board, active: !snap.filmMode, title: W.board,
-                onClick: () => { if (!snap.filmMode) return; location.hash = `#/${vid}` },
-              },
-              {
-                key: 'film', text: W.reel, active: snap.filmMode, title: W.reel,
-                onClick: () => { if (snap.filmMode) return; location.hash = `#/${vid}/film` },
-              },
-            ]}
-          />
+        {hasFilm && (
+          <>
+            <ButtonGroup
+              className="view-group"
+              attached
+              ariaLabel={`${W.board} / ${W.reel}`}
+              options={[
+                {
+                  key: 'board', text: W.board, active: !snap.filmMode, title: W.board,
+                  onClick: () => {
+                    const rawFilm = /^#\/[^/?]+\/film(?:[/?]|$)/.test(location.hash || '')
+                    if (!snap.filmMode && !rawFilm) return
+                    location.hash = `#/${vid}`
+                  },
+                },
+                {
+                  key: 'film', text: W.reel, active: filmAvailable && snap.filmMode,
+                  title: filmAvailable ? W.reel : filmNote,
+                  ariaLabel: filmAvailable ? W.reel : `${W.reel} — ${filmNote}`,
+                  disabled: !filmAvailable,
+                  onClick: () => { if (!filmAvailable || snap.filmMode) return; location.hash = `#/${vid}/film` },
+                },
+              ]}
+            />
+            {filmNote && <span className="film-note" title={filmNote}>{filmNote}</span>}
+          </>
         )}
         {script.bilingual && (
           <select

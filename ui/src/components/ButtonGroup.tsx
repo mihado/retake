@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 export type BtnOption = {
   key: string
@@ -10,6 +10,7 @@ export type BtnOption = {
   disabled?: boolean
   round?: boolean
   wide?: boolean
+  ref?: Ref<HTMLButtonElement>
   onClick?: () => void
 }
 
@@ -25,6 +26,7 @@ export function ButtonGroup({ options, attached = false, ariaLabel, className }:
       {options.map((o) => (
         <button
           key={o.key}
+          ref={o.ref}
           type="button"
           className={`bgbtn${o.round ? ' round' : ''}${o.wide ? ' wide' : ''}${o.active ? ' on' : ''}`}
           aria-label={o.ariaLabel || o.title || o.text}

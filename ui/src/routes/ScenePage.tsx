@@ -69,7 +69,7 @@ export function OldRedirect() {
 export function SceneRoute() {
   const loc = useLocation()
   const parsed = useMemo(() => parseHash(), [loc.href, loc.pathname, loc.search])
-  const { vid, board, filmMode, noteId, noteById, shot, t, line, editLine } = parsed
+  const { vid, board, filmMode: wantFilm, noteId, noteById, shot, t, line, editLine } = parsed
   const [lang, setLang] = useState<'vie' | 'eng'>(() => storedScriptLang())
   const allowed = allowNew('scene')
   const isScene = vid.startsWith('scene-')
@@ -114,6 +114,7 @@ export function SceneRoute() {
 
   const res = scriptQ.data
   const script = res.script
+  const filmMode = wantFilm && !!script.scene?.film
   const mergedNow = mergeWords(res, wordsRows)
   const decoded = decodePeaks(peaksQ.data?.peaks)
   const shapes = new Map<string, { dur: number; peaks: number[] }>()

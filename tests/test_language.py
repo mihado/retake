@@ -46,6 +46,27 @@ class LanguageTest(unittest.TestCase):
         with self.assertRaises(store.RetakeError):
             script.edition(self.doc, 'script-part-3', 'en')
 
+    def test_english_film_audio_ordinal_and_fallbacks(self):
+        from unittest import mock
+        scene = dict(self.doc, scene={'id': 'S4', 'films': ['night1'], 'film': {'id': 'night1', 'v': 5}})
+        Path(self.box, 'night1_v5.mp4').write_bytes(b'')
+        film_path = os.path.join(self.box, 'night1_v5.mp4')
+        with mock.patch.object(store, 'probe', return_value={'langs': ['vie', 'eng']}) as probe:
+            got = script.film_edition(self.project, scene, 'en')
+            self.assertEqual(got, {'id': 'night1', 'v': 5, 'a': 1})
+            probe.assert_called_once_with(film_path)
+            self.assertEqual(script.edition(scene, 'script-part-2', 'en', film=got)['scene']['film'], got)
+        self.assertIsNone(script.edition(scene, 'script-part-2', 'en')['scene']['film'])
+        with mock.patch.object(store, 'probe', return_value={'langs': ['vie']}):
+            self.assertIsNone(script.film_edition(self.project, scene, 'en'))
+            self.assertIsNone(script.edition(scene, 'script-part-2', 'en', film=None)['scene']['film'])
+        with mock.patch.object(store, 'probe', side_effect=AssertionError('VI must not probe films')) as probe:
+            self.assertIsNone(script.film_edition(self.project, scene, 'vi'))
+            vi = script.edition(scene, 'script-part-2', 'vi', film=None)
+            self.assertEqual(vi['scene']['film'], {'id': 'night1', 'v': 5})
+            self.assertTrue(vi['bilingual'])
+            probe.assert_not_called()
+
     def test_english_and_vietnamese_wordings_live_apart(self):
         script.word(self.project, 'script-part-2', self.vi, 'p2-001', own='Vietnamese words.', by='Minh')
         script.word(self.project, 'script-part-2', self.en, 'p2-001', own='English words.', by='Minh')

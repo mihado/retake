@@ -108,12 +108,13 @@ export const getFilm = (id: string, v: number) => {
   return p
 }
 
-export const getWave = (id: string, v: number) => {
-  const key = `${id}/${v}`
+export const getWave = (id: string, v: number, audio?: number) => {
+  const a = audio && audio > 0 ? `?a=${audio}` : ''
+  const key = `${id}/${v}${a}`
   let p = waveCache.get(key)
   if (!p) {
     if (waveCache.size > 80) waveCache.clear()
-    p = apiGet<WaveData>(`/api/wave/${id}/${v}`).catch((e) => { waveCache.delete(key); throw e })
+    p = apiGet<WaveData>(`/api/wave/${id}/${v}${a}`).catch((e) => { waveCache.delete(key); throw e })
     waveCache.set(key, p)
   }
   return p

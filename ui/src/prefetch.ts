@@ -39,10 +39,10 @@ export function prefetchNextScene(curVid: string, lang: 'vie' | 'eng') {
       const film = script.scene?.film
       if (film?.id && film?.v) {
         getFilm(film.id, film.v).catch(() => null)
-        getWave(film.id, film.v).catch(() => null)
+        getWave(film.id, film.v, film.a).catch(() => null)
         const v = document.createElement('video')
         v.preload = 'metadata'
-        v.src = `${BASE}/media/${film.id}/${film.v}`
+        v.src = `${BASE}/media/${film.id}/${film.v}${film.a ? `?a=${film.a}` : ''}`
       }
       const pm = script.previews || {}
       const imgs: string[] = []

@@ -6,7 +6,7 @@
   const W = PT ? {
     vOld: 'Antiga', vNew: 'Nova', vYou: 'Você', vCut: 'Cortada', vKeep: 'Manter', vNow: 'Texto', older: (n) => `${n} mais antigas`, fewer: 'menos', why: 'por quê', said: 'dito como', see: (v) => `→ ${v}`,
     box: (w) => `Pergunte a ${w}, ou diga o que mudar`, choose: 'escolher', keepOld: 'manter o antigo', good: 'bom', edit: 'toque nas palavras para mudar', askWho: (w) => `perguntar a ${w}`, hear: 'ouvir', again: 'outra tomada', took: (v) => `Escolhida: ${v}`, undo: 'voltar', before: 'antes', undoBtn: 'Desfazer', redoBtn: 'Refazer', stale: 'O texto mudou: mostrando o mais novo; o que você escreveu fica como rascunho.',
-    unsaved: 'não salvo: Enter para guardar', retrying: 'não salvo: tentando de novo', fresh: 'resposta nova', noPicture: 'ainda sem imagem', notDrawn: (s, n) => `sem desenho, ${s} s, ${n} falas`, starts: (s) => `${s} começa aqui`, ends: (s) => `${s} termina aqui`, beforeIt: 'antes', nextOne: 'depois', sceneSum: (n, a, b) => `${n} planos, ${a} de ${b} falas têm imagem`, noPictures: (n) => `ainda sem imagens, ${n} falas`, newsLeft: (here, all) => `${all} falas mudaram desde a sua última visita${here && all > here ? `, ${here} nesta cena` : ''}`, wholeScene: 'Cena inteira', drawnPart: 'Parte desenhada', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, picture: 'imagem', pictureGone: 'aquela imagem foi trocada', shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', settledHere: (n) => `${n} ${n === 1 ? 'nota resolvida aqui' : 'notas resolvidas aqui'}`, toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
+    unsaved: 'não salvo: Enter para guardar', retrying: 'não salvo: tentando de novo', fresh: 'resposta nova', noPicture: 'ainda sem imagem', notDrawn: (s, n) => `sem desenho, ${s} s, ${n} falas`, starts: (s) => `${s} começa aqui`, ends: (s) => `${s} termina aqui`, beforeIt: 'antes', nextOne: 'depois', sceneSum: (n, a, b) => `${n} planos, ${a} de ${b} falas têm imagem`, noPictures: (n) => `ainda sem imagens, ${n} falas`, linesWithEnglish: (a, b) => `${a} de ${b} falas faladas têm inglês`, coverageHint: 'A voz do quadro é gerada ao vivo; o filme tem sua própria faixa de áudio.', newsLeft: (here, all) => `${all} falas mudaram desde a sua última visita${here && all > here ? `, ${here} nesta cena` : ''}`, wholeScene: 'Cena inteira', drawnPart: 'Parte desenhada', onVersion: (v) => `na versão ${v}`, held: (s) => `+${s} s parada`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notas` : ''}`, which: 'Qual texto?', pictures: 'Quais imagens?', board: 'O quadro', shot: (n) => `plano ${n}`, picture: 'imagem', pictureGone: 'aquela imagem foi trocada', shots: (a) => `planos ${a.join(' e ')}`, noWords: (s) => `sem palavras, ${s} s`, over: (s) => `palavras ${s} s mais longas que a imagem`, settled: 'resolvida', settledHere: (n) => `${n} ${n === 1 ? 'nota resolvida aqui' : 'notas resolvidas aqui'}`, toDecide: 'a decidir', decided: 'decidida', answered: 'resposta nova',
     follow: 'Seguir', prevPart: '‹ Parte anterior', nextPart: 'Próxima parte ›', earlier: '‹ mudança', later: 'mudança ›', looked: (a, b) => `${a} de ${b}`, rest: (n) => `O resto está bom (${n})`,
     pause: 'pausa', join: 'ouvir a emenda', usual: 'a pausa normal', prev: 'Mudança anterior (P)', next: 'Próxima mudança (N)', play: 'Tocar / pausar (espaço)', speed: 'Velocidade', loading: 'Carregando…', noTalk: 'Nada discutido ainda. Toque numa linha.',
     making: (a, b) => `Gravando a voz: ${a} de ${b}`, down: 'A voz não está respondendo. O texto continua funcionando.', none: 'Aqui não há voz. O texto funciona.',
@@ -14,7 +14,7 @@
   } : {
     vOld: 'Old', vNew: 'New', vYou: 'You', vCut: 'Cut', vKeep: 'Keep it', vNow: 'Script', older: (n) => `${n} older`, fewer: 'fewer', why: 'why', said: 'said as', see: (v) => `→ ${v}`,
     box: (w) => `Ask ${w}, or say what should change`, choose: 'use', keepOld: 'keep the old', good: 'good', edit: 'tap the words to change them', askWho: (w) => `ask ${w}`, hear: 'hear it', again: 'another take', took: (v) => `Kept: ${v}`, undo: 'undo', before: 'before', undoBtn: 'Undo', redoBtn: 'Redo', stale: 'The script changed: showing the newest words; what you typed stays a draft.',
-    unsaved: 'not saved: press Enter', retrying: 'not saved: trying again', fresh: 'new answer', noPicture: 'no picture yet', notDrawn: (s, n) => `not drawn, ${s} s, ${n} line${n === 1 ? '' : 's'}`, starts: (s) => `${s} starts here`, ends: (s) => `${s} ends here`, beforeIt: 'before it', nextOne: 'next', sceneSum: (n, a, b) => `${n} shot${n === 1 ? '' : 's'}, ${a} of ${b} lines have pictures`, noPictures: (n) => `no pictures yet, ${n} lines`, newsLeft: (here, all) => `${all} line${all === 1 ? '' : 's'} changed since you were here${here && all > here ? `, ${here} in this scene` : ''}`, wholeScene: 'Whole scene', drawnPart: 'Drawn part', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, picture: 'picture', pictureGone: 'that picture was replaced', shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', settledHere: (n) => `${n} settled note${n === 1 ? '' : 's'} here`, toDecide: 'to decide', decided: 'decided', answered: 'new answer',
+    unsaved: 'not saved: press Enter', retrying: 'not saved: trying again', fresh: 'new answer', noPicture: 'no picture yet', notDrawn: (s, n) => `not drawn, ${s} s, ${n} line${n === 1 ? '' : 's'}`, starts: (s) => `${s} starts here`, ends: (s) => `${s} ends here`, beforeIt: 'before it', nextOne: 'next', sceneSum: (n, a, b) => `${n} shot${n === 1 ? '' : 's'}, ${a} of ${b} lines have pictures`, noPictures: (n) => `no pictures yet, ${n} lines`, linesWithEnglish: (a, b) => `${a} of ${b} spoken lines have English`, coverageHint: 'Board voices are generated live; the film has its own audio track.', newsLeft: (here, all) => `${all} line${all === 1 ? '' : 's'} changed since you were here${here && all > here ? `, ${here} in this scene` : ''}`, wholeScene: 'Whole scene', drawnPart: 'Drawn part', onVersion: (v) => `on version ${v}`, held: (s) => `+${s} s held`, oldNotes: (t, n) => `→ ${t}${n ? ` · ${n} notes` : ''}`, which: 'Which words?', pictures: 'Which pictures?', board: 'The board', shot: (n) => `shot ${n}`, picture: 'picture', pictureGone: 'that picture was replaced', shots: (a) => `shots ${a.join(' and ')}`, noWords: (s) => `no words, ${s} s`, over: (s) => `words ${s} s longer than the picture`, settled: 'settled', settledHere: (n) => `${n} settled note${n === 1 ? '' : 's'} here`, toDecide: 'to decide', decided: 'decided', answered: 'new answer',
     follow: 'Follow', prevPart: '‹ Previous part', nextPart: 'Next part ›', earlier: '‹ change', later: 'change ›', looked: (a, b) => `${a} of ${b}`, rest: (n) => `All the rest is good (${n})`,
     pause: 'pause', join: 'play over the join', usual: 'the usual pause', prev: 'Previous change (P)', next: 'Next change (N)', play: 'Play / pause (space)', speed: 'Speed', loading: 'Loading…', noTalk: 'Nothing discussed yet. Tap a line.',
     making: (a, b) => `Making the voice: ${a} of ${b}`, down: "The voice isn't answering. The text still works.", none: 'No voice here. The text works.',
@@ -1408,7 +1408,7 @@
       v.onended = () => { if (sceneFilmView()) { tickFilm(); if (server().playAllActive?.()) server().playAllEnded?.(data?.scene?.id); } };
       $('bStage').append(v);
     }
-    const src = film ? `${server().base}/media/${film.id}/${film.v}` : '';
+    const src = film ? `${server().base}/media/${film.id}/${film.v}${film.a ? `?a=${film.a}` : ''}` : '';
     if (v.dataset.src !== src) { v.dataset.src = src; if (src) v.src = src; else v.removeAttribute('src'); }
     return v;
   }
@@ -1846,6 +1846,15 @@
       if (changedCount) {
         const pt = document.documentElement.lang.startsWith('pt');
         head.append(el('span', 'nws', pt ? `${changedCount} ${changedCount === 1 ? 'fala mudada' : 'falas mudadas'} nesta cena` : `${changedCount} line${changedCount === 1 ? '' : 's'} changed in this scene`));
+      }
+      if (data.translation && !sceneFilmView()) {
+        const said = data.lines.filter((x) => x.kind === 'say');
+        const have = said.filter((x) => x.translation !== 'missing').length;
+        if (have < said.length) {
+          const cov = el('span', 'langcov', W.linesWithEnglish(have, said.length));
+          cov.title = W.coverageHint;
+          head.append(cov);
+        }
       }
       if (boards().length > 1) {
         const tabs = el('div', 'bsboardtabs');
@@ -2755,6 +2764,7 @@
   }
 
   window.SCRIPT = {
+    sceneFilmAvailable() { return data?.scene ? !!data.scene.film : null; },
     async open(video, version, keep, response) {
       if (!wired) { wired = true; wire(); }
       $('scriptView').hidden = false; $('sBox').hidden = false;
@@ -2791,16 +2801,17 @@
         const film = data.scene.film;
         const [fd, wv] = await Promise.all([
           server().api(`/api/film/${film.id}/${film.v}`).catch(() => null),
-          server().api(`/api/wave/${film.id}/${film.v}`).catch(() => null),
+          server().api(`/api/wave/${film.id}/${film.v}${film.a ? `?a=${film.a}` : ''}`).catch(() => null),
         ]);
         if (visit !== at) return;
-        filmData = fd?.vi || null; filmWave = wv || null;
+        filmData = (data.translation ? (fd?.en || fd?.vi) : fd?.vi) || null; filmWave = wv || null;
       }
       sigs = s.sigs || {}; verdictSigs = s.verdict_sigs || sigs; hist = s.history || {};
       workId = data.wording_item || vid;
       edits.clear(); try { for (const [k, t] of JSON.parse(localStorage.getItem(`retake-edits-${langKey()}`) || '[]')) edits.set(k, t); } catch {}
       seen = {}; try { seen = JSON.parse(localStorage.getItem(`retake-seen-${langKey()}`) || '{}'); } catch {}
       showLanguage(video, version);
+      if (data.scene) window.SCENE?.header?.();
       const noVoice = !!data.translation && !voice, playButton = $('sPlay');
       playButton.disabled = noVoice;
       playButton.title = noVoice ? 'Voice unavailable' : W.play;

@@ -145,6 +145,8 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
     return before?.speaker === x.speaker ? '' : x.speaker
   }
   const s = script.scene
+  const spokenLines = script.lines.filter((x) => x.kind === 'say').length
+  const englishLines = script.lines.filter((x) => x.kind === 'say' && x.translation !== 'missing').length
   const notesByLine = new Map<string, Note[]>()
   const notesByShot = new Map<string, Note[]>()
   for (const n of notes) {
@@ -163,6 +165,9 @@ export function ScriptRows({ script, vid, snap, engine, notes, verdicts, wording
     <div className="bslist">
       <div className="bslisthead">
         <span>{s?.shots ? W.sceneSum(s.shots, s.drawn || 0, s.lines || 0) : W.noPictures(s?.lines || script.lines.length)}</span>
+        {script.translation && !snap.filmMode && englishLines < spokenLines && (
+          <span className="langcov" title={W.coverageHint}>{W.linesWithEnglish(englishLines, spokenLines)}</span>
+        )}
         {(script.boards?.length || 0) > 1 && (
           <div className="bsboardtabs">
             {script.boards!.map((b, i) => (

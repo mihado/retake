@@ -782,7 +782,7 @@ class Handler(BaseHTTPRequestHandler):
             d = script.load(p, ver_obj)
             if not d:
                 return self.not_found()
-            d = self.script_edition(d, iid)
+            d = self.script_edition(p, d, iid)
             known = {inbox.vid_of(s) for s in found} | {v['id'] for v in store.scan(p, with_probe=False)}
             by = self.who()[1]
             earlier = {x['v']: script.load(p, x) for x in video['versions'] if x['v'] < ver_obj['v']}
@@ -1032,12 +1032,13 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             return None
 
-    def script_edition(self, d, iid):
+    def script_edition(self, p, d, iid):
         language = parse_qs(urlparse(self.path).query).get('script_lang', [None])[0]
         path_ = script.english_file(iid)
         if not path_ or not os.path.isfile(path_):
             language = None
-        return script.edition(d, iid, language)
+        film = script.film_edition(p, d, language) if language == 'en' else None
+        return script.edition(d, iid, language, film=film)
 
     def script_voice(self, d):
         return bool(voice.configured()) and (not d.get('translation') or os.environ.get('RETAKE_ENGLISH_VOICE') == '1')
@@ -1256,11 +1257,11 @@ class Handler(BaseHTTPRequestHandler):
         here = lambda i: store.version_of(store.get_video(p, i), None)
         if what == 'script':
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
-            d = self.script_edition(sc['doc'], sc['script'])
+            d = self.script_edition(p, sc['doc'], sc['script'])
             if d.get('bilingual'):
                 d = d | {'wording_item': sc['script']}
             source = script.load(p, here(sc['script'])) if have(sc['script']) else None
-            whole = self.script_edition(source, sc['script']) if source else None
+            whole = self.script_edition(p, source, sc['script']) if source else None
             sigs = {str(x['id']): script.sig(x) for x in (whole or d)['lines']}
             verdict_sigs = {str(x['id']): script.sig(x) for x in d['lines']}
             hkey = script.wording_key(sc['script'], d)
@@ -1277,10 +1278,10 @@ class Handler(BaseHTTPRequestHandler):
             notes = filmmap.notes(p, sc, lambda i: seen(i) if i in items else [])
             return self.send_json({'notes': self.script_notes(notes), 'mtime': mtime})
         if what == 'peaks':      # every cached line's small shape in one answer; never makes a voice
-            d = self.script_edition(sc['doc'], sc['script'])
+            d = self.script_edition(p, sc['doc'], sc['script'])
             have = lambda i: any(v['id'] == i for v in store.scan(p, with_probe=False))
             source = script.load(p, here(sc['script'])) if have(sc['script']) else None
-            whole = self.script_edition(source, sc['script']) if source else None
+            whole = self.script_edition(p, source, sc['script']) if source else None
             wording = drafts.wording(p, sc['script'], by, d, script.wording(p, sc['script'], whole)) if whole else {}
             verdicts = {} if d.get('translation') else drafts.verdicts(p, sc['script'], by, filmmap.verdicts(p, sc))
             out = {}

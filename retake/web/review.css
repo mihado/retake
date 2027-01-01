@@ -1276,6 +1276,9 @@ header.top.scene-head .sview button { min-height: 26px; padding: 0 9px; border-r
 header.top.scene-head .sview button.on { background: var(--ink); color: var(--ink-text); }
 header.top.scene-head .sview button:hover:not(.on) { background: var(--fill); color: var(--text); }
 header.top.scene-head .slangwrap { order: 4; flex: none; display: flex; align-items: center; min-width: 0; }
+header.top.scene-head .filmnote { order: 4; color: var(--muted); font: 500 11px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; flex: none; }
+header.top.scene-head .sview button:disabled { opacity: .45; cursor: default; }
+#scriptView.scene .bslisthead .langcov { color: var(--muted); }
 header.top.scene-head .slang { height: 32px; max-width: 146px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); font: 600 12px/1 var(--font); color: var(--text); cursor: pointer; }
 header.top.scene-head .splayall { order: 5; margin-left: auto; margin-right: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 11px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); font: 600 13px/1 var(--font); color: var(--text); white-space: nowrap; flex: none; }
 header.top.scene-head .splayall:hover { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
@@ -1306,6 +1309,7 @@ header.top.scene-head #sceneMenuBtn { order: 9; }
 }
 @media (max-width: 700px) {
   body.reviewing header.top.scene-head { padding: 4px 6px; gap: 4px; }
+  header.top.scene-head .filmnote { max-width: 120px; font-size: 10px; }
   header.top.scene-head #sceneNav { flex: 1 1 calc(100% - 84px); height: 30px; padding: 0; border: 0; background: transparent; }
   header.top.scene-head #sceneNav .snow { height: 30px; min-height: 30px; width: 100%; padding: 0 4px; font-size: 13px; }
   header.top.scene-head .slock,

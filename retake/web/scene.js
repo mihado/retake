@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const pt = document.documentElement.lang.startsWith('pt');
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão', menu: 'Mais', notesPanel: 'Notas', who: 'Quem sou eu', notesPicture: 'Notas na imagem', help: 'Ajuda', filmOverview: 'O filme', language: 'Idioma' }
-    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version', menu: 'More', notesPanel: 'Notes', who: 'Who I am', notesPicture: 'Notes on the picture', help: 'Help', filmOverview: 'Film overview', language: 'Language' };
+  const W = pt ? { film: 'O filme', words: 'texto', pictures: 'imagens', movie: 'filme', ofLines: (a, b) => `${a} de ${b} falas`, news: (n) => `${n} mudaram`, prev: 'Cena anterior', nextOne: 'Próxima cena', map: 'Cenas', board: 'Quadro', wordsOnly: 'Texto', reel: 'Filme', watch: 'Ver o filme', playAll: 'Reproduzir tudo daqui', playAllTitle: 'Reproduzir esta cena e todas as seguintes', lockIt: 'travar', notYet: 'ainda não', locked: 'travada', version: 'versão', menu: 'Mais', notesPanel: 'Notas', who: 'Quem sou eu', notesPicture: 'Notas na imagem', help: 'Ajuda', filmOverview: 'O filme', language: 'Idioma', filmInVi: 'Filme disponível em vietnamita', noEnglishFilm: 'Ainda sem filme em inglês' }
+    : { film: 'The film', words: 'words', pictures: 'pictures', movie: 'film', ofLines: (a, b) => `${a} of ${b} lines`, news: (n) => `${n} changed`, prev: 'Previous scene', nextOne: 'Next scene', map: 'Scenes', board: 'Board', wordsOnly: 'Words', reel: 'Film', watch: 'Watch the film', playAll: 'Play all from here', playAllTitle: 'Play this scene and every scene after it', lockIt: 'lock it', notYet: 'not yet', locked: 'locked', version: 'version', menu: 'More', notesPanel: 'Notes', who: 'Who I am', notesPicture: 'Notes on the picture', help: 'Help', filmOverview: 'Film overview', language: 'Language', filmInVi: 'Film available in Vietnamese', noEnglishFilm: 'No English film yet' };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const vid = (s) => `scene-${s.id.toLowerCase()}`;
   let map = null;
@@ -27,13 +27,24 @@
     return !m[2] && !s.shots ? s.films[0] : null;
   };
   function viewSwitch(s) {
+    const ready = window.SCRIPT?.sceneFilmAvailable?.();
+    const filmReady = ready == null ? true : !!ready;
     const hereFilm = /\/film\b/.test(location.hash || '');
-    const box = el('div', 'tabs sview'), film = s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash) || (s.films.length > 0 && hereFilm);
+    const film = filmReady && (s.films.some((f) => location.hash.startsWith(`#/${f}`)) || !!filmFor(location.hash) || (s.films.length > 0 && hereFilm));
+    const noteText = !filmReady ? (s.films.length ? W.filmInVi : W.noEnglishFilm) : '';
+    const box = el('div', 'tabs sview');
     box.id = 'sceneView'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${s.shots ? W.board : W.wordsOnly} / ${W.reel}`);
     for (const [on, label, to] of [[!film, s.shots ? W.board : W.wordsOnly, 'board'], [film, W.reel, 'film']]) {
-      const k = el('button', on ? 'on' : '', label); k.type = 'button'; k.setAttribute('aria-pressed', on); k.onclick = () => { if (!on) location.hash = `#/${vid(s)}/${to}`; }; box.append(k);
+      const k = el('button', on ? 'on' : '', label); k.type = 'button'; k.setAttribute('aria-pressed', on);
+      if (to === 'film' && !filmReady) {
+        k.disabled = true; k.title = noteText; k.setAttribute('aria-label', `${W.reel} — ${noteText}`);
+      }
+      k.onclick = () => { if (k.disabled) return; if (!on) location.hash = `#/${vid(s)}/${to}`; };
+      box.append(k);
     }
-    return box;
+    let note = null;
+    if (!filmReady && noteText) { note = el('span', 'filmnote', noteText); note.title = noteText; }
+    return { box, note };
   }
   function renderLang() {
     const host = $('sceneLang'); if (!host) return;
@@ -121,7 +132,7 @@
       top?.append(box);
     }
     // scene header only keeps: back, scene picker with ‹ ›, space, lock switch, notes panel, menu
-    box.querySelectorAll('.sbvers, .slock, .sview, .splayall').forEach((n) => n.remove());
+    box.querySelectorAll('.sbvers, .slock, .sview, .splayall, .filmnote').forEach((n) => n.remove());
     const now = box.querySelector('.snow');
     now.replaceChildren(s ? s.id : W.film, el('span', 'long', s ? ` · ${s.title}` : ''));
     now.title = W.map; now.setAttribute('aria-label', `${W.map}: ${now.textContent}`);
@@ -150,7 +161,11 @@
     let langHost = $('sceneLang'), pa = $('scenePlayAll');
     if (!langHost) { langHost = el('div', 'slangwrap'); langHost.id = 'sceneLang'; langHost.hidden = true; top?.append(langHost); }
     if (!pa) { pa = playAllButton(); top?.append(pa); }
-    if (s.films?.length && mb.parentElement) mb.parentElement.insertBefore(viewSwitch(s), mb);
+    if (s.films?.length && mb.parentElement) {
+      const sw = viewSwitch(s);
+      mb.parentElement.insertBefore(sw.box, mb);
+      if (sw.note) mb.parentElement.insertBefore(sw.note, mb);
+    }
     if (mb.parentElement) mb.parentElement.insertBefore(langHost, mb);
     if (mb.parentElement) mb.parentElement.insertBefore(pa, mb);
     observeLang(); renderLang();
@@ -178,8 +193,22 @@
     menu.append(lockSwitch(s, 'menu-lock'));
     try { window.SCRIPT?.renderChangedNav?.(); } catch {}
   }
+  let mapPlace = null;
+  function placeMap(box) {
+    const trig = $('sceneNav')?.querySelector('.snow');
+    if (!trig) return;
+    const r = trig.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const width = Math.min(560, vw - 24);
+    const left = Math.max(12, Math.min(r.left, Math.max(12, vw - width - 12)));
+    const top = r.bottom + 6;
+    box.style.left = `${left}px`; box.style.top = `${top}px`; box.style.right = 'auto';
+    box.style.maxHeight = `${Math.max(120, vh - top - 12)}px`;
+  }
   function panel(on) {
-    $('sceneMap')?.remove(); $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
+    $('sceneMap')?.remove();
+    if (mapPlace) { removeEventListener('resize', mapPlace); removeEventListener('scroll', mapPlace, true); mapPlace = null; }
+    $('sceneNav')?.querySelector('.snow').setAttribute('aria-expanded', !!on);
     if (!on) return;
     const box = el('nav', 'scenemap'); box.id = 'sceneMap'; box.setAttribute('aria-label', W.map);
     const head = el('div', 'mrow mhead'); head.append(el('span'), el('span', null, W.words), el('span', null, W.pictures), el('span', null, W.movie)); box.append(head);
@@ -200,6 +229,10 @@
       }
     }
     document.body.append(box);
+    placeMap(box);
+    mapPlace = () => { const b = $('sceneMap'); if (b) placeMap(b); };
+    addEventListener('resize', mapPlace);
+    addEventListener('scroll', mapPlace, true);
     box.querySelector('.here')?.scrollIntoView({ block: 'center' });
   }
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('sceneMap')) { e.stopPropagation(); panel(false); } const m = $('sceneMenu'); if (m && !m.hidden) { m.hidden = true; $('sceneMenuBtn')?.setAttribute('aria-expanded', 'false'); } } }, true);

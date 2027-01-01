@@ -60,7 +60,7 @@ export type SceneMeta = {
   prev?: { id: string; name: string } | null
   next?: { id: string; name: string } | null
   films?: string[]
-  film?: { id: string; v: number }
+  film?: { id: string; v: number; a?: number }
   news?: string[]
   shots?: number
   lines?: number

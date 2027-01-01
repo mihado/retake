@@ -96,7 +96,24 @@ def english_file(iid: str) -> str | None:
     return None
 
 
-def edition(d: dict, iid: str, language: str | None) -> dict:
+def film_edition(project: dict, d: dict, language: str | None) -> dict | None:
+    """The scene's film in the English edition: only when its version has an English audio track.
+    The ordinal lets the browser pick that existing track with ?a=<ordinal> instead of downloading a new file."""
+    film = (d.get('scene') or {}).get('film')
+    if language != 'en' or not isinstance(film, dict) or not film.get('id'):
+        return None
+    try:
+        video = store.get_video(project, str(film['id']), with_probe=False)
+        ver = store.version_of(video, film.get('v'))
+        langs = ver.get('langs') or store.probe(os.path.join(project['folder'], ver['file'])).get('langs') or []
+    except (store.RetakeError, OSError):
+        return None
+    if 'eng' not in langs:
+        return None
+    return dict(film) | {'a': langs.index('eng')}
+
+
+def edition(d: dict, iid: str, language: str | None, film: dict | None = None) -> dict:
     """Keep the line IDs and board timing; substitute only verified English words."""
     path_ = english_file(iid)
     if d.get('lang') != 'vi' or not path_ or not os.path.isfile(path_):
@@ -116,7 +133,7 @@ def edition(d: dict, iid: str, language: str | None) -> dict:
         row.update(text=english or x.get('text', ''), translation=state)
         lines.append(row)
     if d.get('scene'):
-        d = d | {'scene': d['scene'] | {'news': [], 'film': None}}
+        d = d | {'scene': d['scene'] | {'news': [], 'film': film}}
     return d | {'lang': 'en', 'bilingual': True, 'translation': True, 'lines': lines}
 
 

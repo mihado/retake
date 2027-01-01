@@ -551,6 +551,9 @@ svg { display: block; }
 .view-group { flex: none; }
 .btngroup.attached.view-group .bgbtn { height: 26px; padding: 0 9px; font: 600 12px/1 var(--font); color: var(--muted); gap: 4px; }
 .btngroup.attached.view-group .bgbtn.on { background: var(--ink); color: var(--ink-text); }
+.btngroup.attached.view-group .bgbtn:disabled { opacity: .45; }
+.film-note { color: var(--muted); font: 500 11px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; flex: none; }
+.bslisthead .langcov { color: var(--muted); }
 .lang-select { flex: none; max-width: 150px; cursor: pointer; }
 .hdr-playall { margin-left: auto; margin-right: 0; gap: 5px; }
 .hdr-playall svg { width: 16px; height: 16px; }
@@ -624,6 +627,7 @@ svg { display: block; }
   .chg-group .bgbtn.wide, .lock-group .bgbtn { font-size: 11px; padding: 0 7px; }
   .btngroup.attached.view-group .bgbtn { height: 26px; padding: 0 7px; font-size: 11px; }
   .lang-select { height: 28px; font-size: 11px; max-width: 122px; }
+  .film-note { max-width: 120px; font-size: 10px; }
   .hdr-playall { width: 32px; padding: 0; }
   .hdr-playall .hdr-playall-label { display: none; }
   .side {
