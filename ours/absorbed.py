@@ -7,8 +7,9 @@
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from retake import script, store      # noqa: E402
+import env as cfg      # noqa: E402
 
-project = {'folder': os.environ.get('RETAKE_PROJECT') or os.path.expanduser('~/Work/samu/_scratch/retake/project')}
+project = {'folder': cfg.project()}
 voice, ids = '--voice' in sys.argv, [a for a in sys.argv[1:] if not a.startswith('--')]
 with store.locked(script.wording_file(project)):
     items = script.all_wording(project)

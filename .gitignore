@@ -25,3 +25,6 @@ __pycache__/
 /ui/node_modules/
 /ui/dist/
 /ui/*.tsbuildinfo
+
+# local private settings (see .env.example)
+/.env.local

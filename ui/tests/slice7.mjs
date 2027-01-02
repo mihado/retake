@@ -2,15 +2,16 @@
 // replies with attachments/see/folding, earlier wordings and voice takes, clip version moment/compare B/loop,
 // play all prefetch, phone pinch zoom.
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const TOKEN = 'lsYJwOe24ClWxonVj7_8Wp3L'
-const BASE = `http://127.0.0.1:18793/p/${TOKEN}/`
+const TOKEN = process.env.RETAKE_TOKEN || config.token
+const BASE = process.env.BASE || `http://127.0.0.1:18793/p/${TOKEN}/`
 const NEW = BASE + 'new/'
-const PROJECT = '/home/mihado/Work/samu/_scratch/retake/tanstack-test-project'
-const OUT = '/home/mihado/Work/samu/_scratch/retake/tanstack-shots/'
+const PROJECT = process.env.RETAKE_TEST || config.testProject
+const OUT = (process.env.OUT || config.out).replace(/\/?$/, '/')
 const tag = `${Date.now().toString(36)}`
 const AUTHOR = 'SliceSeven'
 const BROWSER = 'SliceSevenBrowser1234567890'

@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { config } from '../ui/tests/env.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT || 'playwright-core');
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const U = process.env.RETAKE_TEST_URL, Project = process.env.RETAKE_TEST_PROJECT, Box = process.env.RETAKE_TEST_BOX;
 const Script = process.env.RETAKE_TEST_SCRIPT, Apply = process.env.RETAKE_TEST_APPLY;
-const Tools = process.env.RETAKE_TEST_TOOLS || `${process.env.HOME}/Work/samu/spirited-wanderer/tools/script.py`;
+const Tools = process.env.RETAKE_TEST_TOOLS || `${config.repo}/tools/script.py`;
 const errors = [];
 const until = async (p, fn, arg, ms = 25000) => {
   const t = Date.now();

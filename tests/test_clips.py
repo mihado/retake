@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-TOOL = os.environ.get('SCRIPT_TOOL') or os.path.expanduser('~/Work/samu/spirited-wanderer/tools/script.py')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ours'))
+import env as cfg
+TOOL = os.environ.get('SCRIPT_TOOL') or os.path.join(cfg.repo(), 'tools', 'script.py')
 STORY = """# Made up
 
 ### 1 · One

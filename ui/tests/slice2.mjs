@@ -1,11 +1,12 @@
 // Slice 2 on the COPY server (127.0.0.1:18793 -> tanstack-test-home + tanstack-test-project).
 // Two pages, old and new, on the same copy; never the live server.
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const BASE = 'http://127.0.0.1:18793/p/lsYJwOe24ClWxonVj7_8Wp3L/'
+const BASE = process.env.BASE || `http://127.0.0.1:18793/p/${config.token}/`
 const NEW = BASE + 'new/'
-const OUT = '/home/mihado/Work/samu/_scratch/retake/tanstack-shots/'
+const OUT = (process.env.OUT || config.out).replace(/\/?$/, '/')
 const tag = process.env.TAG || `t${Date.now()}`
 const AN = `TNew${tag}`
 const BN = `NewBrowser${tag}`

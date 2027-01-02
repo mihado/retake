@@ -4,10 +4,12 @@ The reference voice, settings and names are the ones spirited-wanderer/review/se
 here. The services listen on the host's localhost only; relay.py carries the call to them over a socket in /voice.
 """
 import base64, http.client, json, os, re, socket, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import env as cfg
 
 sys.dont_write_bytecode = True
 # the names' and sounds' home: /repo in the page's container, the project itself for the write room, which runs beside it
-sys.path[:0] = [os.path.dirname(os.environ.get('VOICE_MASTER', '/repo/voice/master')), os.path.expanduser('~/Work/samu/spirited-wanderer/voice')]
+sys.path[:0] = [os.path.dirname(os.environ.get('VOICE_MASTER', '/repo/voice/master')), os.path.join(cfg.repo(), 'voice')]
 from names_vi import for_ear     # a northern r is said like d; the script keeps its r
 
 SOCK = os.environ.get('VOICE_SOCK', '/voice/relay.sock')

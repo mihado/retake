@@ -1,13 +1,14 @@
 // The checker's slice-2 list, each with its own check, on the COPY server (127.0.0.1:18793) only.
 // NEVER run against 8772. Run: ONLY=1,2 node tests/checker.mjs (all when ONLY is unset).
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 import fs from 'node:fs'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const TOKEN = 'lsYJwOe24ClWxonVj7_8Wp3L'
+const TOKEN = process.env.RETAKE_TOKEN || config.token
 const BASE = process.env.BASE || `http://127.0.0.1:18793/p/${TOKEN}/`
 const NEW = BASE + 'new/'
-const OUT = '/home/mihado/Work/samu/_scratch/retake/tanstack-shots/'
+const OUT = (process.env.OUT || config.out).replace(/\/?$/, '/')
 const tag = process.env.TAG || `${Date.now().toString(36)}`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (fn, ms = 20000, step = 120) => {
@@ -427,8 +428,8 @@ try {
 
   // 10. preview dist built with rec-worklet.js
   await check(10, 'preview dist and worktree dist include rec-worklet.js', async () => {
-    const prev = '/home/mihado/Work/samu/_scratch/retake/preview-dist/assets/rec-worklet.js'
-    const dist = '/home/mihado/Work/samu/_scratch/tmp-retake/tanstack/ui/dist/assets/rec-worklet.js'
+    const prev = process.env.RETAKE_PREVIEW_DIST || `${config.previewDist}/assets/rec-worklet.js`
+    const dist = process.env.RETAKE_UI_DIST || `${config.uiDist}/assets/rec-worklet.js`
     assert.ok(fs.existsSync(prev), 'preview-dist has assets/rec-worklet.js')
     assert.ok(fs.existsSync(dist), 'ui/dist has assets/rec-worklet.js')
     assert.ok(fs.readFileSync(prev, 'utf8').includes("registerProcessor('retake-capture'"), 'preview worklet is the capture worklet')

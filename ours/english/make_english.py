@@ -15,7 +15,10 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-WORK = Path.home() / 'Work/samu'
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import env as cfg  # noqa: E402
+
+WORK = Path(cfg.repo()).parent
 STORY = WORK / 'samu.cortex/content/spirited-wanderer'
 SOURCE = 'content/spirited-wanderer/ep01-script-en.md'
 HERE = Path(__file__).resolve().parent
@@ -95,7 +98,7 @@ report = ['# Retake: English missing or older', '',
 counts = Counter()
 for part in range(1, 10):
     item = f'script-part-{part}'
-    rows = json.loads((WORK / f'_scratch/review/{item}.script.json').read_text())['lines']
+    rows = json.loads((Path(cfg.review()) / f'{item}.script.json').read_text())['lines']
     source_rows_ = {p: v for p, v in current.items() if p.startswith(f'p{part}-')}
     live = {x['id']: x for x in rows}
     view = {}

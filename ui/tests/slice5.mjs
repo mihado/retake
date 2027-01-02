@@ -1,11 +1,12 @@
 // Slice 5 + the four 1948 findings + quiet reload and new-version notice, on the COPY server only.
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const TOKEN = 'lsYJwOe24ClWxonVj7_8Wp3L'
-const BASE = `http://127.0.0.1:18793/p/${TOKEN}/`
+const TOKEN = process.env.RETAKE_TOKEN || config.token
+const BASE = process.env.BASE || `http://127.0.0.1:18793/p/${TOKEN}/`
 const NEW = BASE + 'new/'
-const OUT = '/home/mihado/Work/samu/_scratch/retake/tanstack-shots/'
+const OUT = (process.env.OUT || config.out).replace(/\/?$/, '/')
 const tag = `${Date.now().toString(36)}`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (fn, ms = 20000, step = 120) => {

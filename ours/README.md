@@ -3,9 +3,9 @@
 Upstream: https://github.com/rafabittt/retake, MIT, by Rafael Bittencourt (LICENSE kept). We start from commit
 `502685f` (tag `upstream-502685f`) and keep our own copy; nothing is pushed.
 
-**Running:** develop in `~/Work/samu/retake`. The ignored `.deployed/` directory holds the exact app and proxy mounted by Docker. `ours/run.sh` starts the web server `retake-trial` on port 8772 and its Unix-socket voice relay `retake-voice`. Project data, review media and backups stay under `~/Work/samu/_scratch/`.
+**Running:** copy `.env.example` to `.env.local` (ignored by git) and set the project key, bind address and port, and the project, data, test and output folders. Without it the scripts use `127.0.0.1`, a temp folder, and the key read from the project's `projects.json`. The ignored `.deployed/` directory holds the exact app and proxy mounted by Docker. `ours/run.sh` starts the web server `retake-trial` and its Unix-socket voice relay `retake-voice`.
 
-**Update it:** build and test in this checkout. Follow `_scratch/retake/DEPLOY-BACKUP.md` before updating `.deployed/`. For a UI-only update, deploy `ui/dist/`. If replacing a bind-mounted directory or changing a mount, recreate the affected container from `ours/run.sh`. Notes live in `project/review/`.
+**Update it:** build and test in this checkout. Follow the local deploy/backup notes before updating `.deployed/`. For a UI-only update, deploy `ui/dist/`. If replacing a bind-mounted directory or changing a mount, recreate the affected container from `ours/run.sh`. Notes live in `project/review/`.
 
 **Notes:** `project/review/night1.json`, rewritten (new file renamed over it, so watch the modification time or the
 folder) on every add, change, take-back, reply, approval, "fixed" and "take". Taken-back notes: `project/review/_deleted/`.

@@ -15,8 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..')]
 import apply      # noqa: E402
 from retake import script      # noqa: E402
+import env as cfg      # noqa: E402
 
-TOOL = os.environ.get('SCRIPT_TOOL') or os.path.expanduser('~/Work/samu/spirited-wanderer/tools/script.py')
+TOOL = os.environ.get('SCRIPT_TOOL') or os.path.join(cfg.repo(), 'tools', 'script.py')
 STORY = """# Made up
 
 ### 1 · One

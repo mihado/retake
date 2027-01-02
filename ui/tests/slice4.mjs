@@ -1,16 +1,17 @@
 // Slice 4 on the COPY server (127.0.0.1:18793): front page, play all, older items, To look at, shot sheets.
 // Never writes to 8772.
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const TOKEN = 'lsYJwOe24ClWxonVj7_8Wp3L'
-const BASE = `http://127.0.0.1:18793/p/${TOKEN}/`
+const TOKEN = process.env.RETAKE_TOKEN || config.token
+const BASE = process.env.BASE || `http://127.0.0.1:18793/p/${TOKEN}/`
 const NEW = BASE + 'new/'
-const PROJECT = '/home/mihado/Work/samu/_scratch/retake/tanstack-test-project'
-const HOME = '/home/mihado/Work/samu/_scratch/retake/tanstack-test-home'
-const OUT = '/home/mihado/Work/samu/_scratch/retake/tanstack-shots/'
+const PROJECT = process.env.RETAKE_TEST || config.testProject
+const HOME = process.env.RETAKE_TEST_HOME || config.testHome
+const OUT = (process.env.OUT || config.out).replace(/\/?$/, '/')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (fn, ms = 20000, step = 120) => {
   const t0 = Date.now(); let last

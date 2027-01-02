@@ -1,14 +1,15 @@
 // Focused regression for note clarity on the isolated preview build (127.0.0.1:8794).
 // Uses the usual private scene route and intercepts every API response and every write;
-// nothing is sent to the preview or live server. Synthetic S2/36 fixture with the actual
+// nothing is sent to the preview or live server. Synthetic S2/36 fixture with a sample
 // answered "almost" choice + attachment and a fixed note footer.
 //
 // Run: PLAYWRIGHT=/path/to/playwright-core/index.mjs CHROME=/path/to/chrome \
 //      RETAKE_PREVIEW_URL=http://127.0.0.1:8794/p/<token>/new/ node tests/note-clarity.mjs
 import assert from 'node:assert/strict'
+import { config } from './env.mjs'
 
 const pw = await import(process.env.PLAYWRIGHT)
-const BASE = (process.env.RETAKE_PREVIEW_URL || 'http://127.0.0.1:8794/p/lsYJwOe24ClWxonVj7_8Wp3L/new/').replace(/\/?$/, '/')
+const BASE = (process.env.RETAKE_PREVIEW_URL || `http://127.0.0.1:8794/p/${config.token}/new/`).replace(/\/?$/, '/')
 const CHROME = process.env.CHROME
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (fn, ms = 15000, step = 100) => {
@@ -23,15 +24,15 @@ const until = async (fn, ms = 15000, step = 100) => {
 function replies36(pending = false) {
   const at = '2026-12-31T08:33:27+0000'
   const rs = [
-    { author: 'Anya', text: 'Yes. No photo: on Có điều we cut straight to the jeep.', at, kind: 'agent' },
+    { author: 'Anya', text: 'Yes. No photo: go straight to the car.', at, kind: 'agent' },
     {
-      author: 'Anya', text: 'The jeep stays in the middle, 22 seconds, from Có điều to Hòa Bình, with the voice.', at, kind: 'agent',
+      author: 'Anya', text: 'The car stays in the middle, 22 seconds, with the voice.', at, kind: 'agent',
       choices: ['good', 'almost', 'not yet'], chosen: 'almost',
-      attach: [{ label: 'The night on the road', file: 'n36-test.mp4', kind: 'film' }],
+      attach: [{ label: 'Sample clip', file: 'n36-test.mp4', kind: 'film' }],
     },
-    { author: 'Minh', text: 'dont cut to front. do MCU from side of the car?', at, kind: 'person' },
-    { author: 'Anya', text: 'Yes, closer, from the side. And no cut.', at, kind: 'agent' },
-    { author: 'Anya', text: 'One drive. The jeep stays in the middle and the world goes by.', at: '2026-12-31T10:03:22+0000', kind: 'agent' },
+    { author: 'Reviewer', text: 'Test note: move the camera closer to the side.', at, kind: 'person' },
+    { author: 'Anya', text: 'Yes, closer, from the side.', at, kind: 'agent' },
+    { author: 'Anya', text: 'One shot. The car stays in the middle and the world goes by.', at: '2026-12-31T10:03:22+0000', kind: 'agent' },
   ]
   if (pending) rs[1] = { ...rs[1], __pending: true }
   return rs
@@ -41,24 +42,24 @@ function notesFixture({ pending = false } = {}) {
   const at = '2026-12-31T08:33:27+0000'
   return [
     {
-      id: 36, num: 36, version: 1, t: 60.69, frame: 1820, text: 'cut to the uaz more quickly. keep the uaz centre',
-      author: 'Minh', created: at, pin: null, drawing: [], status: 'fixed', fixed_in: 1,
-      replies: replies36(pending), image: null, line_id: 'p2-020', line: 'Có điều...', mine: false, item: 'script-part-2',
+      id: 36, num: 36, version: 1, t: 60.69, frame: 1820, text: 'sample note for layout testing',
+      author: 'Reviewer', created: at, pin: null, drawing: [], status: 'fixed', fixed_in: 1,
+      replies: replies36(pending), image: null, line_id: 'l1', line: 'Sample line', mine: false, item: 'script-part-2',
       ...(pending ? { __pending: true } : {}),
     },
     {
-      id: 35, num: 35, version: 1, t: 60.0, text: 'Open question on the board', author: 'Minh', created: at,
-      pin: null, drawing: [], status: 'open', fixed_in: null, image: null, line_id: 'p2-020', mine: false,
+      id: 35, num: 35, version: 1, t: 60.0, text: 'Open question on the board', author: 'Reviewer', created: at,
+      pin: null, drawing: [], status: 'open', fixed_in: null, image: null, line_id: 'l1', mine: false,
       replies: [{ author: 'Anya', text: 'Which one?', at, kind: 'agent', choices: ['left', 'right'] }],
     },
     {
-      id: 34, num: 34, version: 1, t: 59.0, text: 'Second fixed note', author: 'Minh', created: at,
-      pin: null, drawing: [], status: 'fixed', fixed_in: 1, image: null, line_id: 'p2-020', mine: false,
+      id: 34, num: 34, version: 1, t: 59.0, text: 'Second fixed note', author: 'Reviewer', created: at,
+      pin: null, drawing: [], status: 'fixed', fixed_in: 1, image: null, line_id: 'l1', mine: false,
       replies: [{ author: 'Anya', text: 'Second fix.', at, kind: 'agent' }],
     },
     {
-      id: 33, num: 33, version: 1, t: 58.0, text: 'Question without a name', author: 'Minh', created: at,
-      pin: null, drawing: [], status: 'open', fixed_in: null, image: null, line_id: 'p2-020', mine: false,
+      id: 33, num: 33, version: 1, t: 58.0, text: 'Question without a name', author: 'Reviewer', created: at,
+      pin: null, drawing: [], status: 'open', fixed_in: null, image: null, line_id: 'l1', mine: false,
       replies: [{ text: 'Choose one', at, kind: 'agent', choices: ['yes', 'no'] }],
     },
   ]
@@ -130,7 +131,7 @@ try {
     const { ctx, p } = await makePage()
     try {
       await p.goto(p.baseUrl)
-      const card = p.locator('.side .note.picked', { hasText: 'cut to the uaz' })
+      const card = p.locator('.side .note.picked', { hasText: 'sample note' })
       await card.waitFor({ state: 'visible', timeout: 20000 })
       assert.ok((await card.innerText()).includes('36'), 'S2/36 picked')
 
@@ -154,7 +155,7 @@ try {
       await answeredReply.waitFor({ state: 'visible' })
       assert.equal(await answeredReply.locator('.answered-choice').innerText(), 'Answered: almost')
       assert.equal(await answeredReply.locator('.att.film').count(), 1, 'attachment is preserved')
-      assert.ok((await answeredReply.innerText()).includes('The night on the road'), 'attachment label is preserved')
+      assert.ok((await answeredReply.innerText()).includes('Sample clip'), 'attachment label is preserved')
       assert.equal(await answeredReply.locator('.choice').count(), 0, 'answered choices are tucked away')
       const change = answeredReply.locator('.answer-change')
       assert.equal(await change.innerText(), 'Change answer')
@@ -165,7 +166,7 @@ try {
       assert.equal(await earlier.innerText(), '3 earlier')
       await earlier.click()
       await until(() => card.locator('.reply').count().then((n) => n > 2), 4000)
-      assert.ok(await card.locator('.reply', { hasText: 'dont cut to front' }).count(), 'earlier reply is readable')
+      assert.ok(await card.locator('.reply', { hasText: 'Test note: move the camera' }).count(), 'earlier reply is readable')
       await card.locator('.replies .earlier', { hasText: 'fewer' }).click()
 
       // change answer is an explicit secondary disclosure; selected option remains readable on hover
@@ -280,7 +281,7 @@ try {
       // mobile/compact: review actions stay inside the card and compact
       await p.setViewportSize({ width: 390, height: 844 })
       await sleep(200)
-      const box = await p.locator('.side .note', { hasText: 'cut to the uaz' }).evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
+      const box = await p.locator('.side .note', { hasText: 'sample note' }).evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
       assert.ok(box.sw <= box.cw + 1, `compact card does not overflow (${box.sw} > ${box.cw})`)
       assert.deepEqual(p.errors, [], 'no page errors in interactive pass')
       report.interactive = { writes: p.writes.map((w) => `${w.method} ${w.path} ${w.body?.action || w.body?.choice || ''}`), contrast: hovered.ratio }
@@ -292,7 +293,7 @@ try {
     const { ctx, p } = await makePage({ readOnly: true })
     try {
       await p.goto(p.baseUrl)
-      const card = p.locator('.side .note.picked', { hasText: 'cut to the uaz' })
+      const card = p.locator('.side .note.picked', { hasText: 'sample note' })
       await card.waitFor({ state: 'visible', timeout: 20000 })
       assert.equal(await card.locator('.answered-choice').innerText(), 'Answered: almost')
       assert.equal(await card.locator('.att.film').count(), 1, 'attachment remains in read-only')
@@ -316,7 +317,7 @@ try {
     const { ctx, p } = await makePage({ fixture: notesFixture({ pending: true }) })
     try {
       await p.goto(p.baseUrl)
-      const card = p.locator('.side .note.picked', { hasText: 'cut to the uaz' })
+      const card = p.locator('.side .note.picked', { hasText: 'sample note' })
       await card.waitFor({ state: 'visible', timeout: 20000 })
       assert.ok(await card.evaluate((el) => el.classList.contains('pending')), 'pending note class kept')
       assert.equal(await card.locator('.answered-choice').innerText(), 'Answered: almost')

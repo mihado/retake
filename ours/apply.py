@@ -10,9 +10,9 @@ every record not yet acted on is in the output, and is marked as taken only when
 """
 import argparse, datetime, importlib.util, json, os, re, shutil, subprocess, sys
 
-HOME = os.path.expanduser('~/Work/samu')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from retake import filmmap, script, store      # noqa: E402
+import env as cfg      # noqa: E402
 
 
 # the reviewer's spelling for the voice, not words: kept in the script's `say_as`, never written into its text
@@ -23,10 +23,10 @@ def main(argv=None):
     a = argparse.ArgumentParser()
     a.add_argument('--dry-run', action='store_true')
     a.add_argument('--who', default='Minh')
-    a.add_argument('--project', default=HOME + '/_scratch/retake/project')
-    a.add_argument('--tools', default=HOME + '/spirited-wanderer/tools/script.py')
+    a.add_argument('--project', default=cfg.project())
+    a.add_argument('--tools', default=os.path.join(cfg.repo(), 'tools', 'script.py'))
     a.add_argument('--script')
-    a.add_argument('--out', default=HOME + '/_scratch/review')
+    a.add_argument('--out', default=cfg.review())
     a = a.parse_args(argv)
     spec = importlib.util.spec_from_file_location('source_script', a.tools)
     S = importlib.util.module_from_spec(spec)

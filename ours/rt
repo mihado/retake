@@ -6,21 +6,24 @@
 #   rt take ID NAME                         who is fixing it
 #   rt answers [ID]                         the choices Minh tapped; with an ID: taken, can't be changed any more
 #   rt lampo                                bring over anything new written in Lampo
-H=ollamaus
-D=${RT_DIR:-Work/samu/_scratch/retake}
+R=$(cd -- "$(dirname "$0")" && pwd)
+. "$R/ours/env.sh"
+H=${RETAKE_SSH_HOST:-ollamaus}
+D=${RT_DIR:-$RETAKE_ROOT}
+L=${RETAKE_LAMPO:-$(dirname "$D")/lampo}
 BOX=${RT_BOX:-retake-trial}
 q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
-R="docker exec $BOX python3 -m retake"
+RT="docker exec $BOX python3 -m retake"
 case "$1" in
-  notes) ssh $H "$R notes night-one --status $(q "${2:-todo}")" ;;
-  take) ssh $H "$R take night-one night1 $(q "$2") $(q "$3")" ;;
-  fixed) ssh $H "$R fixed night-one night1 $(q "$2") $(q "$3") --as Anya${4:+ --at $(q "$4")}" ;;
+  notes) ssh "$H" "$RT notes night-one --status $(q "${2:-todo}")" ;;
+  take) ssh "$H" "$RT take night-one night1 $(q "$2") $(q "$3")" ;;
+  fixed) ssh "$H" "$RT fixed night-one night1 $(q "$2") $(q "$3") --as Anya${4:+ --at $(q "$4")}" ;;
   publish)
     f=$2; j=${3:-${f%.*}.json}; e=${4:-$(dirname "$f")/en/$(basename "${f%.*}").json}
     n=in-$(date +%Y%m%d-%H%M%S)      # a new folder each time: nothing here deletes anything
-    ssh $H "set -e; mkdir -p $D/outbox/$n; cp $(q "$f") $D/outbox/$n/night1.mp4; cp $(q "$j") $D/outbox/$n/night1.json; cp $(q "$e") $D/outbox/$n/night1.en.json
-      $R publish /outbox/$n/night1.mp4 --project night-one --video night1 --json /outbox/$n/night1.json --json-en /outbox/$n/night1.en.json" ;;
-  answers) ssh $H "$R answers night-one${2:+ --take $(q "$2")}" ;;
-  lampo) ssh $H "python3 $D/ours/from_lampo.py $D/app \"\$(ls -d \$HOME/Work/samu/_scratch/lampo/data/data/__*/ | head -1)\" \$HOME/$D/project" ;;
+    ssh "$H" "set -e; mkdir -p $D/outbox/$n; cp $(q "$f") $D/outbox/$n/night1.mp4; cp $(q "$j") $D/outbox/$n/night1.json; cp $(q "$e") $D/outbox/$n/night1.en.json
+      $RT publish /outbox/$n/night1.mp4 --project night-one --video night1 --json /outbox/$n/night1.json --json-en /outbox/$n/night1.en.json" ;;
+  answers) ssh "$H" "$RT answers night-one${2:+ --take $(q "$2")}" ;;
+  lampo) ssh "$H" "python3 $D/ours/from_lampo.py $D/app \"\$(ls -d $L/data/data/__*/ | head -1)\" $RETAKE_PROJECT" ;;
   *) sed -n '2,8p' "$0" ;;
 esac
